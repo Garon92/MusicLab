@@ -404,9 +404,22 @@
     for (let c = 0; c < 2; c++) out.getChannelData(c).set(full.getChannelData(c).subarray(cut));
     return out;
   };
+  // The render runs on until reverb and echoes have died away by their own measure; the file ends where the sound
+  // does. Past the music's end, what stays below about -90 dBFS is trimmed, the last 20 ms fading to zero. A 10 s song
+  // kept six near-silent seconds before. The loop export (below) stays exact.
   Seq.bounceWav = async () => {
-    const {full,cut} = await renderSong();
-    return {blob:App.wav(full,cut), duration:(full.length - cut) / full.sampleRate, sampleRate:full.sampleRate};
+    const {full,cut} = await renderSong(), sr = full.sampleRate, L = full.getChannelData(0), R = full.getChannelData(1);
+    const floor = 10 ** (-90 / 20), music = Math.min(full.length, cut + Math.round(seconds(App.P, plan(App.P).total) * sr)), fade = Math.round(0.02 * sr);
+    let last = full.length - 1;
+    while (last > music && Math.abs(L[last]) < floor && Math.abs(R[last]) < floor) last--;
+    const end = Math.min(full.length, Math.max(music, last + 1) + fade);
+    if (end >= full.length) return {blob:App.wav(full,cut), duration:(full.length - cut) / sr, sampleRate:sr};
+    const out = new AudioBuffer({ length: end - cut, numberOfChannels: 2, sampleRate: sr });
+    for (let c = 0; c < 2; c++) {
+      const d = out.getChannelData(c); d.set(full.getChannelData(c).subarray(cut, end));
+      for (let i = 0; i < fade; i++) d[d.length - 1 - i] *= i / fade;
+    }
+    return {blob:App.wav(out,0), duration:out.length / sr, sampleRate:sr};
   };
 
   // A loop file is exactly as long as the music. What rings on after the end is laid back over the start, where it

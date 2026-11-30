@@ -2,6 +2,7 @@
 (() => {
   "use strict";
   let surface,send,events,drag,blockedClick;
+  const PLACE_HOLD=900; // ms a place on the song strip is held to play the song from there, as long as other holds
   const pads='[data-k="pad"][data-row]',cells='[data-k="note"][data-col]';
   const effect='#kids-inline-sound [data-sound="pad"]',preview='[data-k="arrange"]',miniature=".kv-chain-print i";
   const sources=[pads,cells+'[aria-pressed="true"]','[data-k="pattern"]','[data-k="addPiece"]','[data-k="piece"]',miniature].join(",");
@@ -16,7 +17,7 @@
     if(!drag)return;
     const {source,id,ghost,capture}=drag,painted=drag.kind==="paint" && drag.painting;
     if(suppress)blockedClick={id,until:performance.now()+850};
-    clearTimeout(drag.turnTimer);
+    clearTimeout(drag.turnTimer);clearTimeout(drag.holdTimer);source.classList.remove("holding");
     if(drag.frame)cancelAnimationFrame(drag.frame);
     target();ghost?.remove();source.classList.remove("kv-stamp-lift");
     surface.classList.remove("kv-stamping","kv-stamping-sound","kv-stamping-note","kv-stamping-pieces","kv-painting");
@@ -54,6 +55,16 @@
       x:e.clientX,y:e.clientY,panel:source.closest(".kv-sheet-arrange"),board:source.closest(".kv-board"),
       lane:source.closest(".kv-lane"),ghost:null,target:null};
     try{source.setPointerCapture(e.pointerId);}catch{} // Window listeners still receive an uncaptured mouse.
+    // A place on the song strip held still plays the whole song from there (kids.js playFrom), and its ring fills while
+    // it is held; moved, it is carried instead, and a short tap still brings its piece onto the board.
+    if(mini && !secondary){
+      source.style.setProperty("--hold-time",PLACE_HOLD+"ms");source.classList.add("holding");
+      drag.holdTimer=setTimeout(()=>{
+        if(!drag || drag.source!==source || drag.ghost || !validSource())return;
+        const index=drag.sourceIndex,stopped=!App.Seq.playing;reset(true);
+        if(send("playFrom",index) && stopped)App.KidsView.flash("startFrom",index+1); // heard at once while playing
+      },PLACE_HOLD);
+    }
     if(secondary){e.preventDefault();e.stopPropagation();}
   }
   function validSource(){
@@ -73,6 +84,7 @@
   }
   function lift(){
     const {source,kind,music}=drag;
+    clearTimeout(drag.holdTimer);source.classList.remove("holding");
     const image=kind==="pad"?".kv-row-picture svg":kind==="note"?".kv-note-image svg":":scope > svg";
     const art=source.querySelector(image);
     if(!art || (kind==="note" && !source.liftNote())){reset(true);return false;}

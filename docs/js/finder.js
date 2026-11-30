@@ -7,8 +7,9 @@
   // Panels in the order they sit on the screen, then what the keyboard and the pointer do everywhere.
   const GROUPS=["Transport","Clip matrix","Song","Edit","Device","Master","Signal","File","View","Keys","Gestures","Tracks","Controls","Studio"];
   const CAP={Tracks:8,Controls:12,Studio:10};
-  // Where each panel's tools stand on the map: four columns of about the same height.
-  const COLUMNS=[["Transport","Song"],["Clip matrix","Edit","Master"],["Device","Signal","View","Keys"],["File","Gestures"]];
+  // Where each panel's tools stand on the map: four columns of about the same height. The third is the tallest and
+  // fills 1100 × 620 to the line, so Signal, a single row on the right of the screen, heads the fourth.
+  const COLUMNS=[["Transport","Song"],["Clip matrix","Edit","Master"],["Device","View","Keys"],["Signal","File","Gestures"]];
   let finder;
   function focusControl(el){
     if(!el)return;
@@ -54,6 +55,7 @@
     note("Studio","How loud the band plays","HLASITOST","kids master volume loud quiet hlasitost potichu nahlas");
     note("Studio","How fast the band plays · four ticks while stopped","RYCHLOST","kids tempo speed ticks preview snail turtle rabbit rocket šnek želva zajíc raketa");
     note("Studio","Watch the band play","KAPELA","kids stage concert crowd band hop pódium kapela koncert skáčou");
+    note("Studio","Sit a player down: hold it on stage · a tap stands it up","HOLD","kids stage sit chair silent mute rest player collection musician sedí židle teď jen hraje");
     note("Studio","The sound up close","SCREENS","kids scope spectrum waterfall keys rhythm stereo loudness meter vlna vodopád tóny rytmus síla vlevo vpravo kdo hraje obrazovky");
     note("Studio","Delete a saved song","HOLD SMAZAT","kids shelf remove song písnička smazat podržet");
     note("Studio","Name, download or share the open song","PÍSNIČKY","kids rename download wav share link url přejmenovat stáhnout sdílet odkaz");
@@ -78,9 +80,12 @@
     note("Studio","Copy a piece: drag its letter onto another letter","DRAG A–D","kids copy duplicate piece letter kopírovat dílek zkopírovat");
     note("Studio","Paint a row: swipe from an empty beat","SWIPE","kids paint swipe drag row beats notes malovat tahem");
     note("Studio","Turn the pages of a long song strip","ARROWS / HOLD","kids song strip pages arrows long song pořadí dílků další předchozí");
+    note("Studio","Play the song from a place: hold it on the strip","HOLD","kids song strip place play from start here seek pořadí dílků přehrát odsud");
+    note("Studio","Turn the tablet when the band is covered","OTOČ TABLET","kids tablet portrait upright small window rotate landscape otoč tablet na šířku");
     note("Studio","Tap a place in the song to edit its piece","TAP","kids arrangement song order strip piece select pořadí dílků");
     note("Studio","Choose one piece or the whole song beside Play","CLICK / ARROWS","kids loop playback menu keyboard dílek píseň Enter Escape");
     note("Studio","Save, open, delete or restore a song","PÍSNIČKY","kids shelf saved songs trash restore deletion moje písničky smazat vrátit smazání uložení");
+    note("Studio","Back up every saved song to a file, or bring songs back from one (parents)","ZÁLOHA","kids backup restore file export import parents gate sum záloha obnovit ze zálohy");
     note("Studio","Open a shelf song in console: hold its cover, then answer the sum","HOLD","kids import parent gate sum rodiče kolik je");
     note("Studio","Return through the lock: hold it, then answer the sum","HOLD 2 SEC","kids exit parent parents gate sum question rodiče kolik je");
     note("Studio","Bring the band to this tab when another one plays it","HRÁT TADY","kids one tab another tab take over jiná karta hrát tady");
@@ -158,7 +163,8 @@
     note("Keys","Octave down / up","Z · X","transpose keyboard oktáva");
     note("Keys","Select track","1–8 · UP DOWN","stopa");
     note("Keys","Select all notes","CTRL/CMD A","select all vybrat vše");
-    note("Keys","Move selected notes","ARROWS","nudge shift posun not");
+    note("Keys","Move selected notes","ARROWS","nudge shift posun not transpose octave clip shift up down transponovat");
+    note("Keys","Copy / paste notes","CTRL/CMD C · V","copy paste clipboard duplicate another clip track pattern kopírovat vložit");
     note("Keys","Duplicate notes","CTRL/CMD D","copy duplikovat");
     note("Keys","Delete notes","DELETE","remove smazat");
     note("Keys","Select pattern","LEFT RIGHT","pattern");
@@ -285,6 +291,8 @@
       if(pick>=0){index=pick;highlight();}
     }
     node.onkeydown=e=>{
+      // The first Escape closes the map, typed text or not: a search field would only have emptied itself.
+      if(e.key==="Escape"){e.preventDefault();node.close();return;}
       if(!order.length && e.key!=="Enter")return;
       if(["ArrowUp","ArrowDown","Home","End"].includes(e.key)){e.preventDefault();index=e.key==="Home"?0:e.key==="End"?order.length-1:(index+(e.key==="ArrowDown"?1:-1)+order.length)%order.length;highlight();}
       else if((e.key==="ArrowLeft"||e.key==="ArrowRight") && !input.value){e.preventDefault();sideways(e.key==="ArrowRight"?1:-1);}

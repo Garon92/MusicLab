@@ -54,6 +54,13 @@ module.exports=async function kidsSound(reference) {
           }
           return out;
         })(root));
+        // Every caption here reads at 13px or more: the screens' names, K notám, the keys' names.
+        const walk=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);
+        while(walk.nextNode()){
+          const text=walk.currentNode,el=text.parentElement;
+          if(!text.textContent.trim() || el.closest("[hidden]") || !el.getClientRects().length)continue;
+          if(parseFloat(getComputedStyle(el).fontSize)<12.95)out.push("Small caption: "+text.textContent.trim()+" "+getComputedStyle(el).fontSize);
+        }
         const box=s=>root.querySelector(s).getBoundingClientRect();
         const pad=box(".ks-pad"),left=box("[data-end='0']"),right=box("[data-end='1']"),down=box("[data-end='2']"),up=box("[data-end='3']");
         const trail=box(".ks-trail"),xRuler=box(".ks-axis-x .ks-ruler"),yRuler=box(".ks-axis-y .ks-ruler");
@@ -276,6 +283,6 @@ module.exports=async function kidsSound(reference) {
     assert.deepEqual(masterDSP.portable,[.8,.8]);
     console.log("Master returns · dry/isolated silence, direct and grouped sources · RMS "+[masterDSP.kit,masterDSP.group,masterDSP.verb].map(v=>v.rms.toFixed(5)).join(", ")+" · peak "+masterDSP.kit.peak.toFixed(4));
     assert.deepEqual(errors,[]);
-    console.log("Kids sound room · four scenes for the whole band on every strip, rulers, reset and undo, preview, monitors and freeze, older songs folded once · echo tail RMS "+dsp.low.toFixed(5)+"–"+dsp.high.toFixed(5)+" · harmonic ratio "+(dsp.bright/dsp.dark).toFixed(1)+" · carousel "+dsp.left.toFixed(0)+"/"+dsp.right.toFixed(0)+" dB");
+    console.log("Kids sound room · four scenes for the whole band on every strip, rulers, reset and undo, preview, monitors and freeze, captions of 13 px, older songs folded once · echo tail RMS "+dsp.low.toFixed(5)+"–"+dsp.high.toFixed(5)+" · harmonic ratio "+(dsp.bright/dsp.dark).toFixed(1)+" · carousel "+dsp.left.toFixed(0)+"/"+dsp.right.toFixed(0)+" dB");
   } finally {await context.close();}
 };

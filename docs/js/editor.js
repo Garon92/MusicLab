@@ -520,10 +520,48 @@
     }
     function removeSelection() {
       if (!selection.size) return;
+      const n = selection.size, c = ctx();
       edit(({ clip, ti }) => {
         for (let i = clip.length - 1; i >= 0; i--) if (selection.has(clip[i])) { App.E?.cutNote(ti, clip[i].n); clip.splice(i, 1); }
         selection.clear();
       });
+      UI.msg(n + (n === 1 ? " NOTE" : " NOTES") + " DELETED FROM " + pad2(c.ti + 1) + "/" + PATS[c.pi] + " · UNDO REVERTS");
+    }
+    // Copy and paste. A copy keeps the notes as they are (pitch, length, values, timing) and where they stand to one
+    // another; a paste puts them into the clip in view at the step under the pointer, or at the start of the page in
+    // view, on any track or pattern. Pitches stay: on a kit a note may fall outside its pads, which is said.
+    let board = null;
+    function copy() {
+      if (!selection.size) { UI.msg("NOTHING SELECTED TO COPY · CLICK A NOTE, SHIFT-CLICK MORE, OR CTRL/CMD A"); return; }
+      const c = ctx(), group = [...selection].sort((a, b) => a.s - b.s || a.n - b.n), from = Math.min(...group.map(nt => nt.s));
+      board = group.map(nt => ({ ...nt, s: nt.s - from }));
+      UI.msg(group.length + (group.length === 1 ? " NOTE" : " NOTES") + " COPIED FROM " + pad2(c.ti + 1) + "/" + PATS[c.pi] + " · CTRL/CMD V PASTES AT THE STEP UNDER THE POINTER");
+    }
+    function paste() {
+      if (!board) { UI.msg("NOTHING COPIED YET · SELECT NOTES, THEN CTRL/CMD C"); return; }
+      land();
+      const c = ctx(), at = hov && (hov.zone === "grid" || hov.zone === "lane") ? hov.step : range().start;
+      const limit = c.P.performance.loops[c.ti][c.pi] ? App.MAX_STEPS : App.maxBars(c.P) * App.spb(c.P);
+      const copies = board.filter(nt => nt.s + at < limit).map(nt => ({ ...nt, s: nt.s + at, l: Math.min(nt.l, limit - nt.s - at) }));
+      if (!copies.length) { UI.msg("NO ROOM FROM " + stepName(at) + " · PASTE EARLIER IN THE CLIP"); return; }
+      if (c.clip.length + copies.length > 4000) { UI.msg("CLIP LIMIT · 4,000 NOTES"); return; }
+      const lost = board.length - copies.length, bars = Math.ceil(Math.max(...copies.map(nt => nt.s + nt.l)) / App.spb(c.P));
+      const covered = c.clip.filter(nt => copies.some(cp => cp.n === nt.n && nt.s < cp.s + cp.l && nt.s + nt.l > cp.s)).length;
+      const rows = c.T.kind === "kit" ? c.T.kit.pads.length : c.T.kind === "smp" && c.T.smp.mode === 1 ? c.T.smp.slices : 0;
+      const outside = rows ? copies.filter(nt => nt.n < 36 || nt.n >= 36 + rows).length : 0;
+      let grew = 0;
+      edit(({ clip, P, pi }) => {
+        if (!P.performance.loops[c.ti][pi] && bars > P.pats[pi].bars) { P.pats[pi].bars = bars; grew = bars; }
+        carve(clip, copies); clip.push(...copies);
+        selection = new Set(copies);
+      });
+      if (fitNotes()) draw();
+      const many = (k, one, more) => k + " " + (k === 1 ? one : more);
+      UI.msg(many(copies.length, "NOTE", "NOTES") + " PASTED INTO " + pad2(c.ti + 1) + "/" + PATS[c.pi] + " AT " + stepName(at)
+        + (covered ? " · " + many(covered, "NOTE", "NOTES") + " UNDER " + (copies.length === 1 ? "IT" : "THEM") + " REPLACED" : "")
+        + (outside ? " · " + outside + " OUTSIDE THE " + (c.T.kind === "kit" ? "KIT'S " + rows + " PADS" : rows + " SLICES") + ", SILENT" : "")
+        + (grew ? " · PATTERN " + PATS[c.pi] + " IS NOW " + grew + " BARS" : "")
+        + (lost ? " · " + lost + " PAST THE LONGEST PATTERN LEFT OUT" : "") + " · UNDO REVERTS");
     }
     function revealSelection() {
       if (!selection.size) return;
@@ -616,6 +654,11 @@
         UI.msg(selection.size + (selection.size === 1 ? " NOTE" : " NOTES") + " SELECTED" + (off ? " · " + off + " OF THEM OUTSIDE THE ROWS (DELETE REMOVES THEM)" : "") + (past ? " · " + past + " MORE LIE PAST THE END OF THE PATTERN" : ""));
       };
       if (!act && mod && e.code === "KeyD" && selection.size) command = duplicate;
+      if (!act && mod && e.code === "KeyC") command = copy;
+      if (!act && mod && e.code === "KeyV") command = paste;
+      // With nothing selected, SHIFT and an arrow up or down move the whole clip an octave, as MOVE does with SHIFT; the
+      // plain arrows go on to choose a track (main.js). Taking the track instead was a silent jump to another clip.
+      if (!act && !mod && !selection.size && e.shiftKey && (e.key === "ArrowUp" || e.key === "ArrowDown")) command = () => shiftNotes(0, e.key === "ArrowUp" ? -1 : 1, true);
       if (!mod && e.key === "Escape" && (act || selection.size)) command = () => {
         if (act) cancelGesture();
         else { land(); selection.clear(); updateSelection(); draw(); }

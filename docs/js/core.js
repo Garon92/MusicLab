@@ -371,6 +371,10 @@
     return P;
   }
   const newProject = () => extend(baseProject(), {});
+  // Each track starts with its own sound (INIT): that sound, not the blank device, is where its values go back to and
+  // what they are dim at. Found by the track's place, so a project saved before this needs nothing new. Read-only.
+  let origins = null;
+  const origin = (ti) => (origins ||= baseProject().tracks)[ti];
   const baseProject = () => ({
     app: "MUSICLAB", v: 3, name: "UNTITLED",
     bpm: 120, swing: 0, sig: 2, key: 0, scale: 2, click: 0, song: 0, fold: 0,
@@ -717,7 +721,7 @@
      only a tab that is open alone cleans (another tab's undo history may still hold a sample), it keeps all that
      this tab has decoded or can undo to, and a build older than the one that last saved cleans nothing, because a
      later build may keep sample ids where this one does not look. Raise REFS with every such new place. */
-  const REFS = 4, REFS_KEY = KEY + ".refs", TABS = "musiclab.tabs";
+  const REFS = 5, REFS_KEY = KEY + ".refs", TABS = "musiclab.tabs";
   App.tidySamples = async (projects) => {
     const locks = navigator.locks;
     let known = 0, removed = 0;
@@ -745,7 +749,7 @@
 
   Object.assign(App, {
     clamp, NOTES, PATS, SCALES, SIGS, DEF, pc, noteName, mtof, uid, pad2, spb, beatSteps, maxBars, patSteps, inScale,
-    chordNotes, chordName, fmt, parse, toN, fromN, UNIT, fHz, fTime, fDb, defs, newProject, newKit, newPad, drumMap, sanitize, wav, peaks, N,
+    chordNotes, chordName, fmt, parse, toN, fromN, UNIT, fHz, fTime, fDb, defs, newProject, origin, newKit, newPad, drumMap, sanitize, wav, peaks, N,
     automationKeys, curveBase, curveValue, curveShape, MAX_STEPS, MAX_BARS, songPatterns, snap, nudge,
   });
 })();

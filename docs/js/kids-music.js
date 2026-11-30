@@ -80,7 +80,43 @@
     if ([1,2].includes(raw.kidsBand.world)) P.kidsBand.world=raw.kidsBand.world;
     if (raw.kidsBand.effects===1) P.kidsBand.effects=1;
     if (validPart(raw.sel?.kidsPart)) P.sel.kidsPart=raw.sel.kidsPart;
+    // The collections that sit, each with its six pads' own levels to come back with (a musician sits as its mute).
+    const sitting = Array.isArray(raw.kidsBand.resting) ? [...new Set(raw.kidsBand.resting.filter(p => validPart(p) && p >= 4))].sort((a,b) => a-b) : [];
+    if (sitting.length) {
+      P.kidsBand.resting = sitting; P.kidsBand.levels = {};
+      for (const p of sitting) {
+        const back = raw.kidsBand.levels?.[p];
+        P.kidsBand.levels[p] = allRows.map(r => Number.isFinite(back?.[r]) ? App.clamp(back[r], 0, 1) : .9);
+      }
+    }
   }});
+  /* A player sits down on the stage: silent in the band and in the file it makes, until it stands up again. A musician
+     sits as its track's mute, which the console shows; a collection, which shares its strip with another, sits as its
+     six pads at no level, their own levels kept with the song to come back with it. */
+  const padKeys = part => allRows.map(r => pitches[part][r] - 36);
+  // A collection sits while its pads stay silent: one the console turns up again stands it up.
+  const resting = (P, part) => part < 4 ? !!P.tracks[tracks[part]]?.mute
+    : !!P.kidsBand?.resting?.includes(part) && padKeys(part).every(k => !(P.tracks[tracks[part]]?.kit?.pads?.[k]?.lvl > 0));
+  function rest(P, part, on) {
+    if (!validPart(part) || resting(P, part) === !!on) return false;
+    if (part < 4) P.tracks[tracks[part]].mute = !!on;
+    else {
+      const pads = P.tracks[tracks[part]].kit.pads, keys = padKeys(part), band = P.kidsBand;
+      if (on) {
+        band.levels = {...band.levels, [part]: keys.map(k => pads[k].lvl)};
+        keys.forEach(k => pads[k].lvl = 0);
+        band.resting = [...new Set([...(band.resting || []), part])].sort((a,b) => a-b);
+      } else {
+        const back = band.levels?.[part] || [];
+        keys.forEach((k, r) => pads[k].lvl = Number.isFinite(back[r]) ? back[r] : .9);
+        band.resting = band.resting.filter(p => p !== part);
+        if (band.levels) delete band.levels[part];
+        if (!band.resting.length) {delete band.resting; delete band.levels;}
+      }
+    }
+    if (P === App.P) sync(part);
+    return true;
+  }
   function costumes(P) {
     return P.kidsBand?.costumes.slice() || [0, 0, 0, 0];
   }
@@ -416,5 +452,5 @@
   }
   App.KidsMusic = {masterMax,tracks,rows,owns,part,select,clearRow,mixDefaults,tempos,tempo,tempoIndex,newProject,prepare,costumes,costume,sync,pitch,legato,sung,
     note:makeNote,strength:intensity,
-    grid,edit,clear,moveNote,audition,tick,ticks,variation,levels,record,recording,micLevel,cancelRecording,dispose};
+    grid,edit,clear,moveNote,audition,tick,ticks,variation,levels,record,recording,micLevel,cancelRecording,dispose,resting,rest};
 })();

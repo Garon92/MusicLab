@@ -117,9 +117,10 @@ module.exports=async function kidsStamp(reference){
     await songDrags(page,root,control,center);
     await copyAndPaint(page,root,control,center,note);
     await songPlaysOn(page,root,control,center);
+    await playFromPlace(page,root,control,center);
     await stripSteady(page,control);
     assert.deepEqual(errors,[]);
-    console.log("Picture score · sound stamps, cancellation and live pads; song inserts, reordering on the strip, a tap that selects a place's piece, right-click and pull-out removals, one Undo, all 32 places a key wide on the pages of the strip in six sizes, a letter copied onto another, rows painted by a swipe, a song that plays on through changes of its order"+(browser.browserType().name()==="chromium"?", native touch and pen drags":""));
+    console.log("Picture score · sound stamps, cancellation and live pads; song inserts, reordering on the strip, a tap that selects a place's piece, right-click and pull-out removals, one Undo, all 32 places a key wide on the pages of the strip in six sizes, a letter copied onto another, rows painted by a swipe, a song that plays on through changes of its order, a held place the song plays from, page dots"+(browser.browserType().name()==="chromium"?", native touch and pen drags":""));
   }finally{await context.close();}
 };
 
@@ -364,11 +365,63 @@ async function songPlaysOn(page,root,key,center){
 
 // The strip's rows follow the whole song, never the page shown: as places are added one by one the board keeps its
 // height until a place needs another row, it stays put as the pages turn, and a short song keeps the big board.
+// A place held on the song strip plays the whole song from there. Stopped, it is where PLAY starts, once, and it
+// breathes until then or until the order changes; playing, the song goes there at once and plays on. A tap on a place
+// still chooses its piece, and a drag still carries it.
+async function playFromPlace(page,root,key,center){
+  const mini=root.locator(".kv-chain-print i");
+  const marked=()=>mini.evaluateAll(t=>t.flatMap((x,i)=>x.classList.contains("kv-start")?[i]:[]));
+  const at=()=>page.evaluate(()=>App.Seq.frame()?.si??null);
+  const place=s=>page.waitForFunction(s=>App.Seq.frame()?.si===s,s,{timeout:6000});
+  async function hold(i,during){
+    const c=await center(mini.nth(i));await page.mouse.move(c.x,c.y);await page.mouse.down();
+    try{
+      await page.waitForTimeout(350);
+      if(during)await during(i);
+      await page.waitForFunction(()=>!document.querySelector("#kids-band .kv-chain-print i.holding"),null,{timeout:2000});
+    }finally{await page.mouse.up();}
+  }
+  await page.evaluate(()=>{App.Kids.dispatch("song",false);App.Kids.dispatch("chain",[0,1,2,3,0,1]);});
+  await hold(3,async i=>{
+    const ring=await mini.nth(i).evaluate(t=>({holding:t.classList.contains("holding"),ring:getComputedStyle(t.querySelector(".kv-hold")).visibility}));
+    assert.deepEqual(ring,{holding:true,ring:"visible"},"a held place fills its ring");
+  });
+  assert.deepEqual([await marked(),await page.evaluate(()=>[App.P.song,App.Seq.playing,document.querySelector("#kids-band .kv-flash").textContent])],[[3],[1,false,"Přehrát začne od 4. místa"]],
+    "held while stopped: the whole song will start at the fourth place, which breathes, and the band says so");
+  assert.equal(await mini.nth(3).evaluate(t=>getComputedStyle(t).animationName),"kv-breathe");
+  await key("play").click();await place(3);
+  assert.deepEqual(await marked(),[],"PLAY starts there and the place stops breathing");
+  await key("play").click();await key("play").click();await place(0);
+  assert.ok(await at()===0,"once: the next PLAY starts the song at its beginning");
+  const run=await page.evaluate(()=>App.Seq.runId);
+  await hold(4);await place(4);
+  assert.deepEqual(await page.evaluate(run=>[App.Seq.playing,App.Seq.runId===run],run),[true,true],"held while playing: the song goes on from the fifth place, with no stop");
+  await key("play").click();
+  await mini.nth(2).click();
+  assert.deepEqual([await page.evaluate(()=>App.P.sel.p),await marked()],[2,[]],"a tap still chooses the place's piece");
+  const c=await center(mini.nth(1));await page.mouse.move(c.x,c.y);await page.mouse.down();await page.waitForTimeout(300);await page.mouse.up();
+  assert.deepEqual([await page.evaluate(()=>App.P.sel.p),await marked()],[1,[]],"a short hold is a tap");
+  await hold(5);assert.deepEqual(await marked(),[5]);
+  await page.evaluate(()=>App.Kids.dispatch("chain",[1,0,2,3,0,1]));
+  assert.deepEqual(await marked(),[],"a new order forgets the place");
+  await key("play").click();await place(0);await key("play").click();
+  await hold(2);assert.deepEqual(await marked(),[2]);
+  const from=await center(mini.nth(0)),to=await mini.nth(4).boundingBox();
+  await page.mouse.move(from.x,from.y);await page.mouse.down();await page.mouse.move(from.x+14,from.y,{steps:2});
+  await root.locator(".kv-piece-ghost").waitFor();await page.mouse.move(to.x+to.width*.8,to.y+to.height/2,{steps:4});await page.mouse.up();
+  await root.locator(".kv-piece-ghost").waitFor({state:"detached"});
+  assert.deepEqual([await page.evaluate(()=>App.P.chain),await marked()],[[0,2,3,0,1,1],[]],"a place carried along the strip moves, and the order it makes forgets the held place");
+}
 async function stripSteady(page,key){
   const look=()=>page.evaluate(()=>{
     const beat=document.querySelector('#kids-band [data-k="note"]').getBoundingClientRect().height,prev=document.querySelector('[data-k="chainPrev"]'),next=document.querySelector('[data-k="chainNext"]');
+    // The places of a page stand between the arrows with no gap of their own; dots under the strip's name count the pages.
+    const shown=[...document.querySelectorAll("#kids-band .kv-chain-print i")].filter(t=>t.getClientRects().length).map(t=>t.getBoundingClientRect());
+    const dots=document.querySelector("#kids-band .kv-strip-dots"),lit=[...dots.children].findIndex(d=>d.classList.contains("on"));
     return {beat:+beat.toFixed(1),rows:+document.querySelector('[data-k="arrange"]').style.getPropertyValue("--strip-rows"),
-      arrows:prev.hidden?"":[prev,next].map(b=>{const r=b.getBoundingClientRect();return Math.round(r.x)+","+Math.round(r.y);}).join("/")};
+      arrows:prev.hidden?"":[prev,next].map(b=>{const r=b.getBoundingClientRect();return Math.round(r.x)+","+Math.round(r.y);}).join("/"),
+      before:prev.hidden?0:Math.round(Math.min(...shown.map(r=>r.left))-prev.getBoundingClientRect().right),after:prev.hidden?0:Math.round(next.getBoundingClientRect().left-Math.max(...shown.map(r=>r.right))),
+      dots:dots.hidden?"":dots.children.length+":"+lit,dotSize:dots.hidden?0:Math.min(...[...dots.children].map(d=>d.getBoundingClientRect().height))};
   });
   const settle=()=>page.waitForTimeout(110); // the strip is laid out on the next frame after a resize
   const song=n=>page.evaluate(n=>App.Kids.dispatch("chain",Array.from({length:n},(_,i)=>i%4)),n);
@@ -391,7 +444,13 @@ async function stripSteady(page,key){
     const beats=new Set(),arrows=new Set();
     for(let turn=0;turn<10;turn++){
       const seen=await look();beats.add(seen.beat);if(seen.arrows)arrows.add(seen.arrows);
-      if(await key("chainNext").isHidden() || await key("chainNext").isDisabled())break;
+      const last=await key("chainNext").isHidden() || await key("chainNext").isDisabled();
+      if(seen.arrows){
+        const pages=+seen.dots.split(":")[0];
+        assert.ok(seen.dots===pages+":"+turn && pages>=2 && seen.dotSize>=5,"page "+(turn+1)+" of "+pages+" is the dot lit under the strip's name at "+width+"×"+height+": "+JSON.stringify(seen));
+        assert.ok(seen.before>=0 && seen.before<=9 && (last || seen.after>=0 && seen.after<=9 && Math.abs(seen.before-seen.after)<=1),"the places stand between the arrows with no gap of their own at "+width+"×"+height+": "+JSON.stringify(seen));
+      }else assert.equal(seen.dots,"","one page needs no dots");
+      if(last)break;
       await key("chainNext").click();await settle();
     }
     assert.equal(beats.size,1,"the board keeps its height as the pages turn at "+width+"×"+height+": "+[...beats]);

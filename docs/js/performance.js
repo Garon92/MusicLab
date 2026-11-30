@@ -162,7 +162,7 @@
         grid.append(h("span.pf-track",{text:App.pad2(t+1)+" "+P.tracks[t].name}));
         for (const p of indices) {
           const b=btn(App.PATS[p],"Launch clip · Shift-click selects its loop length",e=>{
-            focusT=t; focusP=p; loop.value=S.loops[t][p]; target.textContent=App.pad2(t+1)+" / "+App.PATS[p];
+            focusT=t; focusP=p; loop.value=S.loops[t][p]; target.textContent=App.pad2(t+1)+"/"+App.PATS[p];
             if (!e.shiftKey) launch([t],p);
             sync();
           });
@@ -175,7 +175,7 @@
       const quant=select("Launch quantization",[["step","1 step"],["beat","1 beat"],["bar","1 bar"]],S.quant,v=>{S.quant=v;App.commit();});
       const loop=num("Clip loop steps",0,256,S.loops[focusT][focusP]);
       loop.dataset.tip="THIS CLIP TURNS ROUND AFTER SO MANY STEPS · 0 = AS LONG AS ITS PATTERN · ALSO SHOWN IN THE EDITOR'S HEADER";loop.dataset.reset=0;
-      const target=h("b",{text:App.pad2(focusT+1)+" / "+App.PATS[focusP],tip:"THE CLIP THE LOOP FIELD SETS · SHIFT-CLICK A CLIP IN THE GRID TO CHOOSE IT WITHOUT LAUNCHING IT"});
+      const target=h("b",{text:App.pad2(focusT+1)+"/"+App.PATS[focusP],tip:"THE CLIP THE LOOP FIELD SETS · SHIFT-CLICK A CLIP IN THE GRID TO CHOOSE IT WITHOUT LAUNCHING IT"});
       loop.onchange=()=>{S.loops[focusT][focusP]=int(loop.valueAsNumber,0,256,0);loop.value=S.loops[focusT][focusP];App.commit();App.Ed.sync();App.Mx.sync();};
       const bars=num("Live export bars",1,64,S.bars);
       bars.dataset.tip="HOW MANY BARS OF THE LAUNCHED CLIPS FILE › EXPORT AUDIO RENDERS WHILE A SESSION RUNS";bars.dataset.reset=4;
@@ -199,7 +199,7 @@
         if(rec.textContent!==label)rec.textContent=label;
         rec.classList.toggle("pf-record",!!capture);
       }
-      stage.append(grid,h("div.pf-line",null,field("Launch on",quant),target,field("Loop steps · 0 = pattern",loop)),
+      stage.append(grid,h("div.pf-line",null,field("Launch on",quant),field("Loop of",target),field("Loop steps · 0 = pattern",loop)),
         h("div.pf-line",null,rec,halt,field("Live export bars",bars),said));
       update=sync;sync();
     }

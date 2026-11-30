@@ -78,20 +78,24 @@
   };
   // The same for a whole device and for a mixer strip. A device goes back to how a new project has it on that kind
   // of track; what is loaded into a sampler or a pad stays, only the settings go back.
-  function resetDevice(ti) {
+  // A track's own sound (what it starts with: BASS is a bass) differs from its blank device on some tracks. Both are a
+  // way back: `own` the track's sound, else the blank device. Samples stay.
+  const ownSound = (ti, T) => T.kind === "syn" && JSON.stringify(App.origin(ti).syn) !== JSON.stringify(App.defs(App.DEF.syn));
+  function resetDevice(ti, own = false) {
     const T = P().tracks[ti], fresh = App.newProject().tracks[ti];
     App.releaseAll(); App.E?.cutTrack(ti);
-    if (T.kind === "syn") { T.syn = App.defs(App.DEF.syn); T.arp = App.defs(App.DEF.arp); }
+    if (T.kind === "syn") { T.syn = own ? JSON.parse(JSON.stringify(fresh.syn)) : App.defs(App.DEF.syn); T.arp = App.defs(App.DEF.arp); }
     else if (T.kind === "smp") { const { id, st, en, root, markers, warpSource, warpSpec, zones, mode, slices } = T.smp; T.smp = { ...fresh.smp, ...App.defs(App.DEF.smp), id, st, en, root, markers, warpSource, warpSpec, zones, mode, slices }; }
     else T.kit.pads = T.kit.pads.map((pad, i) => ({ ...App.newPad(i), id: pad.id, src: pad.src, st: pad.st, en: pad.en, name: pad.name }));
     App.commit(); App.E?.syncTrack(ti); App.refresh();
-    UI.msg(T.name + " DEVICE BACK TO DEFAULT · UNDO REVERTS");
+    UI.msg(own ? T.name + " IS BACK TO THE " + fresh.name + " PATCH · UNDO REVERTS" : ownSound(ti, T) ? T.name + " IS A BLANK SYNTH · UNDO REVERTS" : T.name + " DEVICE BACK TO DEFAULT · UNDO REVERTS");
   }
+  // The strip goes back to how the track starts too: LEAD keeps its delay send, PAD its reverb.
   function resetStrip(ti) {
-    const T = P().tracks[ti];
-    for (const d of Object.values(App.DEF.trk)) T[d.k] = d.def;
+    const T = P().tracks[ti], home = App.origin(ti);
+    for (const d of Object.values(App.DEF.trk)) T[d.k] = home[d.k] ?? d.def;
     App.commit(); App.refresh();
-    UI.msg(T.name + " LEVEL, PAN, SENDS, MUTE AND SOLO BACK TO DEFAULT · UNDO REVERTS");
+    UI.msg(T.name + " LEVEL, PAN, SENDS, MUTE AND SOLO BACK TO HOW THE TRACK STARTS · UNDO REVERTS");
   }
 
   /* ═════ TOP BAR ═════ */
@@ -135,7 +139,7 @@
         App.recArm = !App.recArm; sync();
         UI.msg(!App.recArm ? "REC OFF" : App.Seq.playing ? "RECORDING · PLAY THE KEYS · NOTES LAND IN THE PLAYING CLIP" : "REC ARMED · PRESS PLAY, THEN PLAY THE KEYS");
       }, "rec.tog");
-      tapeB = btn("TAPE", "AUDIO RECORD · CAPTURES THE OUTPUT · STOP = TAKE", () => App.tape(), "rec.tog");
+      tapeB = btn("TAPE", "RECORD WHAT YOU HEAR · CLICK = START · CLICK AGAIN = STOP AND KEEP THE TAKE · THE TRANSPORT'S STOP DOES NOT END IT", () => App.tape(), "rec.tog");
       posEl = h("div.tc.pos", { tip: "POSITION · PATTERN  BAR . BEAT . STEP" });
       const redraw = () => { App.Ed.sync(); App.Mx.sync(); };
       const tonal = { cls: "in", done: () => App.Dv.build() }; // note names (Eb or D#) follow key + scale everywhere
@@ -431,10 +435,11 @@
         "-",
         { label: "Patch…", value: "patch" }, { label: "Modulation…", value: "mod" }, { label: "Routing…", value: "mix" }, { label: "Parametric EQ…", value: "eq" },
         "-",
-        { label: "Reset device to default", value: "device" }, { label: "Reset level, pan and sends", value: "strip" },
+        ...(ownSound(t, T) ? [{ label: "Back to " + App.origin(t).name + " patch", value: "own" }, { label: "Blank synth", value: "device" }] : [{ label: "Reset device to default", value: "device" }]),
+        { label: "Reset level, pan and sends", value: "strip" },
         { label: "Clear all clips", value: "clear", disabled: !T.clips.some((_, k) => App.filled(t, k)), why: "TRACK " + pad2(t + 1) + " HAS NO NOTES OR CURVES" },
       ], { rename, syn: at(() => changeKind(t, "syn")), kit: at(() => changeKind(t, "kit")), smp: at(() => changeKind(t, "smp")), patch: at(() => App.Patches.open()), mod: at(() => App.Rack.modulate()),
-        mix: () => App.Rack.mixer(t), eq: () => App.ParametricEQ.open(t), device: () => resetDevice(t), strip: () => resetStrip(t), clear: () => App.clearTrack(t) },
+        mix: () => App.Rack.mixer(t), eq: () => App.ParametricEQ.open(t), own: () => resetDevice(t, true), device: () => resetDevice(t), strip: () => resetStrip(t), clear: () => App.clearTrack(t) },
       "Track " + pad2(t + 1) + " " + T.name);
     };
     // Where PLAY starts, said with each pick of a slot. "Start here" asks for the song from that slot: with song mode off
@@ -720,13 +725,15 @@
       el.append(h("div.hd", null, h("span.tg", {text:"DEVICE"}), h("span.ti", {text:pad2(ti+1) + " " + T.name}), h("span.grp", null, kinds), engine, h("span.sp"), has("mod", btn("MODULATION…", "ROUTE LFOS, MACROS, VELOCITY AND ENVELOPES TO THIS DEVICE AND ITS MIXER STRIP", () => App.Rack.modulate())), patch));
 
       const body = h("div.dv-b");
-      const tp = (k) => UI.param(DEF.trk[k], T, push);
+      // A value goes back to, and is dim at, the sound this track starts with (BASS's cutoff is 600), not the blank device.
+      const home = App.origin(ti), at = (part, dc) => (k) => () => (part ? home[part]?.[k] : home[k]) ?? dc[k].def;
+      const tp = (k) => UI.param(DEF.trk[k], T, push, { def: at("", DEF.trk)(k) });
       const outMod = () => mod("FX", 1, [tp("drive"), tp("dly"), tp("rev")]);
       const filler = (n) => (n > 0 ? h("div.md.fl", { style: `grid-column:span ${n}` }) : null);
       // FILTER / ENV / LFO blocks are identical for synth and sampler
       const shared = (d, dc) => {
-        const fe = envView(() => [d.fa, d.fd, d.fs, d.fr]), ae = envView(() => [d.aa, d.ad, d.as, d.ar]);
-        const rule = idle(d), q = (k, cb, o) => UI.param(dc[k], d, () => { push(); cb && cb(); }, { ...o, idle: rule[k] });
+        const fe = envView(() => [d.fa, d.fd, d.fs, d.fr]), ae = envView(() => [d.aa, d.ad, d.as, d.ar]), own = at(T.kind, dc);
+        const rule = idle(d), q = (k, cb, o) => UI.param(dc[k], d, () => { push(); cb && cb(); }, { ...o, idle: rule[k], def: own(k) });
         return [
           mod("FILTER", 2, [q("ftype"), q("cut"), q("res"), q("fenv"), q("ftrk")]),
           mod("FILTER ENV", 2, [q("fa", fe.paint), q("fd", fe.paint), q("fs", fe.paint), q("fr", fe.paint), fe]),
@@ -736,11 +743,11 @@
       };
 
       if (T.kind === "syn") {
-        const d = T.syn, rule = idle(d, T.arp), q = (k,o) => UI.param(DEF.syn[k], d, push, { ...o, idle: rule[k] });
+        const d = T.syn, rule = idle(d, T.arp), own = at("syn", DEF.syn), q = (k,o) => UI.param(DEF.syn[k], d, push, { ...o, idle: rule[k], def: own(k) });
         const a = (k) => UI.param(DEF.arp[k], T.arp, (key, v) => {
           App.touch(); repaint();
           if (key === "mode" && v) UI.msg("ARP PLAYS THE CLIP'S NOTES · NOTES PLAYED BY HAND SOUND AS THEY ARE");
-        }, { idle: k === "mode" ? null : rule[k] });
+        }, { idle: k === "mode" ? null : rule[k], def: at("arp", DEF.arp)(k) });
         body.append(
           ...(d.design === 0 ? [
             mod("OSC 1", 1, [q("w1"), q("oct1"), q("lv1")]),
@@ -773,7 +780,7 @@
           if (key === "slices" && d.markers?.length) UI.msg("CUSTOM SLICE POINTS REPLACED BY " + d.slices + " EQUAL SLICES · UNDO REVERTS");
           if (key === "mode") entered();
           push(); if (key === "st" || key === "en" || key === "slices") wv.paint(); if (key === "slices") { d.markers = []; App.Ed.sync(); }
-        }, { ...o, idle: rule[k] });
+        }, { ...o, idle: rule[k], def: at("smp", DEF.smp)(k) });
         st = q("st"); en = q("en");
         const mode=q("mode",{done:()=>{build();App.Ed.sync();App.Mx.draw();}});
         const zoning=d.mode===3, grain=d.mode===2;

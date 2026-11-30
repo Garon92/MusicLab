@@ -668,12 +668,13 @@ html.face-kids body:has(>#kids-root[hidden])::before{content:"";position:fixed;l
 .kv-away .kv-away-here>svg{width:clamp(30px,5vh,48px);height:clamp(30px,5vh,48px)}
 .kv-away-back{appearance:none;border:0;padding:8px;background:none;color:var(--kid-ink);font:650 15px/1 system-ui,sans-serif;text-decoration:underline;cursor:pointer}
 .kv-away-back:focus-visible{outline:3px dashed var(--kid-focus);outline-offset:2px}
-/* The parents' sum on that screen, in place of the band, as Rodiče asks it on the desk; and what the gate says when the
-   window is too small for the studio. */
-.kv-away-main,.kv-away-gate{display:flex;flex-direction:column;align-items:center;gap:clamp(12px,2.4vh,28px)}
-.kv-away-main[hidden],.kv-away-gate[hidden]{display:none}
-.kv-away-gate h2{margin:0;font:750 clamp(18px,2.8vh,28px)/1.15 system-ui,sans-serif}
-.kv-away-gate .kv-gate-choices{width:min(88vw,560px)}
+/* What the gate says when the window is too small for the studio; that screen asks the sum on the desk's gate sheet. */
+.kv-away-main{display:flex;flex-direction:column;align-items:center;gap:clamp(12px,2.4vh,28px)}
+/* Záloha, the shelf's parents' button, in the corner of the sheet's head. */
+.kv-sheet-head>.kv-backup-song{margin-left:auto;width:clamp(74px,7vw,105px);background:#e3e0d6}
+/* A collection whose sounds did not come: a warning badge on its card, in place of the waiting dots. */
+.kv-musician.missing::after{content:"!";position:absolute;right:5px;top:5px;width:22px;height:22px;border-radius:50%;background:#d9553d;color:#fff6df;
+  font:800 15px/22px system-ui,sans-serif;text-align:center;box-shadow:0 0 0 2px #fff6df;pointer-events:none}
 .kv-gate-note{margin:0;text-align:center;font:600 clamp(15px,2.2vh,20px)/1.3 system-ui,sans-serif;color:#41564c}
 
 /* The sound up close. The header's screens are one button: a tap swaps the notes for eight screens in the same grey
@@ -837,3 +838,63 @@ html.face-kids body::after,body.band-open::after{content:none}
   .ks-inline .ks-axis-y .ks-end[data-end="3"]{grid-area:ytop}
   .ks-inline .ks-axis-y .ks-end[data-end="2"]{grid-area:ybot}
 }
+
+/* A window smaller than the band's smallest, or a tablet held upright: a picture of a tablet turning to landscape asks
+   to turn it, over everything. The band plays on underneath and is there as it was (kids-view.js TURN). */
+.kv-turn{display:none}
+@media (orientation:portrait),(max-width:1023px),(max-height:619px),(max-width:1099px) and (max-height:699px){
+  .kv-turn{position:fixed;inset:0;z-index:200;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:clamp(10px,2vh,22px);
+    padding:24px;text-align:center;color:#273a40;letter-spacing:normal;text-transform:none;background:radial-gradient(ellipse at 50% 30%,#fff1d5,transparent 70%),#ead3ae}
+}
+.kv-turn-picture{display:block;width:min(56vw,42vh,380px);aspect-ratio:120/110}
+.kv-turn-picture svg{display:block;width:100%;height:100%}
+.kv-turn-tablet{transform-box:view-box;transform-origin:52px 55px;animation:kv-turn 3.4s ease-in-out infinite}
+@keyframes kv-turn{0%,22%{transform:rotate(0)}48%,78%{transform:rotate(90deg)}100%{transform:rotate(0)}}
+.kv-turn-title{font:800 clamp(28px,6vw,48px)/1.1 system-ui,sans-serif}
+.kv-turn-note{display:flex;flex-direction:column;gap:4px;font:600 clamp(14px,2.2vw,18px)/1.3 system-ui,sans-serif;opacity:.85}
+@media(prefers-reduced-motion:reduce){.kv-turn-tablet{animation:none}}
+
+/* The pages of a long song strip: whole rows of places stand in the middle with the arrows beside them, and small dots
+   under the strip's name say which page of how many, the page shown filled. */
+.kv-arrange.kv-paged .kv-sequence{justify-content:center}
+.kv-arrange.kv-paged .kv-chain-turn[data-k="chainNext"]{margin-left:0}
+.kv-chain-name>.kv-strip-dots{display:flex;flex-wrap:wrap;gap:3px;max-width:6.5ch;margin-top:6px;opacity:1}
+.kv-chain-name>.kv-strip-dots[hidden]{display:none}
+.kv-strip-dots i{display:block;width:6px;height:6px;border-radius:50%;background:#a59676}
+.kv-strip-dots i.on{background:var(--kid-ink);box-shadow:0 0 0 1.5px #fff6df}
+
+/* A place held plays the song from there: its ring fills while it is held, and the place PLAY will start from breathes
+   amber until it plays or the order changes. */
+.kv-chain-print i .kv-hold{inset:2px}
+.kv-chain-print i.holding .kv-hold{visibility:visible}
+.kv-chain-print i.holding .kv-hold circle{animation:kv-fill var(--hold-time) linear forwards}
+.kv-chain-print i.kv-start{z-index:1;outline:4px solid #f0a53a;outline-offset:2px;animation:kv-breathe 1s ease-in-out infinite alternate}
+@media(prefers-reduced-motion:reduce){.kv-chain-print i.kv-start{animation:none}}
+
+/* A player who sits: on the stage it sits pale and still on a stool; on the desk its card wears a chair and a dim
+   lamp, and its board waits faded; on "Kdo hraje" its face wears the chair. */
+.kv-member.kv-seated .kv-member-figure{filter:saturate(.3) brightness(1.05) contrast(.8);transform:translateY(-12%) scale(.78)}
+.kv-member.kv-seated .kv-member-figure>svg{animation:none!important}
+.kv-member.kv-seated::before{content:"";position:absolute;z-index:-1;left:14%;right:14%;bottom:0;height:24%;pointer-events:none;
+  background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 26'%3E%3Cg stroke='%23273a40' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 9 6 24m25-15 3 15M8 17h24' fill='none'/%3E%3Crect x='2' y='2' width='36' height='7' rx='3' fill='%23c99260'/%3E%3C/g%3E%3C/svg%3E") center bottom/100% 100% no-repeat}
+.kv-musician.kv-seated .kv-character-wrap::after,.kv-band-voice.kv-seated .kv-band-face::after{content:"";position:absolute;pointer-events:none;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cg stroke='%23273a40' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10 3h6v21h-6Z' fill='%23d9a777'/%3E%3Cpath d='M8 23h25v5H8Z' fill='%23b98352'/%3E%3Cpath d='M11 28 9 38m21-10 2 10' fill='none'/%3E%3C/g%3E%3C/svg%3E");background-repeat:no-repeat;background-position:center bottom;background-size:contain}
+.kv-musician.kv-seated .kv-character-wrap{position:relative}
+.kv-musician.kv-seated .kv-character-wrap>*{opacity:.5;filter:saturate(.3)}
+.kv-musician.kv-seated .kv-character-wrap::after,.kv-band-voice.kv-seated .kv-band-face::after{aspect-ratio:1;border:2px solid var(--kid-ink);border-radius:50%;
+  background-color:#fff6df;background-position:55% 62%;background-size:66%}
+.kv-musician.kv-seated .kv-character-wrap::after{right:0;bottom:2%;width:32%}
+.kv-musician.kv-seated .kv-source-lamp{background:#79837833!important;box-shadow:none!important}
+.kv-board.kv-seated .kv-row-pad,.kv-board.kv-seated .kv-step-keys{opacity:.38;filter:saturate(.3)}
+.kv-band-voice.kv-seated .kv-band-face{position:relative;opacity:1;filter:none;transform:none}
+.kv-band-voice.kv-seated .kv-band-face>*{opacity:.4;filter:saturate(.25)}
+.kv-band-voice.kv-seated .kv-band-face::after{right:-8%;bottom:-4%;width:42%}
+
+/* Captions outside the desk read at 13px too: the stage's scope and its members' names, the screens up close, the
+   effect room's screens, Smazat on the shelf, and every captioned key (Zpátky, Zpět, Vpřed) at a tablet's width. */
+.kv-remove-song{font-size:13px}
+.kv-stage-scope{font-size:clamp(13px,1.5vh,17px)}
+.kv-member-name{font-size:clamp(13px,1.75vh,19px)}
+.kv-scope figcaption{font-size:clamp(13px,1.7vh,18px)}
+.ks-screen>span{font-size:clamp(13px,1.45vh,17px)}
+.kv-captioned{font-size:clamp(13px,1.18vw,16px)}

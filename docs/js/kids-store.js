@@ -1,7 +1,7 @@
 /* Independent songbook and draft. Audio lives in the project's usual sample store. */
 (() => {
   "use strict";
-  const prefix = "musiclab.kids.v1.", draftKey = prefix + "draft", modeKey = prefix + "mode";
+  const prefix = "musiclab.kids.v1.", draftKey = prefix + "draft", modeKey = prefix + "mode", stepsKey = prefix + "steps";
   const size = 8, slotKey = index => prefix + "slot." + index;
   const validSlot = n => Number.isInteger(n) && n >= 0 && n < size;
   let adult = null, journal = null, remembered = null;
@@ -105,12 +105,91 @@
     if (writtenOverrides.get(i)!==unused) return;
     try { localStorage.removeItem(unused);writtenOverrides.delete(i); } catch {}
   });
+  /* Zpět survives a reload: the last steps of the band's history are kept beside the draft (audio by its ID, as in the
+     draft). Each step is a tree of references into one pool of unique values, the top-level fields and each track's
+     fields, so thirty steps that differ in a few notes cost about one song, not thirty. The steps are written a moment
+     after the history changes and at once when the band leaves or hands itself over; a step back rebuilds the exact
+     text of the step it was. Storage that is full keeps fewer steps, or none: the draft always goes first. */
+  const KEEP = 30;
+  const noView = function (k, v) { return ((k === "sel" || k === "fold") && this.tracks) || (k === "lo" && this.clips) ? undefined : v; };
+  const musical = function (k, v) { return noView.call(this, k, v) === undefined || (k === "vol" && "mixDelay" in this) ? undefined : v; };
+  function hash(text) {
+    let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
+    for (let i = 0; i < text.length; i++) { const c = text.charCodeAt(i); h1 = Math.imul(h1 ^ c, 2654435761); h2 = Math.imul(h2 ^ c, 1597334677); }
+    h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+    h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+    return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
+  }
+  // A value as a tree of references: objects to `depth` levels keep their keys and arrays of objects their items, both
+  // as pooled nodes (so an unchanged track costs a new step nothing), and the rest is one pooled value under the hash
+  // of its text.
+  function packValue(value, depth, pool) {
+    let node = null;
+    if (depth > 0 && value && typeof value === "object") {
+      if (Array.isArray(value)) { if (value.length && value.every(x => x && typeof x === "object" && !Array.isArray(x))) node = {a:value.map(x => packValue(x, depth - 1, pool))}; }
+      else { const k = Object.keys(value); node = {k, v:k.map(key => packValue(value[key], depth - 1, pool))}; }
+    }
+    if (node) { const id = "n" + hash(JSON.stringify(node)); pool.nodes[id] = node; return id; }
+    const text = JSON.stringify(value) ?? "null", id = "v" + hash(text);
+    pool.values[id] = value; return id;
+  }
+  function unpackValue(id, pool) {
+    if (id in pool.values) return pool.values[id];
+    const node = pool.nodes[id];
+    if (!node) throw Error("A kept step lost a value");
+    if (node.a) return node.a.map(x => unpackValue(x, pool));
+    const out = {}; node.k.forEach((key, n) => { out[key] = unpackValue(node.v[n], pool); }); return out;
+  }
+  let stepsTimer = 0, stepsWritten = null;
+  const packed = new WeakMap(); // a history entry's root and the pooled nodes and values it uses, made once per entry
+  function stepsText(limit = KEEP) {
+    const st = journal?.st || [];
+    if (!st.length) return null;
+    const from = Math.max(0, Math.min(journal.i - Math.floor(limit * .8), st.length - limit)), kept = st.slice(from, from + limit), pool = {nodes:{}, values:{}};
+    const steps = kept.map(e => {
+      let made = packed.get(e);
+      if (!made) { const own = {nodes:{}, values:{}}; made = {s:packValue(JSON.parse(e.data), 3, own), own}; packed.set(e, made); }
+      Object.assign(pool.nodes, made.own.nodes); Object.assign(pool.values, made.own.values);
+      return {p:e.projectChange ? 1 : 0, d:e.destination ? {slot:e.destination.slot, version:e.destination.version ?? null} : null, s:made.s};
+    });
+    return JSON.stringify({v:2, i:journal.i - from, steps, pool});
+  }
+  // The kept steps' songs, for the start-up cleanup of recordings that nothing reaches any more.
+  function keptProjects() {
+    const raw = localStorage.getItem(stepsKey), data = raw && JSON.parse(raw);
+    return data?.v === 2 && Array.isArray(data.steps) ? data.steps.map(x => unpackValue(x.s, data.pool)) : [];
+  }
+  function writeSteps() {
+    clearTimeout(stepsTimer); stepsTimer = 0;
+    if (silent || !journal) return;
+    for (const limit of [KEEP, 10, 3]) {
+      const text = stepsText(limit);
+      if (text === stepsWritten) return;
+      try { if (text === null) localStorage.removeItem(stepsKey); else localStorage.setItem(stepsKey, text); stepsWritten = text; return; }
+      catch { /* full storage: fewer steps */ }
+    }
+    try { localStorage.removeItem(stepsKey); } catch {}
+    stepsWritten = null;
+  }
+  const soonSteps = () => { clearTimeout(stepsTimer); stepsTimer = setTimeout(writeSteps, 400); };
+  // The kept steps as history entries again, when they still lead to this draft; else none.
+  function readSteps(project) {
+    try {
+      const raw = localStorage.getItem(stepsKey), data = raw && JSON.parse(raw);
+      if (data?.v !== 2 || !Array.isArray(data.steps) || !Number.isInteger(data.i) || data.i < 0 || data.i >= data.steps.length) return null;
+      const st = data.steps.map(x => ({data:JSON.stringify(unpackValue(x.s, data.pool)), projectChange:!!x.p, destination:x.d && validSlot(x.d.slot) ? {slot:x.d.slot, version:x.d.version ?? null} : {slot:-1, version:null}}));
+      if (JSON.stringify(App.sanitize(JSON.parse(st[data.i].data)), musical) !== JSON.stringify(project, musical)) return null; // another song's steps
+      stepsWritten = raw;
+      return {st, i:data.i};
+    } catch { return null; }
+  }
   const store = {
     destination: () => home,
-    write:writeDraft,
+    write(project) { const done = writeDraft(project); soonSteps(); return done; },
     restore(project, destination) {
       home=destination;
       writeDraft(project); // Musical Undo and Redo also work in a memory-only session.
+      soonSteps();
       return true;
     }
   };
@@ -132,6 +211,13 @@
       }
       journal = App.makeHistory(store);
       lastDraft = raw; volatile = false;
+      const kept = readSteps(draft.project);
+      if (kept) {
+        // The step that is the draft is where the band stands: no new step for it, unless the draft holds more.
+        journal.st = kept.st; journal.i = kept.i; journal.st[kept.i].destination = home;
+        const same = JSON.stringify(App.sanitize(JSON.parse(kept.st[kept.i].data)), musical) === JSON.stringify(draft.project, musical);
+        journal.key = JSON.stringify(same ? draft.project : JSON.parse(kept.st[kept.i].data), noView);
+      }
     }
     adult = {project:App.P,history:App.swapHistory(journal)};
     App.P = draft.project;
@@ -141,7 +227,7 @@
   }
   function leave() {
     if (!adult) return false;
-    App.flush();
+    App.flush(); writeSteps();
     remembered = App.P;
     App.swapHistory(adult.history);
     App.P = adult.project;
@@ -165,6 +251,18 @@
       updateVersion(index,oldVersion,version);
     }
     home.slot=index;home.version=version;
+    removals.delete(index);
+    return true;
+  }
+  // A song from a backup onto a shelf place, as save puts the open song there: into an empty place (preview null), or
+  // over the song a parent chose (its preview). The open song stays as it is; it is no longer that place's song.
+  function place(index, project, preview) {
+    if (!adult || !validSlot(index) || !project) return false;
+    let state;
+    try { state=slotState(index); } catch { return failure(); }
+    if (preview===null && state.value!==null) return failure();
+    if (preview && (previews[index]?.info!==preview || previews[index].raw!==state.value)) return failure();
+    if (!writeShelf(index,state,slotKey(index),versioned(JSON.stringify(project)),linkedSlot()===index ? -1 : linkedSlot(),home.version)) return false;
     removals.delete(index);
     return true;
   }
@@ -342,6 +440,17 @@
       } catch { return null; }
     });
   }
+  // A shelf backup is a project file that carries the shelf's songs in `bandShelf`: its recordings travel in the file
+  // and come back through the usual sample import (the collections' own sounds come with the app, not in the file).
+  const bundled = () => new Set(App.KidsWorld.groups.flatMap(g => g.sounds.map(s => s.sampleId)));
+  App.extendProject({
+    sampleIds(P, ids) {
+      if (!Array.isArray(P.bandShelf)) return;
+      const own = bundled();
+      for (const song of P.bandShelf) if (song?.project?.tracks) for (const id of App.sampleIds(song.project)) if (!own.has(id)) ids.add(id);
+    },
+    remapSample(P, from, to) { if (Array.isArray(P.bandShelf)) for (const song of P.bandShelf) if (song?.project?.tracks) App.remapSample(song.project, from, to); },
+  });
   App.extendProject({storedProjects() {
     const projects = [];
     const draft = localStorage.getItem(draftKey);
@@ -371,19 +480,25 @@
       for (const entry of records || []) projects.push(JSON.parse(entry.data));
     }
     for (const edit of removals.values()) projects.push(soundProject(edit.before));
+    projects.push(...keptProjects()); // what Zpět can still bring back after a reload
     // Throwing on malformed or unreadable storage aborts this sweep before it
     // deletes anything. A later launch can retry once all roots are readable.
     return projects;
   }});
   App.KidsStore = {
-    enter,leave,read,save,remove,restoreRemoval,slots,describe,load,rename,changed,fingerprint,
+    enter,leave,read,save,place,remove,restoreRemoval,slots,describe,load,rename,changed,fingerprint,
     silence(on) { silent = !!on; },
     letGo, onShelf,
     letGone: project => !!letGoMark && mark(project) === letGoMark,
     // A band handed over by another tab comes with the draft that tab wrote last, in case this tab's view of the
     // storage has not caught up with that write yet.
     draftText() { try { return localStorage.getItem(draftKey); } catch { return null; } },
-    adopt(text) { if (typeof text === "string") try { if (localStorage.getItem(draftKey) !== text) localStorage.setItem(draftKey, text); } catch { /* the stored draft stands */ } },
+    stepsText() { writeSteps(); try { return localStorage.getItem(stepsKey); } catch { return null; } },
+    adopt(text, steps) {
+      for (const [key, value] of [[draftKey, text], [stepsKey, steps]]) {
+        if (typeof value === "string") try { if (localStorage.getItem(key) !== value) localStorage.setItem(key, value); } catch { /* the stored copy stands */ }
+      }
+    },
     get active() { return !!adult; },
     get slot() { return linkedSlot(); },
     get durable() { return !volatile; },

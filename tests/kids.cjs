@@ -208,6 +208,45 @@ async function checkReadable(page,menu="") {
   assert.deepEqual(issues,[],"readable captions at "+page.viewportSize().width+"×"+page.viewportSize().height);
 }
 
+// Captions outside the desk read at 13px too: on the stage with a band on it, on the screens up close, on the shelf and
+// in the larger effect room.
+async function checkReadableViews(page,key) {
+  await page.evaluate(()=>{App.Kids.dispatch("pattern",3);for(const p of [0,1,2,4,5,9]){App.Kids.dispatch("track",p);App.Kids.dispatch("note",p%6,p%8);}});
+  await key("stage").tap();await checkReadable(page);await key("stage").tap();
+  await key("scopes").tap();await checkReadable(page);await key("scopes").tap();
+  await key("shelf").tap();await checkReadable(page,"#kids-band .kv-sheet");await key("back").tap();
+  await key("sound").tap();await page.locator("#kids-sound [data-sound=pad]").waitFor();await checkReadable(page,"#kids-sound");
+  await page.keyboard.press("Escape");await page.locator("#kids-inline-sound [data-sound=pad]").waitFor();
+  await page.evaluate(()=>{App.Kids.dispatch("erasePiece");App.Kids.dispatch("pattern",0);App.Kids.dispatch("track",4);});
+}
+
+// Held upright, or in a window smaller than the band's smallest, the band is covered by a picture of a tablet turning
+// and "Otoč tablet". It plays on underneath, out of reach, and is there as it was when the tablet is turned back.
+async function checkTurn(page,key) {
+  await page.setViewportSize({width:1366,height:768});
+  await page.evaluate(()=>{App.Kids.dispatch("pattern",2);App.Kids.dispatch("track",1);App.Kids.dispatch("note",2,3);});
+  await key("play").tap();await page.waitForFunction(()=>App.Seq.playing);
+  const look=()=>page.evaluate(()=>{
+    const t=document.querySelector("#kids-root .kv-turn"),r=t.getBoundingClientRect(),play=document.querySelector('#kids-band [data-k="play"]').getBoundingClientRect();
+    const hit=document.elementFromPoint(play.x+play.width/2,play.y+play.height/2);
+    return {shown:getComputedStyle(t).display!=="none",whole:r.width>=innerWidth-.5 && r.height>=innerHeight-.5,covers:t.contains(hit),inert:document.getElementById("kids-band").inert,
+      title:t.querySelector(".kv-turn-title").textContent,captions:Math.min(...[...t.querySelectorAll(".kv-turn-title,.kv-turn-note span")].map(e=>parseFloat(getComputedStyle(e).fontSize))),
+      playing:App.Seq.playing,part:App.P.sel.kidsPart,piece:App.P.sel.p};
+  });
+  const was=await look();
+  for(const [width,height] of [[768,1024],[600,960],[960,600],[1023,768],[1024,619],[1099,699]]){
+    await page.setViewportSize({width,height});const seen=await look();
+    assert.ok(seen.shown && seen.whole && seen.covers && seen.inert && seen.title==="Otoč tablet" && seen.captions>=13 && seen.playing,"a picture asks to turn the tablet at "+width+"×"+height+": "+JSON.stringify(seen));
+  }
+  for(const [width,height] of [[1024,700],[1100,620],[1366,768]]){
+    await page.setViewportSize({width,height});const seen=await look();
+    assert.ok(!seen.shown && !seen.inert && !seen.covers && seen.playing && seen.part===was.part && seen.piece===was.piece,"the band as it was at "+width+"×"+height+": "+JSON.stringify(seen));
+  }
+  await key("play").tap();await page.waitForFunction(()=>!App.Seq.playing);
+  await page.evaluate(()=>{App.Kids.dispatch("erasePiece");App.Kids.dispatch("pattern",0);App.Kids.dispatch("track",4);});
+  await page.setViewportSize({width:1100,height:620});
+}
+
 // An accent and a long note wear marks a child tells apart: a round badge in a corner, a bar along the note's foot.
 async function checkMarks(page,item) {
   await item("pattern",3).tap();
@@ -285,10 +324,10 @@ async function checkTablets(page,key) {
       return {width:pad.width,inside:ends.every(e=>e.left>=panel.left+3 && e.right<=panel.right-3),clear:ends.every(e=>apart(e,pad)),apart:ends.every((a,i)=>ends.every((b,j)=>i===j||apart(a,b)))};
     });
     assert.ok(fx.width>=190 && fx.inside && fx.clear && fx.apart,"the effect pad takes the panel's width, its names clear of the frame and of each other "+JSON.stringify(fx));
-    await key("stage").tap();assert.ok(await page.locator("#kids-band .kv-member").count()>=6);await checkPanel(page,"Tablet stage");await key("stage").tap();
-    await key("scopes").tap();await checkPanel(page,"Tablet screens");await key("scopes").tap();
-    await key("shelf").tap();await checkPanel(page,"Tablet shelf");await key("back").tap();
-    await key("sound").tap();await page.locator("#kids-sound [data-sound=pad]").waitFor();await checkPanel(page,"Tablet effect room");
+    await key("stage").tap();assert.ok(await page.locator("#kids-band .kv-member").count()>=6);await checkPanel(page,"Tablet stage");await checkReadable(page);await key("stage").tap();
+    await key("scopes").tap();await checkPanel(page,"Tablet screens");await checkReadable(page);await key("scopes").tap();
+    await key("shelf").tap();await checkPanel(page,"Tablet shelf");await checkReadable(page,"#kids-band .kv-sheet");await key("back").tap();
+    await key("sound").tap();await page.locator("#kids-sound [data-sound=pad]").waitFor();await checkPanel(page,"Tablet effect room");await checkReadable(page,"#kids-sound");
     assert.deepEqual(await page.locator("#kids-sound").evaluate((root=>{
       const out=[];
       for(const key of root.querySelectorAll(".ks-echo-controls:not([hidden]) .ks-key")){
@@ -418,7 +457,7 @@ module.exports = async function kidsUI(reference) {
     await key("undo").tap();
     await key("lock").tap();assert.ok(await page.evaluate(()=>App.Kids.active));
     for(const [width,height] of sizes){
-      await page.setViewportSize({width,height});await checkPanel(page,"Band");await checkReadable(page);
+      await page.setViewportSize({width,height});await checkPanel(page,"Band");await checkReadable(page);await checkReadableViews(page,key);
       await key("song").tap();await checkPanel(page,"Playback choices",".kv-play-menu[open]");
       await key("rhythmTools").tap();await checkPanel(page,"Rhythm choices",".kv-rhythm-tools[open]");await checkReadable(page,".kv-rhythm-tools[open] .kv-menu-tray");
       assert.equal(await key("songAll").count(),0);
@@ -428,6 +467,7 @@ module.exports = async function kidsUI(reference) {
     await checkLongSong(page,key);
     await checkTablets(page,key);
     await checkSongName(page);
+    await checkTurn(page,key);
     // Below 1100 × 620 the console says so in English along the bottom; that note is not the band's to wear.
     await page.setViewportSize({width:1024,height:768});
     assert.equal(await page.evaluate(()=>getComputedStyle(document.body,"::after").content),"none","the console's size note never covers the band");
@@ -565,7 +605,7 @@ module.exports = async function kidsUI(reference) {
     assert.equal(await page.evaluate(()=>App.P.tracks[6].smp.id),null,"one step back from Save undoes the last musical edit");
     assert.equal(await page.evaluate(()=>App.KidsStore.read(0).tracks[6].smp.id),voice.id,"the saved recording stays on its shelf");
     await key("redo").tap();assert.equal(await page.evaluate(()=>App.P.tracks[6].smp.id),voice.id);
-    await key("shelf").tap();await checkPanel(page,"Shelf");await key("new").tap();
+    await key("shelf").tap();await checkPanel(page,"Shelf");await checkReadable(page,"#kids-band .kv-sheet");await key("new").tap(); // Smazat on a saved cover too
     assert.ok(await page.evaluate(()=>App.P.tracks.every(t=>t.clips.every(c=>!c.length))));
     await key("shelf").tap();await item("slot",0).tap();await page.waitForFunction(id=>App.P.tracks[6].smp.id===id,voice.id);
     assert.equal(await page.evaluate(()=>kidMidi.sent),0,"The band sent notes or transport to the console's MIDI port");
@@ -627,6 +667,6 @@ module.exports = async function kidsUI(reference) {
     await page.waitForFunction(()=>App.P.name==="DESK ORIGINAL");
     assert.deepEqual(await page.evaluate(()=>App.sanitize(App.P)),adult);
     assert.deepEqual(errors,[]);
-    console.log("Kids studio · touch targets and six viewports, inline picture rows and effects, independent kit rhythms, four audible characters, costumes, arrangement, shelf handoff and Undo · virtual mic "+voice.seconds.toFixed(2)+" s · console bounce peak "+imported.peak.toFixed(4)+", RMS "+imported.rms.toFixed(4));
+    console.log("Kids studio · touch targets and six viewports, inline picture rows and effects, independent kit rhythms, four audible characters, costumes, arrangement, shelf handoff and Undo, a picture to turn the tablet over a band that plays on, captions of 13 px on the stage, the screens, the shelf and in the effect room · virtual mic "+voice.seconds.toFixed(2)+" s · console bounce peak "+imported.peak.toFixed(4)+", RMS "+imported.rms.toFixed(4));
   }finally{await context.close();}
 };

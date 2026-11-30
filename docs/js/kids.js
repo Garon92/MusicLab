@@ -3,6 +3,10 @@
   "use strict";
   const music=App.KidsMusic,store=App.KidsStore;
   let bridge,root,surface,sound,entry,parked=null,switching=false,armed=false,armSong=false,recordSince=0,ready=false;
+  // The place on the song strip PLAY starts from, chosen by holding it while the band is stopped: kept while that order
+  // of the song stands, used once.
+  let startFrom=-1,startOrder="";
+  const startPlace=()=>startFrom>=0 && !!App.P.song && App.P.chain.join(",")===startOrder?startFrom:-1;
   let shelves=[],signalFrame=0,feedback="",feedbackTimer=0,noticeEpoch=0,countIn=null;
   const lastRows=music.tracks.map(()=>0),BEAT=2; // a numbered beat on the board is two steps
   // How loud the band plays is the listener's choice, not the song's: the browser keeps it, Zpět does not take it back,
@@ -95,6 +99,46 @@
     }catch{flash("downloadFailed");return null;}
     finally{downloading=false;if(downloaded)flash("downloaded");else paint();}
   }
+  /* A shelf backup for parents, behind the sum: one project file holding every saved song and its recorded voice
+     (ProjectFiles writes and reads it in pieces). Restoring puts each song onto a free place, as unsaved work goes there,
+     skips one the shelf holds already, and asks, as for unsaved work, when no place is free. */
+  const count=n=>n+" "+(n===1?"písnička":n>1&&n<5?"písničky":"písniček");
+  async function backup(){
+    const carrier=App.newProject();carrier.name="POCKET BAND – ZÁLOHA";carrier.bandShelf=[];
+    for(let i=0;i<8;i++){const song=store.read(i);if(song)carrier.bandShelf.push({slot:i,project:song});}
+    if(!carrier.bandShelf.length)return "Na poličce zatím není co zálohovat.";
+    const {blob}=await App.ProjectFiles.blob(carrier),a=document.createElement("a"),day=new Date();
+    const date=day.getFullYear()+"-"+String(day.getMonth()+1).padStart(2,"0")+"-"+String(day.getDate()).padStart(2,"0");
+    a.href=URL.createObjectURL(blob);a.download="Pocket Band – záloha "+date+".json";document.body.append(a);a.click();a.remove();
+    setTimeout(()=>URL.revokeObjectURL(a.href),20000);
+    return "Záloha je stažená: "+count(carrier.bandShelf.length)+".";
+  }
+  let restoring=null; // a backup's songs still to be placed, and the places they took
+  async function restoreBackup(file){
+    let raw,entries;
+    try{({raw,entries}=await App.ProjectFiles.read(file));}catch{return "Tenhle soubor se nepodařilo přečíst.";}
+    if(raw?.app!=="MUSICLAB" || !Array.isArray(raw.bandShelf))return "Tohle není záloha Pocket Band.";
+    const carrier={...App.newProject(),bandShelf:raw.bandShelf.slice(0,8).map(x=>({project:App.sanitize(x?.project)})).filter(x=>x.project)};
+    try{await App.ProjectFiles.importSamples(carrier,entries);}catch{return "Nahrané hlasy ze zálohy se nepodařilo načíst.";}
+    restoring={songs:carrier.bandShelf.map(x=>{music.prepare(x.project);return x.project;}),placed:[],skipped:0};
+    return restoreNext();
+  }
+  // The next of a backup's songs onto the shelf; null while the shelf asks where one goes.
+  function restoreNext(){
+    while(restoring?.songs.length){
+      const song=restoring.songs[0];
+      if(store.onShelf(song)>=0){restoring.songs.shift();restoring.skipped++;continue;}
+      const free=shelves.findIndex((x,k)=>!x && k!==store.lastRemoval);
+      if(free<0){App.KidsView.keep("restore",App.KidsView.songTitle(store.describe(song))||"Písnička");return null;}
+      if(!store.place(free,song,null)){restoring=null;updateShelves();return "Písničky se nepodařilo změnit.";}
+      restoring.placed.push(free);restoring.songs.shift();updateShelves();
+    }
+    if(!restoring)return null;
+    const {placed,skipped}=restoring;restoring=null;
+    const where=placed.map(i=>i+1),list=where.length>1?where.slice(0,-1).join(", ")+" a "+where.at(-1):String(where[0]);
+    return (placed.length===1?"Písnička ze zálohy je na poličce: "+coverName(placed[0]):placed.length?"Písničky ze zálohy jsou na poličce: "+list:"Ze zálohy nepřibylo nic nového")+
+      (skipped?" · "+count(skipped)+" už tam "+(skipped===1?"byla":skipped<5?"byly":"bylo"):"")+".";
+  }
   function state(){
     const P=App.P,who=part(),pi=pattern(),grid=music.grid(P,who,pi);
     const eraseRowPitch=music.pitch(who,lastRows[who]),sourceClips=P.tracks[music.tracks[who]].clips,clip=sourceClips[pi];
@@ -116,12 +160,13 @@
       music.tracks.forEach((_,source)=>music.grid(P,source,p).forEach((cols,row)=>cols.forEach((v,col)=>{if(v)beats[col].push([source,row]);})));
       return beats;
     });
-    return {track:who,pattern:pi,row:lastRows[who],patternMotifs,partMotifs,hits,partHasNotes:partMotifs.map(hits=>hits.some(Boolean)),arriving:music.tracks.map((_,i)=>i>=4&&!App.KidsWorld.loaded(i-4)),grid,expression:grid.map(row=>row.map(v=>Math.max(0,v-1))),
+    return {track:who,pattern:pi,row:lastRows[who],patternMotifs,partMotifs,hits,partHasNotes:partMotifs.map(hits=>hits.some(Boolean)),arriving:music.tracks.map((_,i)=>i>=4&&!App.KidsWorld.loaded(i-4)&&!App.KidsWorld.missing(i-4)),missing:music.tracks.map((_,i)=>i>=4&&App.KidsWorld.missing(i-4)),grid,expression:grid.map(row=>row.map(v=>Math.max(0,v-1))),
       canEraseRow:clip.some(n=>n.n===eraseRowPitch),canEraseSource:clip.some(n=>music.owns(who,n.n)),canErasePiece:P.tracks.some(t=>t.clips[pi].length),
       canEraseSourceInBand:pieces.some(p=>sourceClips[p].some(n=>music.owns(who,n.n))),
       costumes:music.costumes(P),tempo:music.tempoIndex(P),volume,playing:App.Seq.playing,song:!!P.song,chain:P.chain.slice(),
       armed,micState:music.recording(),recording:music.recording()==="recording",hasVoice:!!P.tracks[6].smp.id,canUndo:store.canUndo(),canRedo:store.canRedo(),shelf:shelves,
-      slot:store.slot,lastRemoval:store.lastRemoval,feedback,downloading,downloaded,title:openTitle()};
+      slot:store.slot,lastRemoval:store.lastRemoval,feedback,downloading,downloaded,title:openTitle(),
+      resting:music.tracks.map((_,k)=>music.resting(P,k)),startFrom:startPlace()};
   }
   // The tab and the history name the band and the open song, as the console's tab names MUSICLAB.
   function title(){
@@ -134,8 +179,10 @@
     feedbackTimer=setTimeout(()=>{feedback="";paint();},1100);
   }
   // The address reads ?kids as it was typed (URLSearchParams would write ?kids=), so it stays clean to bookmark.
-  function preference(on){
-    store.prefer(on);
+  // remember: whether the browser keeps this face for its next visit. A band that comes to a waiting tab by itself does
+  // not change that, so a parent who went to the console in another tab still finds the console there on a reload.
+  function preference(on,remember=true){
+    if(remember)store.prefer(on);
     const rest=new URLSearchParams(location.search);rest.delete("kids");
     const query=[on?"kids":"",rest.toString()].filter(Boolean).join("&");
     history.replaceState(history.state,"",location.pathname+(query?"?"+query:"")+location.hash);
@@ -199,11 +246,11 @@
     if(App.P.chain.length){changeSong(true);App.touch();if(carry)carryOn();}
   }
   function stop(){
-    endArm(false);App.Seq.stop(true);App.E?.panic(true);App.Seq.startAt(0);
+    endArm(false);App.Seq.stop(true);App.E?.panic(true);App.Seq.startAt(0);startFrom=-1;
   }
   function play(){
     if(App.Seq.playing){App.KidsSound.release();endArm(false);App.Seq.stop(true);}
-    else {App.Seq.startAt(0);App.Seq.play();}
+    else {App.Seq.startAt(Math.max(0,startPlace()));startFrom=-1;App.Seq.play();} // from a held place, once
     paint();
   }
   function soundPage(expanded,restoreFocus=false){
@@ -216,6 +263,10 @@
     App.KidsSound.open(host,api,{compact:!expanded});
     if(restoreFocus)surface.querySelector('[data-k="sound"]')?.focus({preventScroll:true});
   }
+  // A collection whose sounds did not come cannot be heard: no note is written on it, and the band says why, each time
+  // it is asked (a pad, a beat, a swipe, Vylosovat rytmus), while its sounds are fetched again.
+  const unheard=who=>who>=4 && App.KidsWorld.missing(who-4);
+  function whyUnheard(who){sayMissing([who-4]);App.KidsWorld.hurry(who-4).then(paint,()=>{});}
   // Sounds that did not come are named: which collection, and that a tap on its card tries again.
   function sayMissing(gs){
     if(!gs?.length)return;
@@ -257,20 +308,20 @@
       ++noticeEpoch;clearTimeout(feedbackTimer);feedback="";ready=false;
       App.KidsSound.close();music.dispose();stop();App.KidsStamp.unmount();App.KidsView.unmount();store.leave(); // writes the draft
     }
-    if(handing)channel?.postMessage({type:"handed",draft:store.draftText()});
+    if(handing)channel?.postMessage({type:"handed",draft:store.draftText(),steps:store.stepsText()});
     showAway();letBandGo();
   }
   // The screen of a tab whose band plays elsewhere: the band, where it is, one large button to bring it here, and a small
   // way to this tab's console behind the parents' sum. It watches the band's lock, so when the tab that plays closes or
   // leaves for its console, the band comes here by itself and the screen never says it plays elsewhere when it does not.
-  let watching=0,awayGate=null,lastAway=null;
+  let watching=0,awayGate=null;
   function showAway(){
     const consoleRoot=document.getElementById("app");consoleRoot.hidden=true;consoleRoot.inert=true;
     document.documentElement.classList.add("face-kids");root.hidden=false;surface.hidden=true;sound.hidden=true;
     if(!away){
       away=document.createElement("section");away.className="kids-surface kv-away";away.setAttribute("aria-labelledby","kids-away-title");
       away.innerHTML='<div class="kv-away-main"><div class="kv-away-band" aria-hidden="true">'+[0,1,2,3].map(i=>'<span>'+App.KidsView.character(i,0)+'</span>').join("")+'</div>'+
-        '<h1 id="kids-away-title">Pocket Band hraje v jiné kartě</h1><p>Klepni a kapela přejde sem.</p></div><div class="kv-away-gate" hidden></div>';
+        '<h1 id="kids-away-title">Pocket Band hraje v jiné kartě</h1><p>Klepni a kapela přejde sem.</p></div>';
       const main=away.querySelector(".kv-away-main");
       const here=document.createElement("button");here.type="button";here.className="kv-button kv-away-here";here.dataset.k="here";
       here.innerHTML=App.KidsView.icon("play")+"<span>Hrát tady</span>";here.addEventListener("click",()=>void takeOver());
@@ -279,44 +330,27 @@
       main.append(here,home);root.append(away);
       away.addEventListener("keydown",e=>{if(e.key==="Escape" && awayGate){e.preventDefault();closeAwayGate();}});
     }
-    closeAwayGate(false);away.hidden=false;awayShown=true;document.title="Pocket Band";
+    closeAwayGate(false);fitAway();away.hidden=false;awayShown=true;document.title="Pocket Band";
     away.querySelector('[data-k="here"]').focus({preventScroll:true});
     clearInterval(watching);
     if(navigator.locks?.query)watching=setInterval(async()=>{
       if(!awayShown || switching || awayGate)return;
       try{const {held=[],pending=[]}=await navigator.locks.query();if([...held,...pending].some(l=>l.name===BAND))return;}catch{return;}
-      if(awayShown && !switching && !awayGate){clearInterval(watching);void enter(true);}
+      if(awayShown && !switching && !awayGate){clearInterval(watching);void enter(true,null,false);}
     },1000);
   }
+  // There is a way to the studio only where the studio fits the window.
+  function fitAway(){const home=away?.querySelector('[data-k="awayBack"]');if(home)home.hidden=!App.KidsView.consoleFits();}
   function hideAway(){if(away)away.hidden=true;awayShown=false;clearInterval(watching);closeAwayGate(false);}
-  // Zpátky do studia asks the parents' sum, as Rodiče does on the desk; below the console's size it says the studio
-  // needs a larger window instead. The right number opens this tab's console; anything else returns to the band's screen.
+  // Zpátky do studia asks the parents' sum on the desk's own gate sheet; the right number opens this tab's console, and
+  // Zpátky, Escape or another number return to the band's screen.
   function askAway(){
-    const box=away.querySelector(".kv-away-gate");awayGate=lastAway=App.KidsView.parentSum(lastAway); // a new sum each time
-    box.replaceChildren();
-    const title=document.createElement("h2");title.textContent="Pro rodiče";
-    const question=document.createElement("p");question.className="kv-gate-question";box.append(title,question);
-    if(!App.KidsView.consoleFits()){
-      question.textContent="Studio potřebuje větší okno.";
-      const note=document.createElement("p");note.className="kv-gate-note";note.textContent="Aspoň 1100 × 620 bodů. Kapela zatím hraje dál.";box.append(note);
-    }else{
-      question.textContent="Kolik je "+awayGate.a+" + "+awayGate.b+"?";
-      const list=document.createElement("div");list.className="kv-gate-choices";list.setAttribute("role","group");list.setAttribute("aria-label","Odpovědi");
-      for(const n of awayGate.choices){
-        const b=document.createElement("button");b.type="button";b.className="kv-button kv-gate-choice";b.dataset.k="gateAnswer";b.dataset.index=n;b.textContent=n;
-        b.addEventListener("click",()=>{if(n===awayGate?.sum)backToConsole();else closeAwayGate();});list.append(b);
-      }
-      box.append(list);
-    }
-    const back=document.createElement("button");back.type="button";back.className="kv-away-back";back.dataset.k="gateBack";back.textContent="Zpátky";
-    back.addEventListener("click",()=>closeAwayGate());box.append(back);
-    away.querySelector(".kv-away-main").hidden=true;box.hidden=false;
-    (box.querySelector('[data-k="gateAnswer"]')||back).focus({preventScroll:true});
+    if(awayGate)return;
+    awayGate=App.KidsView.gateSheet(away,{pass:()=>{closeAwayGate(false);backToConsole();},cancel:()=>closeAwayGate()});
   }
   function closeAwayGate(focus=true){
-    awayGate=null;if(!away)return;
-    away.querySelector(".kv-away-gate").hidden=true;away.querySelector(".kv-away-main").hidden=false;
-    if(focus)away.querySelector('[data-k="here"]').focus({preventScroll:true});
+    awayGate?.remove();awayGate=null;
+    if(focus && away)away.querySelector('[data-k="here"]').focus({preventScroll:true});
   }
   // This tab's console, from the band's screen. The browser keeps the band as its face, for the tab that plays it.
   function backToConsole(){
@@ -331,8 +365,8 @@
     if(store.active || switching)return;
     switching=true;
     const here=away?.querySelector('[data-k="here"]');if(here)here.disabled=true;
-    let release=null,handed=null;
-    const answer=e=>{if(e.data?.type==="handed")handed=e.data.draft;};
+    let release=null,handed=null,steps=null;
+    const answer=e=>{if(e.data?.type==="handed"){handed=e.data.draft;steps=e.data.steps;}};
     channel?.addEventListener("message",answer);
     try{
       channel?.postMessage("take");
@@ -343,10 +377,10 @@
       if(!release)release=await claim({steal:true});
     }finally{switching=false;if(here)here.disabled=false;channel?.removeEventListener("message",answer);}
     if(!release)return;
-    store.adopt(handed);
+    store.adopt(handed,steps); // the draft and the steps Zpět can take, as the other tab left them
     await enter(auto,release);
   }
-  async function enter(auto=false,claimed=null){
+  async function enter(auto=false,claimed=null,remember=true){
     if(store.active || switching || document.querySelector("dialog[open]")){claimed?.();return;} // a lock taken for nothing goes back
     const consoleRoot=document.getElementById("app");
     switching=true;consoleRoot.inert=true; // the console takes nothing more from the moment KIDS is pressed
@@ -367,7 +401,7 @@
       root.hidden=false;consoleRoot.hidden=true;
       document.body.classList.add("band-open");updateShelves();
       App.KidsView.mount(surface,dispatch);App.KidsStamp.mount(surface,dispatch);surface.hidden=false;sound.hidden=true;
-      ready=true;preference(true);paint();soundPage(false);hydrate();
+      ready=true;preference(true,remember);paint();soundPage(false);hydrate();
       App.KidsWorld.prefetch(()=>{if(store.active)paint();}).catch(e=>{if(store.active)sayMissing(e.groups);});
       if(sharedCode())void openShared(sharedCode());
       sayMissing(App.KidsWorld.needed(App.P).filter(App.KidsWorld.missing));
@@ -400,7 +434,7 @@
     if(!valid(row,music.rows))return;
     const P=App.P,who=part();
     music.audition(who,row);
-    if(!armed || !App.Seq.playing || countingIn())return;
+    if(!armed || !App.Seq.playing || countingIn() || unheard(who))return;
     const track=music.tracks[who],clock=App.Seq.now(track),p=pattern();
     const beat=Math.round((clock?.step??0)/2),col=beat%8;
     if(music.grid(P,who,p)[row][col])return;
@@ -431,7 +465,8 @@
       if(!store.save(slot,shelves[slot]))return {ok:false};
       updateShelves();return {ok:true,note:"updated",place:slot};
     }
-    if(!worth(App.P) || store.letGone(App.P) || store.onShelf(App.P)>=0)return {ok:true};
+    if(!worth(App.P) || store.onShelf(App.P)>=0)return {ok:true};
+    if(store.letGone(App.P))return {ok:true,note:"gone"}; // it goes, and says so: also after a reload, when Vrátit smazání is gone
     const free=shelves.findIndex((x,k)=>!x && k!==store.lastRemoval); // a deleted song's place stays free for Vrátit smazání
     if(free<0)return {ok:false,ask:true};
     if(!store.save(free,null))return {ok:false};
@@ -456,6 +491,7 @@
         if(!valid(i,music.rows)||!valid(j,8))return;
         lastRows[who]=i;
         if(music.grid(P,who,pi)[i][j]){paint();return;}
+        if(unheard(who)){whyUnheard(who);return;}
         music.edit(P,who,pi,i,j);break;
       }
       case "moveNote":{
@@ -470,18 +506,19 @@
       case "note":case "expression":{
         if(!valid(i,music.rows)||!valid(j,8))return;
         lastRows[who]=i;
+        if(unheard(who) && !music.grid(P,who,pi)[i][j]){whyUnheard(who);return;}
         const intensity=music.edit(P,who,pi,i,j,action==="expression");
         if(intensity)music.audition(who,i,intensity);
         break;
       }
-      case "pad":if(valid(i,music.rows)){lastRows[who]=i;livePad(i);paint();}return;
+      case "pad":if(valid(i,music.rows)){lastRows[who]=i;if(unheard(who))whyUnheard(who);livePad(i);paint();}return;
       case "hear":if(valid(i,music.tracks.length)&&valid(j,music.rows))music.audition(i,j);return; // a member on stage plays its sound
       case "arm":
         // Record the piece printed on the button and shown in the grid, even if the transport had a different piece
         // queued in the song. A loop that is already running goes on; the song goes on as this piece, on the same beat.
         if(armed)return;
         if(P.song){armSong=true;changeSong(false);}
-        if(!App.Seq.playing)countInBar();else if(armSong)carryOn();
+        if(!App.Seq.playing){startFrom=-1;App.Seq.startAt(0);countInBar();}else if(armSong)carryOn(); // the loop, not a held place
         armed=App.Seq.playing;if(!armed)endArm(false);
         paint();return;
       case "disarm":endArm(true);paint();return;
@@ -511,7 +548,19 @@
         else if(running && ahead)playOn(ahead,j);
         break;
       }
-      case "random":music.variation(P,who,pi);music.audition(who,2);break;
+      case "random":if(unheard(who)){whyUnheard(who);return;}music.variation(P,who,pi);music.audition(who,2);break;
+      case "rest":if(!valid(i,music.tracks.length) || !music.rest(P,i,!!j))return false;break; // a player sits down or stands up
+      case "playFrom":{
+        // A held place on the song strip: the whole song plays from there. Playing, the scheduler goes there (as a new
+        // order does); stopped, PLAY will start there, and the place breathes until it does or the order changes.
+        if(!valid(i,P.chain.length))return false;
+        if(armed)endArm(false);
+        const whole=!P.song;if(whole)changeSong(true);
+        let at=0;for(let k=0;k<i;k++)at+=App.patSteps(P,P.chain[k]);
+        if(App.Seq.playing){App.Seq.seek(at);startFrom=-1;}
+        else {App.Seq.startAt(i);startFrom=i;startOrder=P.chain.join(",");}
+        if(whole)commit();paint();return true;
+      }
       case "copyPiece":{
         // A piece letter dropped on another: every part's notes of the one take the place of the other's, in one step
         // back, and the copy comes onto the board to be changed.
@@ -524,6 +573,7 @@
         // A swipe along a row from an empty beat: each empty beat it crosses gets a note that sounds as it lands. The
         // stroke is saved as it goes and becomes one step back when it ends (painted).
         if(!valid(i,music.rows)||!valid(j,8)||music.grid(P,who,pi)[i][j])return false;
+        if(unheard(who)){whyUnheard(who);return false;}
         lastRows[who]=i;music.edit(P,who,pi,i,j);music.audition(who,i);App.touch();paint();return true;
       }
       case "painted":commit();paint();return;
@@ -574,7 +624,12 @@
           && App.Seq.shape({...peek.project,chain:P.chain,arrangement:P.arrangement})===App.Seq.shape(P)?App.Seq.ahead():null;
         const before=P.chain.slice();
         if(running && !keep && !ahead)App.Seq.stop(true);
+        const named=P.name;
         if(!store[action]()){flash("error");return false;}
+        // A rename of a song on the shelf renames its saved copy too, so a step back over it does the same: the cover and
+        // the strip keep one name, and nothing writes the other back later.
+        const place=store.slot;
+        if(!App.historyCrossedProject && place>=0 && App.P.name!==named && shelves[place]?.name===named){store.rename(place,App.P.name,shelves[place]);updateShelves();}
         if(App.historyCrossedProject){armed=false;armSong=false;} // another whole song: nothing of it was being written
         else if(armSong)App.P.song=0; // the piece's loop goes on under the notes that came back
         prepare(App.historyCrossedProject);
@@ -603,7 +658,7 @@
         if(!ok){flash("error");return false;}
         store.letGo(null);
         prepare();updateShelves();paint();hydrate();
-        if(kept.note)setTimeout(()=>flash({type:kept.note,subject:coverName(kept.place)})); // which song went where
+        if(kept.note)setTimeout(()=>flash(kept.place>=0?{type:kept.note,subject:coverName(kept.place)}:kept.note)); // which song went where
         if(action==="openShared")setTimeout(()=>flash("linked"),kept.note?3300:1200); // after the message of what was kept, not over it
         return true;
       }
@@ -612,6 +667,17 @@
         const preview=action==="saveTo"?j:store.slot>=0?shelves[slot]:null;
         if(!valid(slot,8) || !store.save(slot,preview)){updateShelves();flash("error");return;}
         updateShelves();flash("saved");return true;
+      }
+      case "backup":return backup().catch(()=>"Zálohu se nepodařilo uložit.");
+      case "restoreBackup":return i instanceof Blob?restoreBackup(i):undefined;
+      case "restoreTo":case "restoreSkip":case "restoreStop":{
+        // The shelf asked where a backup's song goes: over the chosen cover, nowhere (Zahodit), or no further (Zrušit).
+        if(!restoring)return;
+        const song=restoring.songs[0];
+        if(action==="restoreTo"){if(!valid(i,8)||!store.place(i,song,j)){updateShelves();flash("error");return;}restoring.placed.push(i);restoring.songs.shift();updateShelves();}
+        else if(action==="restoreSkip")restoring.songs.shift();
+        else restoring.songs.length=0;
+        const said=restoreNext();if(said)App.KidsView.said(said);paint();return true;
       }
       case "removeSlot":{
         if(!valid(i,8) || !shelves[i])return;
@@ -655,13 +721,15 @@
     const way=document.createElement("button");way.type="button";way.id="kids-way";way.textContent="OPEN POCKET BAND";
     way.dataset.tip="THE CONSOLE NEEDS A WINDOW OF 1100 × 620 · THE KIDS' BAND FITS THIS ONE";way.addEventListener("click",()=>void enter());
     document.body.append(way);
-    for(const event of ["kids-storage-error","kids-audio-error"])window.addEventListener(event,()=>{if(store.active)flash("error");});
+    // A sound that cannot play because its collection did not come says which collection, not that something failed.
+    for(const event of ["kids-storage-error","kids-audio-error"])window.addEventListener(event,()=>{if(!store.active)return;if(event==="kids-audio-error" && unheard(part()))sayMissing([part()-4]);else flash("error");});
     window.addEventListener("storage",e=>{if(store.active && e.key?.includes("kids")){updateShelves();paint();}});
     document.addEventListener("visibilitychange",()=>{if(document.hidden && store.active){music.cancelRecording();App.KidsSound.release();paint();}});
     window.addEventListener("pagehide",()=>{if(store.active){music.cancelRecording();App.KidsSound.release();}});
     // A song link pasted into a tab that is already open changes only the part after #, and the page is not loaded
     // again: the song opens all the same, in the kids' face if the console was showing.
     window.addEventListener("hashchange",()=>{const code=sharedCode();if(!code)return;if(store.active && ready)void openShared(code);else void enter(true);});
+    window.addEventListener("resize",()=>{if(awayShown)fitAway();});
     channel?.addEventListener("message",e=>{if(e.data==="take" && letGo && store.active && !switching)stepAside();}); // another tab's Hrát tady
     // A song link opens the kids' face. The paper the early script laid down for it never stays without it: whenever
     // the band does not open, the console shows, so the page cannot hang on the waiting dots.

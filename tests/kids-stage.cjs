@@ -32,7 +32,7 @@ module.exports = async function kidsStage(reference) {
   const expected = (pattern, view) => page.evaluate(([pattern, view]) => {
     const M = App.KidsMusic, P = App.P, part = M.part(P), beats = Array.from({ length: 8 }, () => new Set());
     M.tracks.forEach((_, source) => M.grid(P, source, pattern).forEach((cols, row) => cols.forEach((v, col) => {
-      if (!v) return;
+      if (!v || M.resting(P, source)) return; // a seated player keeps still
       if (view === "stage") beats[col].add("member " + (source < 4 ? source : source + ":" + row));
       else {
         beats[col].add("card " + source);
@@ -109,6 +109,57 @@ module.exports = async function kidsStage(reference) {
     assert.ok(await page.evaluate(() => scenes.includes("sunrise")), "a cow and a rooster on one beat make the sun come up");
     await page.evaluate(() => { App.Kids.dispatch("undo"); });
 
+    // A member held sits down on a chair with its whole collection (or a musician alone): silent in the band and in the
+    // file it makes, still on its beats, until a tap stands it up. One step back, and kept with the song.
+    const sitting = () => page.evaluate(() => {
+      const M = App.KidsMusic, pads = App.P.tracks[M.tracks[4]].kit.pads, level = (g, r) => pads[App.KidsWorld.padIndex(g, r)].lvl;
+      return { seated: [...document.querySelectorAll(".kv-member.kv-seated")].map(m => m.dataset.key), resting: M.tracks.flatMap((_, k) => M.resting(App.P, k) ? [k] : []),
+        farm: [0, 1, 2, 3, 4, 5].map(r => level(0, r)), neighbour: [0, 1, 2, 3, 4, 5].map(r => level(4, r)), toast: document.querySelector(".kv-flash")?.textContent };
+    });
+    async function holdMember(k) {
+      const b = await page.locator('.kv-member[data-key="' + k + '"]').boundingBox();
+      await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await page.mouse.down();
+      try { await page.waitForFunction(k => document.querySelector('.kv-member[data-key="' + k + '"]').classList.contains("holding"), k); await page.waitForTimeout(1000); }
+      finally { await page.mouse.up(); }
+    }
+    const render = () => page.evaluate(async () => {
+      const P = App.sanitize(App.P); P.song = 0; await App.restoreSamples(P);
+      const { full, cut } = await App.Seq.renderSong({ project: P }); let peak = 0;
+      for (let c = 0; c < full.numberOfChannels; c++) for (const v of full.getChannelData(c).subarray(cut)) { if (!Number.isFinite(v)) throw Error("A sample that is not a number"); peak = Math.max(peak, Math.abs(v)); }
+      return peak;
+    });
+    const standing = await page.evaluate(() => JSON.stringify(App.sanitize(App.P)));
+    await holdMember("4:0");
+    let seat = await sitting();
+    assert.deepEqual([seat.seated, seat.resting, seat.farm, seat.neighbour, seat.toast], [["4:0", "4:1"], [4], [0, 0, 0, 0, 0, 0], [.9, .9, .9, .9, .9, .9], "Teď jen bubny!"],
+      "the farm sits as one, the collection sharing its strip plays on, and only the drums are left " + JSON.stringify(seat));
+    await layout("Seated stage");
+    await page.evaluate(() => App.Kids.dispatch("undo"));
+    assert.equal(await page.evaluate(() => JSON.stringify(App.sanitize(App.P))), standing, "one Zpět stands the farm up as it was");
+    await page.evaluate(() => App.Kids.dispatch("redo"));
+    assert.deepEqual((await sitting()).seated, ["4:0", "4:1"]);
+    await page.waitForFunction(() => App.KidsMusic.levels()[4] < .002, null, { timeout: 4000 });
+    await listen(); await key("play").click(); await page.waitForFunction(() => App.Seq.playing);
+    const farmPeak = await page.evaluate(async () => { let peak = 0; const end = performance.now() + 1900; while (performance.now() < end) { peak = Math.max(peak, App.KidsMusic.levels()[4]); await new Promise(requestAnimationFrame); } return peak; });
+    await key("play").click(); await page.waitForFunction(() => !App.Seq.playing);
+    assert.deepEqual(await heard(0), await expected(0, "stage"), "the drums move on their notes and the seated farm keeps still");
+    assert.ok((await heard(0)).flat().length > 0 && farmPeak < .003, "the seated farm is silent while the drums play: " + farmPeak);
+    await holdMember("0");
+    seat = await sitting();
+    assert.deepEqual([seat.resting, seat.toast], [[0, 4], "Sedí: Bubny"]);
+    assert.ok(await render() < 1e-4, "a file made while everyone sits is silent");
+    await page.locator('.kv-member[data-key="4:0"]').click();
+    seat = await sitting();
+    assert.deepEqual([seat.seated, seat.resting, seat.farm, seat.toast], [["0"], [0], [.9, .9, .9, .9, .9, .9], "Hraje: Farma"], "a tap stands the farm up " + JSON.stringify(seat));
+    await page.waitForFunction(() => App.KidsMusic.levels()[4] > .01, null, { timeout: 3000 }); // and plays its sound
+    assert.ok(await render() > .01, "the farm standing is in the file while the drums sit");
+    assert.deepEqual(await page.evaluate(() => { const Q = App.sanitize(JSON.parse(JSON.stringify(App.P))); return App.KidsMusic.tracks.flatMap((_, k) => App.KidsMusic.resting(Q, k) ? [k] : []); }), [0], "who sits is kept with the song");
+    await page.keyboard.press("Escape");
+    assert.deepEqual(await page.locator(".kv-musician.kv-seated").evaluateAll(b => b.map(x => x.dataset.index)), ["0"], "on the desk the drums' card shows the chair");
+    await key("track", '[data-index="0"]').click();
+    assert.deepEqual([(await sitting()).resting, await page.locator(".kv-musician.kv-seated").count()], [[], 0], "a tap on the card brings the drums back");
+    await key("stage").click();
+
     // A song: the band is everyone in it; while piece A plays, a frog that only has notes in B sits back.
     await page.keyboard.press("Escape");
     assert.equal(await page.locator(".kv-stage").isHidden(), true, "Escape leaves the stage");
@@ -134,6 +185,6 @@ module.exports = async function kidsStage(reference) {
     await key("stageBack").click();
     assert.equal(await page.locator(".kv-cell").first().isVisible(), true);
     assert.deepEqual(errors, []);
-    console.log("Kids stage · the band of a piece and of a song as a crowd on a riser, members resting outside their piece, hops on the desk and each member's own motion on stage on its notes, a groove while playing, a scene when two meet, six viewports, empty stage");
+    console.log("Kids stage · the band of a piece and of a song as a crowd on a riser, members resting outside their piece, a held member sitting silent with its collection in the band and in the file until a tap, in one step back, hops on the desk and each member's own motion on stage on its notes, a groove while playing, a scene when two meet, six viewports, empty stage");
   } finally { await context.close(); }
 };

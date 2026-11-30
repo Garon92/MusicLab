@@ -66,16 +66,21 @@
     };
     const p = diff(a, b, []);
     if (!p || !p.length) return "";
-    // An edit of notes or curves on several clips at once (a pattern cleared or copied, a batch) is named as a whole: its
-    // first clip alone named only one track of it.
-    if (p[0] === "tracks" && (p[2] === "clips" || p[2] === "automation")) {
-      const part = p[2], touched = [];
-      a.tracks.forEach((T, t) => T[part].forEach((c, q) => { if (JSON.stringify(c) !== JSON.stringify(b.tracks[t]?.[part]?.[q])) touched.push([t, q]); }));
-      const ts = [...new Set(touched.map(x => x[0]))], ps = [...new Set(touched.map(x => x[1]))], word = part === "clips" ? "NOTES" : "AUTOMATION";
-      if (ts.length > 1 || ps.length > 1)
-        return " · " + word + (ps.length === 1 ? " OF PATTERN " + App.PATS[ps[0]] + " · " + ts.length + " TRACKS"
+    // Notes or curves that changed are what the step was about, named as a whole when it touched several clips (a pattern
+    // cleared or copied, a batch, a paste); a pattern that grew with them is said after. The first difference alone named
+    // one track of a pattern, or the length a paste had stretched and not the notes.
+    if (p[0] === "pats" || (p[0] === "tracks" && (p[2] === "clips" || p[2] === "automation"))) {
+      for (const part of ["clips", "automation"]) {
+        const touched = [];
+        a.tracks.forEach((T, t) => T[part].forEach((c, q) => { if (JSON.stringify(c) !== JSON.stringify(b.tracks[t]?.[part]?.[q])) touched.push([t, q]); }));
+        if (!touched.length) continue;
+        const ts = [...new Set(touched.map(x => x[0]))], ps = [...new Set(touched.map(x => x[1]))], word = part === "clips" ? "NOTES" : "AUTOMATION";
+        const grew = b.pats.map((x, i) => (x.bars !== a.pats[i]?.bars ? App.PATS[i] : "")).filter(Boolean);
+        return " · " + word + (ts.length === 1 && ps.length === 1 ? " " + pad2(ts[0] + 1) + "/" + App.PATS[ps[0]]
+          : ps.length === 1 ? " OF PATTERN " + App.PATS[ps[0]] + " · " + ts.length + " TRACKS"
           : ts.length === 1 ? " OF " + pad2(ts[0] + 1) + " " + (b.tracks[ts[0]] || a.tracks[ts[0]]).name + " · " + ps.length + " PATTERNS"
-          : " · " + ts.length + " TRACKS IN " + ps.length + " PATTERNS");
+          : " · " + ts.length + " TRACKS IN " + ps.length + " PATTERNS") + (grew.length ? " · LENGTH OF PATTERN " + grew.join(", ") : "");
+      }
     }
     const [top, i, part, q] = p, T = top === "tracks" ? b.tracks[i] || a.tracks[i] : null, tn = T ? pad2(+i + 1) + " " + T.name : "";
     const names = { bpm: "TEMPO", swing: "SWING", sig: "SIGNATURE", key: "KEY", scale: "SCALE", click: "CLICK", fx: "MASTER EFFECTS", rack: "ROUTING, MODULATION OR EQ", harmony: "CHORDS", audio: "AUDIO TIMELINE",
@@ -307,7 +312,7 @@
       } else {
         const rec = await E.record(E.out);
         if (generation !== session) await rec.stop();
-        else App.taping = rec;
+        else { App.taping = rec; UI.msg("TAPE ROLLING · TAPE AGAIN = TAKE · STOPPING THE TRANSPORT DOES NOT END IT"); }
       }
     } catch { UI.msg("TAPE RECORDING FAILED"); }
   }
@@ -749,9 +754,10 @@
     const recording = Seq.playing && App.recArm;
     if (Seq.playing) App.recClose(); // stopping closes the recording pass
     if (!Seq.playing) written = null; // a new run with REC armed counts afresh
-    const now = Seq.toggle();
-    if (now === "rested") UI.msg("LIVE ENDED · PLAY IS " + (Seq.songOn() ? "THE SONG" : "PATTERN " + App.PATS[App.P.sel.p]) + " AGAIN");
-    else if (recording) UI.msg(taken());
+    const now = Seq.toggle(), rolling = now !== "playing" && App.taping ? " · TAPE STILL ROLLING · TAPE AGAIN = TAKE" : "";
+    if (now === "rested") UI.msg("LIVE ENDED · PLAY IS " + (Seq.songOn() ? "THE SONG" : "PATTERN " + App.PATS[App.P.sel.p]) + " AGAIN" + rolling);
+    else if (recording) UI.msg(taken() + rolling);
+    else if (rolling) UI.msg(rolling.slice(3)); // the tape outlives the transport: said at the stop, where one expects a take
   };
   window.addEventListener("keydown", (e) => {
     if(App.Kids?.entering)return;
@@ -794,8 +800,14 @@
       case "Delete": case "Backspace": UI.msg("NO NOTES SELECTED · CTRL/CMD A SELECTS ALL · A WHOLE CLIP: RIGHT-CLICK IT › CLEAR"); return;
       case "ArrowLeft": e.preventDefault(); App.select(s.t, (s.p + 7) % 8); UI.msg("PATTERN " + App.PATS[App.P.sel.p]); return;
       case "ArrowRight": e.preventDefault(); App.select(s.t, (s.p + 1) % 8); UI.msg("PATTERN " + App.PATS[App.P.sel.p]); return;
-      case "ArrowUp": e.preventDefault(); App.select(Math.max(0, s.t - 1)); return;
-      case "ArrowDown": e.preventDefault(); App.select(Math.min(7, s.t + 1)); return;
+      // The arrows up and down choose a track, and say which: the editor shows another clip after them. With SHIFT the
+      // editor takes them first and moves the clip in view; they reach here only where it cannot (curves open).
+      case "ArrowUp": case "ArrowDown": {
+        e.preventDefault();
+        App.select(clamp(s.t + (e.code === "ArrowUp" ? -1 : 1), 0, 7));
+        UI.msg("TRACK " + pad2(App.P.sel.t + 1) + " " + App.P.tracks[App.P.sel.t].name + " · EDITING " + pad2(App.P.sel.t + 1) + "/" + App.PATS[App.P.sel.p]);
+        return;
+      }
     }
     if (/^Digit[1-8]$/.test(e.code)) { App.select(+e.code[5] - 1); return; }
     if (e.repeat) return;

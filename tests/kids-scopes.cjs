@@ -30,6 +30,7 @@ module.exports = async function kidsScopes(reference) {
         if (glass.width < 120 || glass.height < 80) errors.push(name.textContent + " glass " + glass.width.toFixed(0) + "×" + glass.height.toFixed(0));
         if (glass.right > frame.right + .5 || name.getBoundingClientRect().bottom > frame.bottom + .5) errors.push(name.textContent + " leaves the frame");
         if (name.scrollWidth > name.clientWidth + 1) errors.push(name.textContent + " is cut");
+        if (parseFloat(getComputedStyle(name).fontSize) < 12.95) errors.push(name.textContent + " reads at " + getComputedStyle(name).fontSize);
       }
       for (const el of root.querySelectorAll("button,summary")) {
         if (el.closest("[hidden],[inert]") || !el.getClientRects().length || el.closest("details:not([open])") && !el.closest("summary")) continue;
@@ -83,6 +84,17 @@ module.exports = async function kidsScopes(reference) {
     const tone = String(await page.evaluate(() => App.KidsMusic.pitch(2, 2) % 12));
     await key("scopes").click();
     assert.deepEqual(await voices(), ["2"], "who plays follows the notes");
+    // A player seated on the stage sits on its chair here too, and the meter says who sits; standing, it plays again.
+    const meter = () => page.locator(".kv-band-meter").evaluate(m => [m.getAttribute("aria-label"), [...m.querySelectorAll(".kv-band-voice")].map(v => v.dataset.part + (v.classList.contains("kv-seated") ? " sits" : ""))]);
+    await page.evaluate(() => App.Kids.dispatch("rest", 2, true));
+    assert.deepEqual(await meter(), ["Kdo hraje: nikdo · Sedí: Melodie", ["2 sits"]]);
+    await page.waitForFunction(() => +document.querySelector('.kv-band-voice[data-part="2"]').style.getPropertyValue("--level") < .005, null, { timeout: 4000 }); // the notes just placed have rung out on the meter
+    await play(true);
+    const seated = await page.evaluate(async () => { let peak = 0; const end = performance.now() + 1200; while (performance.now() < end) { peak = Math.max(peak, +document.querySelector('.kv-band-voice[data-part="2"]').style.getPropertyValue("--level") || 0); await new Promise(requestAnimationFrame); } return peak; });
+    await play(false);
+    assert.ok(seated < .02, "a seated melody gives its meter nothing: " + seated);
+    await page.evaluate(() => App.Kids.dispatch("rest", 2, false));
+    assert.deepEqual(await meter(), ["Kdo hraje: Melodie", ["2"]]);
     await play(true);
     const seen = await page.evaluate(async () => {
       const c = document.querySelector('[data-kid-screen="keys"]'), seen = new Set();
@@ -101,6 +113,6 @@ module.exports = async function kidsScopes(reference) {
     assert.equal(await page.locator(".kv-scopes").isHidden(), true, "Escape leaves the screens");
     assert.equal(await page.locator(".kv-cell").first().isVisible(), true);
     assert.deepEqual(errors, []);
-    console.log("Kids screens up close · eight screens from the output in place of the notes, the keys reading the melody's tone, a petal only on the kicked beat, a dry kick in the middle and echo to the sides, who plays, six viewports");
+    console.log("Kids screens up close · eight screens from the output in place of the notes, the keys reading the melody's tone, a petal only on the kicked beat, a dry kick in the middle and echo to the sides, who plays with those who sit on their chairs, captions of 13 px, six viewports");
   } finally { await context.close(); }
 };
