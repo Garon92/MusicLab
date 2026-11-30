@@ -14,15 +14,17 @@
   }
   function reset(suppress=false){
     if(!drag)return;
-    const {source,id,ghost,capture}=drag;
+    const {source,id,ghost,capture}=drag,painted=drag.kind==="paint" && drag.painting;
     if(suppress)blockedClick={id,until:performance.now()+850};
     clearTimeout(drag.turnTimer);
     if(drag.frame)cancelAnimationFrame(drag.frame);
     target();ghost?.remove();source.classList.remove("kv-stamp-lift");
-    surface.classList.remove("kv-stamping","kv-stamping-sound","kv-stamping-note","kv-stamping-pieces");
+    surface.classList.remove("kv-stamping","kv-stamping-sound","kv-stamping-note","kv-stamping-pieces","kv-painting");
     drag.lane?.classList.remove("kv-stamp-lane");drag.zone?.classList.remove("kv-piece-zone");
+    for(const letter of drag.letters||[])letter.classList.remove("kv-letter-zone");
     drag=null;
     if(capture.hasPointerCapture(id))capture.releasePointerCapture(id);
+    if(painted)send("painted"); // however a stroke ends, what it painted is one step back
   }
   function start(e){
     // Another finger calls off this pointer's drag. Only a drag that had lifted loses its click: a finger that only
@@ -32,6 +34,15 @@
     if((e.button!==0 && !secondary) || !e.isPrimary)return;
     blockedClick=null;
     const source=e.target.closest?.(secondary?cells+','+miniature+',[data-k="piece"]':sources);
+    // A press on an empty beat may become a swipe that paints its row (paintTo); until it moves it is a tap or a hold.
+    const blank=!secondary && !source && !drag?e.target.closest?.(cells+'[aria-pressed="false"]'):null;
+    if(blank && !blank.closest("[inert]")){
+      drag={id:e.pointerId,source:blank,capture:blank,kind:"paint",music:true,secondary:false,project:App.P,part:App.KidsMusic.part(App.P),
+        pattern:App.P.sel.p,chain:null,row:Number(blank.dataset.row),col:Number(blank.dataset.col),lastCol:Number(blank.dataset.col),
+        x:e.clientX,y:e.clientY,panel:null,board:blank.closest(".kv-board"),lane:blank.closest(".kv-lane"),ghost:null,target:null};
+      try{blank.setPointerCapture(e.pointerId);}catch{}
+      return;
+    }
     if(drag || !source || source.disabled || source.closest("[inert]"))return;
     const mini=source.matches(miniature),kind=mini?"piece":source.dataset.k;
     // Armed pads belong to live recording as soon as they are pressed.
@@ -79,8 +90,15 @@
         drag.zone=drag.panel?drag.panel.querySelector(".kv-chain-slots"):surface.querySelector(preview);
         drag.zone?.classList.add("kv-piece-zone");
       }
-      if(drag.panel){
-        try{drag.panel.setPointerCapture(drag.id);drag.capture=drag.panel;}catch{}
+      // A piece letter may also land on another letter, which it copies: the other letters are outlined while it is carried.
+      if(kind==="pattern"){
+        drag.letters=Array.from(surface.querySelectorAll('[data-k="pattern"]')).filter(b=>b!==source);
+        for(const letter of drag.letters)letter.classList.add("kv-letter-zone");
+      }
+      // The strip owns a carried place, which a turned page may hide; the sheet owned it the same way.
+      const owner=drag.panel||(kind==="piece"?drag.zone:null);
+      if(owner){
+        try{owner.setPointerCapture(drag.id);drag.capture=owner;}catch{}
       }
     }
     drag.frame=requestAnimationFrame(watchSource);return true;
@@ -107,10 +125,11 @@
     if(drag.turn===button)return;
     clearTimeout(drag.turnTimer);drag.turn=button;
     if(!button)return;
+    // Held over a page arrow, the carried piece turns a page, and another while it stays there.
     drag.turnTimer=setTimeout(()=>{
       if(!drag || !validSource() || !button.isConnected || button.disabled)return;
-      button.click();
-      drag.zone=drag.panel.querySelector(".kv-chain-slots");drag.zone.classList.add("kv-piece-zone");
+      button.click();drag.turn=null;
+      if(drag.panel){drag.zone=drag.panel.querySelector(".kv-chain-slots");drag.zone.classList.add("kv-piece-zone");}
       aim(drag.pointerX,drag.pointerY);
     },550);
   }
@@ -127,12 +146,13 @@
     return closest;
   }
   function aimPieces(pointed,x,y){
+    const letter=drag.kind==="pattern"?pointed?.closest('[data-k="pattern"]'):null;
+    if(letter && drag.letters.includes(letter)){turnWhenHeld(null);target(letter,Number(letter.dataset.index));return;}
     const list=drag.zone;
     if(!list){target();return;}
-    if(drag.panel){
-      const arrow=pointed?.closest(".kv-page-key");
-      turnWhenHeld(arrow && !arrow.disabled?arrow:null);
-    }
+    const arrow=pointed?.closest(".kv-page-key");
+    turnWhenHeld(arrow && !arrow.disabled?arrow:null);
+    if(arrow && list.contains(arrow)){target();return;}
     if(!pointed || !list.contains(pointed)){target();return;}
     const strip=drag.panel?list:list.querySelector(".kv-chain-print");
     const items=Array.from(drag.panel?strip.children:strip.querySelectorAll(":scope > i"));
@@ -171,9 +191,34 @@
     drag.ghost.classList.toggle("kv-pull-out",drag.remove);
     drag.ghost.style.left=x+"px";drag.ghost.style.top=y+"px";
   }
+  // A swipe from an empty beat paints its row once it has moved mostly sideways: that beat and every empty beat of the
+  // row the finger passes get a note, by the finger's place across the board, so a hand drifting off the row still
+  // paints it. Moving mostly up or down, or after a hold has answered, it stays a tap or a hold.
+  function columnAt(x){
+    const keys=Array.from(drag.lane.querySelectorAll(cells)),first=keys[0].getBoundingClientRect(),last=keys.at(-1).getBoundingClientRect();
+    if(x<first.left)return 0;
+    if(x>=last.right)return keys.length-1;
+    const key=keys.find(k=>x<k.getBoundingClientRect().right);
+    return key?Number(key.dataset.col):null;
+  }
+  function paintTo(e){
+    if(!drag.painting){
+      const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
+      if(Math.hypot(dx,dy)<(e.pointerType==="touch"?10:7))return;
+      if(Math.abs(dx)<=Math.abs(dy) || !drag.source.liftNote()){reset();return;}
+      drag.painting=true;surface.classList.add("kv-painting");
+      send("paint",drag.row,drag.col);
+    }
+    e.preventDefault();
+    const col=columnAt(e.clientX);
+    if(col===null || col===drag.lastCol)return;
+    for(let c=drag.lastCol;c!==col;){c+=Math.sign(col-c);send("paint",drag.row,c);}
+    drag.lastCol=col;
+  }
   function move(e){
     if(!drag || drag.id!==e.pointerId || drag.secondary)return;
     if(!validSource()){reset(true);return;}
+    if(drag.kind==="paint"){paintTo(e);return;}
     if(!drag.ghost){
       const distance=e.pointerType==="touch"?10:7;
       if(Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<distance || !lift())return;
@@ -194,6 +239,7 @@
       if(releasedOnSource)remove(kind,row,col,sourceIndex);
       return;
     }
+    if(drag.kind==="paint"){reset(!!drag.painting);return;}
     if(!drag.ghost){reset();return;}
     aim(e.clientX,e.clientY);
     const {kind,sourceIndex,row,col,target:to,index,remove:pullOut}=drag;reset(true);
@@ -204,6 +250,7 @@
       else send("stamp",row,Number(to.dataset.col));
     }else if(kind==="note")send("moveNote",row,col,Number(to.dataset.row),Number(to.dataset.col));
     else if(kind==="piece")App.KidsView.movePiece(sourceIndex,index>sourceIndex?index-1:index);
+    else if(to.matches('[data-k="pattern"]')){if(send("copyPiece",sourceIndex,index))App.KidsView.flash("copied","ABCD"[sourceIndex]+"ABCD"[index]);}
     else App.KidsView.insertPiece(sourceIndex,index);
   }
   function cancel(e){
@@ -223,7 +270,7 @@
       b.setAttribute("aria-description","Ťuknutím si zvuk poslechneš. Přetáhni ho do rytmu nebo na plochu efektu.");
     }
     for(const b of surface.querySelectorAll('[data-k="pattern"]'))
-      b.setAttribute("aria-description","Ťuknutím vybereš dílek. Přetažením do pořadí ho vložíš do písničky.");
+      b.setAttribute("aria-description","Ťuknutím vybereš dílek. Přetažením do pořadí ho vložíš do písničky, přetažením na jiný dílek ho do něj zkopíruješ.");
     surface.querySelector(preview)?.setAttribute("aria-description","Dílek přesuneš tažením. Vytažením z pořadí nebo pravým kliknutím ho odebereš.");
     const options={capture:true,signal:events.signal};
     surface.addEventListener("pointerdown",start,options);

@@ -763,6 +763,85 @@ module.exports = async function regressions(page) {
   assert.deepEqual(octaves, { 67: 0, 74: 0 }, "the readout names G4 and D5 in every window");
   await reset();
 
+  // ── Install and offline (2026-11-30): the site installs as an app from either face and keeps working offline. ──
+  // The track's own menu selected its track when it was opened, as the letters and clips did.
+  await state(() => App.select(0, 0));
+  await page.locator("#mx .mx-n").nth(4).click({ button: "right" });
+  await page.locator(".mn").waitFor();
+  await page.keyboard.press("Escape");
+  assert.equal(await state(() => App.P.sel.t), 0, "a look at a track's menu selects nothing");
+  await page.locator("#mx .mx-n").nth(4).click({ button: "right" });
+  await page.locator(".mn").getByRole("menuitem", { name: "Patch…" }).click();
+  assert.equal(await state(() => App.P.sel.t), 4, "Patch… works on the track whose menu it is");
+  await close();
+  await state(() => App.select(0, 0));
+
+  // Each face is an app: installed from the console it is MUSICLAB, from the band Pocket Band, each with its manifest,
+  // its icons in the stated sizes and its home screen name. The page's head follows the face.
+  const manifestOf = () => state(async () => {
+    const head = s => document.head.querySelector(s), link = head("link[rel=manifest]"), url = new URL(link.getAttribute("href"), location.href);
+    const m = await (await fetch(url, { cache: "no-store" })).json();
+    const size = src => new Promise(done => { const i = new Image(); i.onload = () => done(i.naturalWidth + "x" + i.naturalHeight); i.onerror = () => done("broken"); i.src = new URL(src, url).href; });
+    const icons = await Promise.all(m.icons.map(async i => [i.sizes, i.type, await size(i.src)]));
+    return { name: m.name, start: new URL(m.start_url, url).search, display: m.display, orientation: m.orientation, colour: m.theme_color, icons,
+      touch: await size(head("link[rel=apple-touch-icon]").href), title: head("meta[name=apple-mobile-web-app-title]").content, theme: head("meta[name=theme-color]").content };
+  });
+  const pngs = [["192x192", "image/png", "192x192"], ["512x512", "image/png", "512x512"]];
+  assert.deepEqual(await manifestOf(), { name: "MUSICLAB", start: "", display: "standalone", orientation: "landscape", colour: "#020403", icons: pngs, touch: "180x180", title: "MUSICLAB", theme: "#020403" });
+  await state(() => App.Kids.enter());
+  await page.waitForFunction(() => App.Kids.active && document.querySelector("#kids-root .kv-cell"));
+  assert.deepEqual(await manifestOf(), { name: "Pocket Band", start: "?kids", display: "standalone", orientation: "landscape", colour: "#ead3ae", icons: pngs, touch: "180x180", title: "Pocket Band", theme: "#ead3ae" });
+  await state(() => App.Kids.leave());
+  assert.equal(await state(() => document.head.querySelector("link[rel=manifest]").getAttribute("href")), "./manifest.webmanifest", "the console's manifest comes back with the console");
+  assert.equal(await state(async () => navigator.serviceWorker ? (await navigator.serviceWorker.getRegistrations()).length : 0), 0, "without ?sw on http no worker is registered");
+
+  // With the worker (opted in by ?sw), the band and the console start again offline, and each plays. Chromium only:
+  // Playwright routes and watches a worker's own requests there alone, and the deploy below is made by routing.
+  const appContext = page.context().browser().browserType().name() === "chromium" ? await page.context().browser().newContext({ viewport: { width: 1180, height: 820 } }) : null;
+  if (appContext) {
+    const app = await appContext.newPage();
+    const base = new URL(page.url()); base.hash = "";
+    const heard = () => app.evaluate(async () => { let peak = 0; const a = App.E.anL, b = new Float32Array(a.fftSize); for (let k = 0; k < 40; k++) { a.getFloatTimeDomainData(b); for (const x of b) peak = Math.max(peak, Math.abs(x)); await new Promise(r => setTimeout(r, 25)); } return peak; });
+    try {
+      base.search = "?kids&sw";
+      await app.goto(base.href);
+      await app.waitForFunction(() => App.Kids.active && document.querySelector("#kids-root .kv-cell") && navigator.serviceWorker.controller && App.KidsWorld.loaded(0), null, { timeout: 30000 });
+      await appContext.setOffline(true);
+      await app.reload();
+      await app.waitForFunction(() => App.Kids.active && document.querySelector("#kids-root .kv-cell"), null, { timeout: 20000 });
+      await app.locator('#kids-root [data-k="track"][data-index="4"]').click();
+      await app.locator('#kids-root .kv-row-pad[data-row="0"]').first().click();
+      assert.ok(await heard() > 0.005, "offline, the band starts and its cow is heard");
+      await app.evaluate(() => App.Kids.leave());
+      await app.reload();
+      await app.waitForSelector("#ed canvas");
+      const key = await app.evaluate(() => App.Ed.cellAt(0, 0));
+      await app.mouse.click(key.x, key.y);
+      assert.ok(await heard() > 0.005, "and so does the console, with the note drawn on its grid");
+      // A deploy seen online: the page comes from the network, and a file with a new stamp is fetched, not taken from
+      // the cache; the stamp it replaced leaves the cache.
+      await appContext.setOffline(false);
+      const html = await app.evaluate(() => fetch("./", { cache: "no-store" }).then(r => r.text()));
+      const old = html.match(/\.\/js\/finder\.js\?v=([0-9a-f]+)/)[1], fetched = [];
+      const deployed = html.replace(/finder\.js\?v=[0-9a-f]+/, "finder.js?v=feedbeef00").replace("<title>MUSICLAB</title>", '<title>MUSICLAB</title><meta name="deploy" content="new" />');
+      await appContext.route(url => { const u = new URL(url); return u.origin === base.origin && (u.pathname === base.pathname || u.pathname === base.pathname + "index.html"); }, route => route.fulfill({ body: deployed, contentType: "text/html" }));
+      await appContext.route(/finder\.js\?v=feedbeef00/, route => { fetched.push(!!route.request().serviceWorker()); return route.fallback(); });
+      await app.reload();
+      await app.waitForSelector("#ed canvas");
+      assert.equal(await app.evaluate(() => document.querySelector("meta[name=deploy]")?.content), "new", "online, the page is the network's");
+      assert.ok(fetched.length > 0, "the new stamp was fetched");
+      let swapped = false; // the worker restocks after the page has been answered: polled, as a promise is not a condition
+      for (let i = 0; i < 50 && !swapped; i++) {
+        swapped = await app.evaluate(async old => {
+          const name = (await caches.keys()).find(k => k.startsWith("musiclab-site-")), keys = (await (await caches.open(name)).keys()).map(k => k.url);
+          return keys.some(k => k.includes("finder.js?v=feedbeef00")) && !keys.some(k => k.includes("finder.js?v=" + old));
+        }, old);
+        if (!swapped) await app.waitForTimeout(100);
+      }
+      assert.ok(swapped, "the cache keeps the new stamp and lets the one it replaced go");
+    } finally { await appContext.close(); }
+  }
+
   // Reported from use: reloading into the kids' face showed the console's green for a moment before the kids' paper.
   // The paper goes down before the first frame now: when the page's own scripts have run, the console is still hidden.
   const reload = await page.context().browser().newPage({ viewport: { width: 1100, height: 620 } });
@@ -886,7 +965,8 @@ module.exports = async function regressions(page) {
   try {
     const p = await firstVisit.newPage(), held = [];
     let released = false; // the space sounds wait until released; any asked for after that go straight through
-    await p.route(/audio\/kids\/(laser|ufo|robot|rocket|star|radar)\.wav/, r => released ? r.continue() : held.push(r));
+    // fallback, not continue: a request held here goes on to whatever serves the page (a test runner may route it).
+    await p.route(/audio\/kids\/(laser|ufo|robot|rocket|star|radar)\.wav/, r => released ? r.fallback() : held.push(r));
     const at = new URL(page.url()); at.search = "?kids";
     await p.goto(at.href);
     await p.waitForFunction(() => App.Kids.active && document.querySelector("#kids-root .kv-cell"));
@@ -894,7 +974,7 @@ module.exports = async function regressions(page) {
     assert.deepEqual([await card(11).evaluate(b => b.classList.contains("arriving")), await card(4).evaluate(b => b.classList.contains("arriving"))], [true, false], "the desk is up on the farm while the space sounds are on their way, and their card says so");
     assert.deepEqual([new URL(p.url()).search, await p.title()], ["?kids", "Pocket Band"], "the address reads ?kids and the tab names the band");
     await card(11).click(); // a child picks the space collection before it has come
-    released = true; for (const r of held.splice(0)) await r.continue();
+    released = true; for (const r of held.splice(0)) await r.fallback();
     // Decoding 48 sounds takes WebKit about five seconds on a busy machine, even from this one.
     await p.waitForFunction(() => !document.querySelector("#kids-root .kv-musician.arriving") && App.samples.has("mlband01laser"), null, { timeout: 20000 });
     await p.evaluate(() => { App.P.name = "RAKETA"; App.commit(); App.Kids.dispatch("track", 11); });
@@ -982,14 +1062,14 @@ module.exports = async function regressions(page) {
   try {
     const p = await keeping.newPage(), at = new URL(page.url()); at.search = "?kids"; at.hash = "";
     const key = (k, more = "") => p.locator('#kids-root [data-k="' + k + '"]' + more).filter({ visible: true });
-    const said = text => p.waitForFunction(t => document.querySelector(".kv-flash.visible")?.textContent === t, text, { timeout: 4000 });
+    const said = text => p.waitForFunction(t => document.querySelector(".kv-flash.visible")?.textContent.startsWith(t), text, { timeout: 4000 }); // the message goes on to name the song
     const songs = () => p.evaluate(() => App.KidsStore.slots().map(s => s && s.notes));
     await p.goto(at.href);
     await p.waitForFunction(() => App.Kids.active && document.querySelector("#kids-root .kv-cell"));
     await p.evaluate(() => { const d = App.Kids.dispatch; d("track", 0); d("stamp", 0, 0); d("save"); d("new"); d("stamp", 5, 5); d("save"); });
     await key("note", '[data-row="2"][data-col="2"]').click(); // a change to song 2, not saved
     await key("shelf").click(); await key("slot", '[data-index="0"]').click();
-    await said("Změny jsou uložené na poličce");
+    await said("Změny jsou uložené: 2 · ");
     assert.deepEqual(await songs(), [1, 2, null, null, null, null, null, null], "the change went into the song's own place before song 1 opened");
     await p.evaluate(async () => {
       const d = App.Kids.dispatch; d("new"); d("rename", "JEN JMÉNO"); d("new");
@@ -1012,7 +1092,7 @@ module.exports = async function regressions(page) {
     assert.equal(await p.evaluate(() => App.KidsMusic.grid(App.P, App.KidsMusic.part(App.P), 0)[4][6]), 1, "Zrušit keeps the work on the desk");
     await key("shelf").click(); await key("new").click();
     await key("slot", '[data-index="5"]').click(); await key("confirmReplace").click();
-    await said("Rozdělaná písnička je na poličce");
+    await said("Rozdělaná písnička je na poličce: 6 · ");
     assert.deepEqual([await p.evaluate(() => { const kept = App.KidsStore.read(5); return App.KidsMusic.grid(kept, App.KidsMusic.part(kept), 0)[4][6]; }), await p.evaluate(() => App.KidsStore.slot)], [1, -1], "the work went into the chosen place and a new song opened");
     await key("note", '[data-row="0"][data-col="7"]').click();
     await key("shelf").click(); await key("slot", '[data-index="1"]').click();
@@ -1151,6 +1231,129 @@ module.exports = async function regressions(page) {
     assert.ok(after < .005, "and stops with Hotovo: " + after);
   } finally { await pulsePage.close(); }
 
+  // An audit found that two tabs on one draft lost the work of one of them. The band now plays in one tab at a time:
+  // another tab says where it plays, and Hrát tady takes it over once the tab that played has written its draft.
+  const twoTabs = await page.context().browser().newContext({ viewport: { width: 1100, height: 620 } });
+  try {
+    const at = new URL(page.url()); at.search = "?kids"; at.hash = "";
+    const a = await twoTabs.newPage(), b = await twoTabs.newPage();
+    const notes = p => p.evaluate(() => App.P.tracks.reduce((n, t) => n + t.clips.reduce((m, c) => m + c.length, 0), 0));
+    const away = p => p.evaluate(() => !App.Kids.active && !!document.querySelector(".kv-away:not([hidden])"));
+    const desk = p => p.waitForFunction(() => App.Kids.active && document.querySelector("#kids-root .kv-cell"));
+    await a.goto(at.href); await desk(a);
+    await a.locator('#kids-root [data-k="note"][data-row="0"][data-col="0"]').click();
+    await a.locator('#kids-root [data-k="note"][data-row="2"][data-col="4"]').click();
+    await b.goto(at.href);
+    await b.waitForFunction(() => document.querySelector(".kv-away:not([hidden])"));
+    assert.deepEqual(await b.evaluate(() => [App.Kids.active, document.querySelector(".kv-away h1").textContent, document.querySelector('.kv-away [data-k="here"]').textContent]),
+      [false, "Pocket Band hraje v jiné kartě", "Hrát tady"], "a second tab says where the band plays");
+    await b.locator('.kv-away [data-k="here"]').click(); await desk(b);
+    assert.deepEqual([await notes(b), await away(a)], [2, true], "Hrát tady brings the band over with its notes, and the first tab steps aside");
+    await b.locator('#kids-root [data-k="note"][data-row="5"][data-col="7"]').click();
+    await a.locator('.kv-away [data-k="here"]').click(); await desk(a);
+    assert.deepEqual([await notes(a), await away(b)], [3, true], "and back, with what was played meanwhile");
+    let held = [];
+    for (let i = 0; i < 50 && held.filter(l => l === "musiclab.tabs:shared").length < 2; i++) {
+      held = await a.evaluate(async () => (await navigator.locks.query()).held.map(l => l.name + ":" + l.mode).sort());
+      await a.waitForTimeout(100);
+    }
+    assert.deepEqual(held, ["musiclab.kids.band:exclusive", "musiclab.tabs:shared", "musiclab.tabs:shared"], "the band's lock is one tab's, the console's own is both tabs'");
+  } finally { await twoTabs.close(); }
+
+  // A child could leave for the console by holding Rodiče for two seconds. The hold now asks a sum that a parent reads
+  // at once and a small child cannot: the right number goes to the console, another closes the question, Escape too.
+  const gatePage = await page.context().browser().newPage({ viewport: { width: 1100, height: 620 } });
+  try {
+    const at = new URL(page.url()); at.search = "?kids"; at.hash = "";
+    const key = (k, more = "") => gatePage.locator('#kids-root [data-k="' + k + '"]' + more).filter({ visible: true });
+    await gatePage.goto(at.href);
+    await gatePage.waitForFunction(() => App.Kids.active && document.querySelector("#kids-root .kv-cell"));
+    const ask = async () => {
+      const r = await key("lock").boundingBox();
+      await gatePage.mouse.move(r.x + r.width / 2, r.y + r.height / 2); await gatePage.mouse.down(); await gatePage.waitForTimeout(2200); await gatePage.mouse.up();
+      await gatePage.waitForSelector("#kids-root .kv-sheet-gate:not([hidden]) .kv-gate-question");
+      return gatePage.evaluate(() => {
+        const [, x, y] = document.querySelector(".kv-gate-question").textContent.match(/^Kolik je (\d+) \+ (\d+)\?$/);
+        return { sum: +x + +y, question: x + "+" + y, choices: [...document.querySelectorAll('[data-k="gateAnswer"]')].map(b => +b.dataset.index) };
+      });
+    };
+    const first = await ask();
+    assert.ok(first.choices.length === 4 && first.choices.includes(first.sum) && new Set(first.choices).size === 4 && first.sum > 10, JSON.stringify(first));
+    await gatePage.keyboard.press("Escape");
+    assert.equal(await gatePage.locator("#kids-root .kv-sheet-gate:not([hidden])").count(), 0, "Escape closes the question");
+    const second = await ask();
+    assert.notEqual(second.question, first.question, "each time a new sum");
+    await key("gateAnswer", '[data-index="' + second.choices.find(n => n !== second.sum) + '"]').click();
+    assert.deepEqual(await gatePage.evaluate(() => [App.Kids.active, !!document.querySelector(".kv-sheet-gate:not([hidden])")]), [true, false], "a wrong number closes the question");
+    const third = await ask();
+    await key("gateAnswer", '[data-index="' + third.sum + '"]').click();
+    await gatePage.waitForFunction(() => !App.Kids.active && getComputedStyle(document.getElementById("app")).visibility === "visible", null, { timeout: 4000 });
+  } finally { await gatePage.close(); }
+
+  // A walk found that Hrát na obrázky from a stopped band began at once, with no time to find the beat. It now counts in
+  // one bar of the drummer's ticks with the beat numbers lit, then starts the loop on beat 1 and writes taps from there;
+  // a tap during the count-in sounds but is not written.
+  const countPage = await page.context().browser().newPage({ viewport: { width: 1100, height: 620 } });
+  try {
+    const at = new URL(page.url()); at.search = "?kids"; at.hash = "";
+    const key = (k, more = "") => countPage.locator('#kids-root [data-k="' + k + '"]' + more).filter({ visible: true });
+    const notes = () => countPage.evaluate(() => App.P.tracks.reduce((n, t) => n + t.clips.reduce((m, c) => m + c.length, 0), 0));
+    await countPage.goto(at.href);
+    await countPage.waitForFunction(() => App.Kids.active && document.querySelector("#kids-root .kv-cell"));
+    await countPage.mouse.click(5, 5);
+    await key("rhythmTools").click();
+    const armedAt = await countPage.evaluate(() => {
+      window.firstLoopStep = null;
+      const look = () => { const f = App.Seq.frame(); if (f) window.firstLoopStep = { step: f.absoluteStep, t: f.t }; else requestAnimationFrame(look); };
+      requestAnimationFrame(look);
+      return App.E.ctx.currentTime;
+    });
+    await key("arm").click();
+    await countPage.waitForFunction(() => document.querySelector("#kids-root .kv-board.kv-counting .kv-beats .lit"));
+    assert.equal(await countPage.evaluate(() => App.Seq.frame()), null, "the beat numbers light while the loop has not begun");
+    await key("pad", '[data-row="1"]').click();
+    assert.equal(await notes(), 0, "a tap during the count-in is not written");
+    await countPage.waitForFunction(() => window.firstLoopStep, null, { timeout: 6000 });
+    const loop = await countPage.evaluate(() => ({ ...window.firstLoopStep, bar: App.Conductor.time(App.P, 16) - App.Conductor.time(App.P, 0) }));
+    const lead = loop.t - armedAt;
+    assert.ok(loop.step === 0 && lead >= loop.bar && lead < loop.bar + .3, "the loop starts on beat 1 one bar later: " + JSON.stringify({ ...loop, lead }));
+    await key("pad", '[data-row="1"]').click();
+    assert.equal(await notes(), 1, "taps in the loop are written");
+  } finally { await countPage.close(); }
+
+  // A walk found that the desk never said which song was open, an unnamed song downloaded as "Pisnicka.wav", and the
+  // shelf's messages did not say which song went where. All three name the song as its cover does.
+  const namePage = await page.context().browser().newPage({ viewport: { width: 1100, height: 620 }, acceptDownloads: true });
+  try {
+    const at = new URL(page.url()); at.search = "?kids"; at.hash = "";
+    const key = (k, more = "") => namePage.locator('#kids-root [data-k="' + k + '"]' + more).filter({ visible: true });
+    const open = () => namePage.locator("#kids-root .kv-open-song").innerText();
+    const said = text => namePage.waitForFunction(t => document.querySelector(".kv-flash.visible")?.textContent === t, text, { timeout: 4000 });
+    await namePage.goto(at.href);
+    await namePage.waitForFunction(() => App.Kids.active && document.querySelector("#kids-root .kv-cell"));
+    await namePage.mouse.click(5, 5);
+    assert.equal(await open(), "Nová písnička");
+    for (const [row, col] of [[0, 0], [1, 2], [1, 4]]) await key("note", '[data-row="' + row + '"][data-col="' + col + '"]').click(); // a cow and two pigs
+    assert.equal(await open(), "Prase a kráva", "the desk names the open song as its cover would");
+    await key("shelf").click();
+    const [file] = await Promise.all([namePage.waitForEvent("download", { timeout: 30000 }), key("download").click()]);
+    assert.equal(file.suggestedFilename().normalize("NFC"), "Prase a kráva.wav"); // WebKit spells the accents decomposed
+    await key("new").click();
+    await said("Rozdělaná písnička je na poličce: 1 · Prase a kráva"); // the kept song says where it went
+    await key("shelf").click(); await key("slot", '[data-index="0"]').click();
+    assert.equal(await open(), "1 · Prase a kráva");
+    const fits = await namePage.evaluate(() => { const name = document.querySelector(".kv-open-song").getBoundingClientRect(), strip = document.querySelector(".kv-arrange").getBoundingClientRect(); return name.right <= strip.right && name.bottom <= strip.bottom && name.top >= strip.top; });
+    assert.ok(fits, "the name sits inside the song strip at 1100x620");
+    await key("note", '[data-row="3"][data-col="6"]').click();
+    await namePage.waitForTimeout(1200);
+    await key("shelf").click(); await key("new").click();
+    await said("Změny jsou uložené: 1 · Prase a kráva");
+    await namePage.evaluate(() => { App.Kids.dispatch("load", 0); App.Kids.dispatch("rename", 'a/b:c*?"<>|. '); });
+    await key("shelf").click();
+    const [named] = await Promise.all([namePage.waitForEvent("download", { timeout: 30000 }), key("download").click()]);
+    assert.equal(named.suggestedFilename(), "ABC.wav", "characters a file system refuses are left out");
+  } finally { await namePage.close(); }
+
   await reset();
-  console.log("Regressions · arrow-key moves, untouched values, view outside undo, scheduled notes kept, modular patch finite, mix aligned with stems, last zone, MIDI rests, pieced project files, sample store cleared, input delay, note values, launcher hands the transport back, lists in popups, wheel grid, console number fields, long audio in a sampler, first recording on its frame, transport after a dialog, editor keys from anywhere, reasons on unavailable buttons, typed time unit, idle and lit controls, undo while playing, draft guard, duplicate on the beat, folded rows, song start slot, module wiring, loop export, page turn on drag, pad row menu, no console under a reload into the kids' face, kids' slow tap, unsaved song kept, piece name, replaced kids' sounds reach a browser that kept the old ones, kids' master volume, a recorded voice sings to its next note, console menus that change nothing, a loop kept by Add to song, the TYPE list on a click, every edit reported, reasons on disabled items, undo named after what it undoes, notes in view at 1100 × 620, list marks in their cells, dialog tips, one undo per tap run, PITCH on its octave, the kids' desk before all its sounds, its address and tab, a link pasted into an open tab, still screens rest, a full stage, links with a stray character, work never thrown away, downloads at full level, a shelf that fits, undo under a running loop, a pulse to play along to");
+  console.log("Regressions · arrow-key moves, untouched values, view outside undo, scheduled notes kept, modular patch finite, mix aligned with stems, last zone, MIDI rests, pieced project files, sample store cleared, input delay, note values, launcher hands the transport back, lists in popups, wheel grid, console number fields, long audio in a sampler, first recording on its frame, transport after a dialog, editor keys from anywhere, reasons on unavailable buttons, typed time unit, idle and lit controls, undo while playing, draft guard, duplicate on the beat, folded rows, song start slot, module wiring, loop export, page turn on drag, pad row menu, no console under a reload into the kids' face, kids' slow tap, unsaved song kept, piece name, replaced kids' sounds reach a browser that kept the old ones, kids' master volume, a recorded voice sings to its next note, console menus that change nothing, a loop kept by Add to song, the TYPE list on a click, every edit reported, reasons on disabled items, undo named after what it undoes, notes in view at 1100 × 620, list marks in their cells, dialog tips, one undo per tap run, PITCH on its octave, the kids' desk before all its sounds, its address and tab, a link pasted into an open tab, still screens rest, a full stage, links with a stray character, work never thrown away, downloads at full level, a shelf that fits, undo under a running loop, a pulse to play along to, a track menu that changes nothing, a manifest per face, offline with the worker and fresh after a deploy, one band per browser, a parents' gate, a count-in, the open song named");
 };

@@ -13,7 +13,7 @@ const { chromium, firefox, webkit } = require("playwright");
 const root = path.resolve(__dirname, "../docs");
 const browsers = { chromium, firefox, webkit };
 const sizes = [[1100,620], [1280,720], [1366,768], [1600,900], [1920,1080], [2560,1080]];
-const types = { ".html":"text/html", ".js":"text/javascript", ".css":"text/css", ".woff2":"font/woff2", ".svg":"image/svg+xml" };
+const types = { ".html":"text/html", ".js":"text/javascript", ".css":"text/css", ".woff2":"font/woff2", ".svg":"image/svg+xml", ".png":"image/png", ".webmanifest":"application/manifest+json" };
 
 async function serve() {
   const server = http.createServer(async (req, res) => {

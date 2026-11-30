@@ -56,7 +56,7 @@
     note("Studio","Delete a saved song","HOLD SMAZAT","kids shelf remove song písnička smazat podržet");
     note("Studio","Name, download or share the open song","PÍSNIČKY","kids rename download wav share link url přejmenovat stáhnout sdílet odkaz");
     note("Studio","Six rows in each of 12 sets","PICTURE","kids pads farm animals jungle silly burp fart toy space Czech legrace krknutí prdík vesmír hračky džungle");
-    note("Studio","Play pictures into a piece","RYTMUS / ESC","kids live record sound row hrát na obrázky hotovo");
+    note("Studio","Play pictures into a piece · a bar of ticks counts in first","RYTMUS / ESC","kids live record sound row hrát na obrázky hotovo count in metronome tick");
     note("Studio","Erase a row, set or piece","GUMA","kids erase smazat guma current letter dílek all pieces A–D instrument sound");
     note("Studio","Vary this rhythm","RYTMUS","kids random vylosovat rytmus");
     note("Studio","Drag a row picture to a beat or onto the effect pad","DRAG","kids animal instrument drag place hear pozice efekt ozvěna");
@@ -73,11 +73,15 @@
     note("Studio","Record or erase a movement","NAHRÁT POHYB","kids gesture automation reverse smazat pohyb");
     note("Studio","Freeze the signal displays","SNOWFLAKE","kids waveform spectrum");
     note("Studio","Drag A–D onto the song strip or slide its pictures to reorder","PLUS / DRAG","kids arrange chain pořadí dílků");
+    note("Studio","Copy a piece: drag its letter onto another letter","DRAG A–D","kids copy duplicate piece letter kopírovat dílek zkopírovat");
+    note("Studio","Paint a row: swipe from an empty beat","SWIPE","kids paint swipe drag row beats notes malovat tahem");
+    note("Studio","Turn the pages of a long song strip","ARROWS / HOLD","kids song strip pages arrows long song pořadí dílků další předchozí");
     note("Studio","Tap a place in the song to edit its piece","TAP","kids arrangement song order strip piece select pořadí dílků");
     note("Studio","Choose one piece or the whole song beside Play","CLICK / ARROWS","kids loop playback menu keyboard dílek píseň Enter Escape");
     note("Studio","Save, open, delete or restore a song","PÍSNIČKY","kids shelf saved songs trash restore deletion moje písničky smazat vrátit smazání uložení");
     note("Studio","Open a shelf song in console","HOLD","kids import parent");
-    note("Studio","Return through the lock","HOLD 2 SEC","kids exit parent");
+    note("Studio","Return through the lock: hold it, then answer the sum","HOLD 2 SEC","kids exit parent parents gate sum question rodiče kolik je");
+    note("Studio","Bring the band to this tab when another one plays it","HRÁT TADY","kids one tab another tab take over jiná karta hrát tady");
     note("Studio","Taps count with a second finger or a resting hand","TOUCH","kids multi touch two fingers palm resting hand tap beats");
     add("Tap tempo","Transport / Tap","tap bpm tempo by hand vyťukat",()=>press("top","TAP"));
     add("Record notes","Transport / Rec","arm overdub nahrávat noty",()=>{App.recArm=!App.recArm;App.Top.sync();});

@@ -1,0 +1,17 @@
+{
+  "id": "./",
+  "name": "MUSICLAB",
+  "short_name": "MUSICLAB",
+  "description": "Single-screen music console: sequencer, synth, drums, sampler, mixer, signal analysis.",
+  "lang": "en",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "landscape",
+  "background_color": "#020403",
+  "theme_color": "#020403",
+  "icons": [
+    { "src": "assets/icons/console-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "assets/icons/console-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

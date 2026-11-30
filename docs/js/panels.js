@@ -418,9 +418,10 @@
       ], { song: () => App.Song.insert(P().chain.length, p), dup: () => App.duplicatePattern(p), clear: () => App.clearPattern(p), phrase: at(() => App.Phrases.open("pattern")), lib: at(() => App.Library.open()) },
       "Pattern " + PATS[p]);
     };
+    // The track's menu as well: opening it selects nothing. The device it shows, or the editors that work on the
+    // selected track (Patch…, Modulation…), select the track when they are chosen.
     const trackMenu = (el, t, rename) => {
-      const T = P().tracks[t];
-      App.select(t);
+      const T = P().tracks[t], at = (fn) => () => { App.select(t); fn(); };
       pick(el, [
         { label: "Rename", value: "rename" },
         "-",
@@ -430,7 +431,7 @@
         "-",
         { label: "Reset device to default", value: "device" }, { label: "Reset level, pan and sends", value: "strip" },
         { label: "Clear all clips", value: "clear", disabled: !T.clips.some((_, k) => App.filled(t, k)), why: "TRACK " + pad2(t + 1) + " HAS NO NOTES OR CURVES" },
-      ], { rename, syn: () => changeKind(t, "syn"), kit: () => changeKind(t, "kit"), smp: () => changeKind(t, "smp"), patch: () => App.Patches.open(), mod: () => App.Rack.modulate(),
+      ], { rename, syn: at(() => changeKind(t, "syn")), kit: at(() => changeKind(t, "kit")), smp: at(() => changeKind(t, "smp")), patch: at(() => App.Patches.open()), mod: at(() => App.Rack.modulate()),
         mix: () => App.Rack.mixer(t), eq: () => App.ParametricEQ.open(t), device: () => resetDevice(t), strip: () => resetStrip(t), clear: () => App.clearTrack(t) },
       "Track " + pad2(t + 1) + " " + T.name);
     };

@@ -853,6 +853,29 @@
       }
     });
     requestAnimationFrame(frame);
+    face();
+    // Offline: sw.js keeps the site for the next start without a connection. On https only, or when a test asks for it
+    // with ?sw: local work and the suites run without a worker in the way. Never from a file.
+    if ("serviceWorker" in navigator && location.protocol !== "file:" && (location.protocol === "https:" || new URLSearchParams(location.search).has("sw"))) {
+      const register = () => navigator.serviceWorker.register("./sw.js", { updateViaCache: "none" }).catch(() => {});
+      if (document.readyState === "complete") register(); else window.addEventListener("load", register, { once: true });
+    }
+  }
+  /* The face in the page's head. Installed from the band, the site is Pocket Band (its manifest, icon, colour and home
+     screen name); from the console, MUSICLAB. index.html sets it before the first frame; this follows the face when it
+     changes: html.face-kids while the band loads, body.band-open while it is shown. */
+  function face() {
+    const update = () => {
+      const kids = document.documentElement.classList.contains("face-kids") || document.body.classList.contains("band-open");
+      for (const e of document.head.querySelectorAll("[data-kids]")) {
+        const attribute = e.tagName === "LINK" ? "href" : "content";
+        if (e.dataset.console == null) e.dataset.console = e.getAttribute(attribute);
+        const want = kids ? e.dataset.kids : e.dataset.console;
+        if (e.getAttribute(attribute) !== want) e.setAttribute(attribute, want);
+      }
+    };
+    for (const target of [document.documentElement, document.body]) new MutationObserver(update).observe(target, { attributes: true, attributeFilter: ["class"] });
+    update();
   }
   boot();
 })();

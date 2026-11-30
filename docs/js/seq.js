@@ -237,7 +237,8 @@
     worker.onerror = () => { worker = null; if (Seq.playing) timer = setInterval(tick, 25); };
   } catch (e) { worker = null; }
 
-  Seq.play = (from,absoluteStep) => {
+  // at: an audio-clock time to begin on, so something counted in before it (Pocket Band's bar of ticks) leads in exactly.
+  Seq.play = (from,absoluteStep,at) => {
     const E = App.audio();
     if (!E) return;
     Seq.stop(true);
@@ -257,7 +258,7 @@
     App.Live?.start(P);
     runStep=cursor;sceneSession=App.Scenes?.session?.(P);
     output=eventQueue(E,P);
-    firstFrame=true;origin=nextT=Math.max(E.ctx.currentTime+.06,.16);
+    firstFrame=true;origin=nextT=Math.max(E.ctx.currentTime+.06,.16,Number.isFinite(at)?at:0);
     E.restartLfos(nextT);
     App.MidiIO?.start(E.ctx,nextT);
     Seq.playing = true;

@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <meta name="theme-color" content="#020403" />
+    <meta name="theme-color" content="#020403" data-kids="#ead3ae" />
     <meta name="description" content="Single-screen music console: sequencer, synth, drums, sampler, mixer, signal analysis." />
     <title>MUSICLAB</title>
     <!-- A link to the site is most often a child's song from Pocket Band: its preview in a chat shows the band. -->
@@ -14,14 +14,22 @@
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
     <link rel="icon" href="./assets/mark.svg" type="image/svg+xml" />
+    <!-- Installed from the console it is MUSICLAB, from the kids' face Pocket Band: each tag below carries the band's
+         value in data-kids. The line under them picks the face before the first frame; main.js follows it after. -->
+    <link rel="manifest" href="./manifest.webmanifest" data-kids="./kids.webmanifest" />
+    <link rel="apple-touch-icon" href="./assets/icons/console-180.png" data-kids="./assets/icons/band-180.png" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black" data-kids="default" />
+    <meta name="apple-mobile-web-app-title" content="MUSICLAB" data-kids="Pocket Band" />
     <!-- When the kids' face will open, its paper goes down before the first frame: the console never flashes under it.
          A song link is read as kids.js reads it: #s and a format letter (or #song= and z or j), then base64url. -->
-    <script>try{if(new URLSearchParams(location.search).has("kids")||/^#s(?:[ABJ]|ong=[zj])[\w-]/.test(location.hash)||localStorage.getItem("musiclab.kids.v1.mode")==="kids")document.documentElement.classList.add("face-kids")}catch(e){}</script>
+    <script>try{if(new URLSearchParams(location.search).has("kids")||/^#s(?:[ABJ]|ong=[zj])[\w-]/.test(location.hash)||localStorage.getItem("musiclab.kids.v1.mode")==="kids"){document.documentElement.classList.add("face-kids");for(const e of document.querySelectorAll("[data-kids]")){const a=e.tagName==="LINK"?"href":"content";e.dataset.console=e.getAttribute(a);e.setAttribute(a,e.dataset.kids)}}}catch(e){}</script>
     <link rel="stylesheet" href="./assets/fonts/fonts.css?v=4e1bcf0d02" />
     <link rel="stylesheet" href="./style.css?v=1c766bd3b5" />
     <link rel="stylesheet" href="./compact.css?v=5ccc4c3f65" />
     <link rel="stylesheet" href="./dialog.css?v=59a747c622" />
-    <link rel="stylesheet" href="./kids.css?v=3bd3a0762e" />
+    <link rel="stylesheet" href="./kids.css?v=e2bad365c2" />
   </head>
   <body>
     <div id="app">
@@ -42,8 +50,8 @@
     <script src="./js/instrument-lab.js?v=5de8147d73"></script>
     <script src="./js/instrument-design.js?v=adf7022991"></script>
     <script src="./js/engine.js?v=32227b2d8a"></script>
-    <script src="./js/seq.js?v=3262655e8f"></script>
-    <script src="./js/panels.js?v=82d358d378"></script>
+    <script src="./js/seq.js?v=b5a9497a71"></script>
+    <script src="./js/panels.js?v=ae58e8c0d9"></script>
     <script src="./js/editor.js?v=5760ee3bbf"></script>
     <script src="./js/signal.js?v=6df35f6daf"></script>
     <script src="./js/workspace.js?v=b88269963c"></script>
@@ -73,19 +81,19 @@
     <script src="./js/retrospective.js?v=7f3307cc98"></script>
     <script src="./js/cycles.js?v=0afe34f501"></script>
     <script src="./js/song-curves.js?v=8bdb1e934f"></script>
-    <script src="./js/finder.js?v=fe77080fdc"></script>
-    <script src="./js/kids-store.js?v=5f81dca20f"></script>
+    <script src="./js/finder.js?v=0e6ecf6fc8"></script>
+    <script src="./js/kids-store.js?v=62bc981dda"></script>
     <script src="./js/kids-world.js?v=6eb3593471"></script>
     <script src="./js/kids-music.js?v=d5f086b4b2"></script>
     <script src="./js/kids-link.js?v=c2455273f7"></script>
     <script src="./js/kids-pictures.js?v=59075d4a43"></script>
     <script src="./js/kids-stage.js?v=8d0ddbb890"></script>
-    <script src="./js/kids-view.js?v=0976ff71e7"></script>
+    <script src="./js/kids-view.js?v=3f52adebd4"></script>
     <script src="./js/kids-scopes.js?v=5020da3105"></script>
     <script src="./js/kids-sound.js?v=b9e665aad2"></script>
-    <script src="./js/kids-stamp.js?v=266cd1cdf4"></script>
-    <script src="./js/kids.js?v=7c9739ca53"></script>
+    <script src="./js/kids-stamp.js?v=f54404807a"></script>
+    <script src="./js/kids.js?v=c95c1d534a"></script>
     <script src="./js/kids-touch.js?v=27e7e31661"></script>
-    <script src="./js/main.js?v=999d01c7a9"></script>
+    <script src="./js/main.js?v=d8450a4668"></script>
   </body>
 </html>

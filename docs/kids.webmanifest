@@ -1,0 +1,17 @@
+{
+  "id": "./?kids",
+  "name": "Pocket Band",
+  "short_name": "Pocket Band",
+  "description": "Dětské hudební studio s obrázky. Poslechni si písničku, nebo slož vlastní.",
+  "lang": "cs",
+  "start_url": "./?kids",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "landscape",
+  "background_color": "#ead3ae",
+  "theme_color": "#ead3ae",
+  "icons": [
+    { "src": "assets/icons/band-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "assets/icons/band-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

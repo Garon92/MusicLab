@@ -14,7 +14,7 @@ async function checkPanel(page, label, controlScope="") {
         errors.push((el.id||el.nodeName)+" overflows by "+(el.scrollWidth-el.clientWidth)+"/"+(el.scrollHeight-el.clientHeight));
     }
     const scope=controlScope?root.querySelector(controlScope):root;
-    for(const el of scope.querySelectorAll("button,input,select,summary,[role=button]")) {
+    for(const el of scope.querySelectorAll("button,input,select,summary,[role=button],.kv-chain-print i")) {
       if(el.closest("[hidden],[inert]") || !el.getClientRects().length)continue;
       if(el.closest("details:not([open])") && !el.closest("summary"))continue;
       const r=el.getBoundingClientRect(),id=el.getAttribute("aria-label")||el.dataset.k||el.tagName;
@@ -214,6 +214,39 @@ async function checkMarks(page,item) {
   await item("pattern",0).tap();
 }
 
+// A song of 32 places at the smallest size: each place a key wide and tall on its page of the strip.
+async function checkLongSong(page,key) {
+  await page.setViewportSize({width:1100,height:620});
+  await page.evaluate(()=>App.Kids.dispatch("chain",Array.from({length:32},(_,i)=>i%4)));
+  while(await key("chainPrev").isVisible() && !await key("chainPrev").isDisabled())await key("chainPrev").tap();
+  let seen=0;
+  for(let turn=0;turn<12;turn++){
+    await checkPanel(page,"Song strip page "+(turn+1),".kv-arrange");
+    seen+=await page.locator("#kids-band .kv-chain-print i").evaluateAll(els=>els.filter(e=>e.getClientRects().length).length);
+    if(await key("chainNext").isDisabled())break;
+    await key("chainNext").tap();
+  }
+  assert.equal(seen,32,"every place of a 32-piece song stands on a page of the strip");
+  await page.evaluate(()=>App.Kids.dispatch("undo"));
+}
+
+// Pocket Band on tablets, below the console's 1100 × 620: nothing overflows and every target keeps 64 px, on the desk,
+// on the stage with a band on it, on the screens up close, on the shelf and in the larger effect room.
+async function checkTablets(page,key) {
+  await page.evaluate(()=>{App.Kids.dispatch("pattern",3);for(const p of [0,1,2,4,5,9]){App.Kids.dispatch("track",p);App.Kids.dispatch("note",p%6,p%8);}});
+  for(const [width,height] of [[1024,700],[1024,768],[1080,810],[1180,820]]){
+    await page.setViewportSize({width,height});
+    await checkPanel(page,"Tablet desk");await checkReadable(page);
+    await key("stage").tap();assert.ok(await page.locator("#kids-band .kv-member").count()>=6);await checkPanel(page,"Tablet stage");await key("stage").tap();
+    await key("scopes").tap();await checkPanel(page,"Tablet screens");await key("scopes").tap();
+    await key("shelf").tap();await checkPanel(page,"Tablet shelf");await key("back").tap();
+    await key("sound").tap();await page.locator("#kids-sound [data-sound=pad]").waitFor();await checkPanel(page,"Tablet effect room");
+    await page.keyboard.press("Escape");await page.locator("#kids-inline-sound [data-sound=pad]").waitFor();
+  }
+  await page.setViewportSize({width:1100,height:620});
+  await page.evaluate(()=>{App.Kids.dispatch("erasePiece");App.Kids.dispatch("pattern",0);App.Kids.dispatch("track",4);});
+}
+
 module.exports = async function kidsUI(reference) {
   const context=await reference.context().browser().newContext({hasTouch:true,viewport:{width:1100,height:620}});
   const page=await context.newPage(),errors=[];
@@ -232,6 +265,13 @@ module.exports = async function kidsUI(reference) {
     try{await until();}finally{await page.mouse.up();}
   }
   const visibleKids=()=>page.waitForFunction(()=>App.Kids.active && document.querySelector("#kids-root .kv-cell"));
+  // Rodiče held for two seconds asks a sum; its answer leads to the console.
+  async function parentsLeave(){
+    await held(key("lock"),()=>page.waitForSelector("#kids-root .kv-sheet-gate:not([hidden])"));
+    const sum=await page.evaluate(()=>document.querySelector(".kv-gate-question").textContent.match(/(\d+) \+ (\d+)/).slice(1).reduce((a,b)=>+a+ +b,0));
+    await key("gateAnswer",'[data-index="'+sum+'"]').tap();
+    await page.waitForFunction(()=>!App.Kids.active);
+  }
   try {
     await page.goto(url.href);await page.waitForSelector("#ed canvas");
     const adult=await page.evaluate(()=>{
@@ -327,6 +367,8 @@ module.exports = async function kidsUI(reference) {
       await key("eraser").tap();await checkPanel(page,"Eraser targets",".kv-eraser-tools[open]");
       assert.ok(await key("erasePiece").isDisabled());assert.ok(await key("eraseSourceInBand").isDisabled());await key("eraser").tap();
     }
+    await checkLongSong(page,key);
+    await checkTablets(page,key);
     // Below 1100 × 620 the console says so in English along the bottom; that note is not the band's to wear.
     await page.setViewportSize({width:1024,height:768});
     assert.equal(await page.evaluate(()=>getComputedStyle(document.body,"::after").content),"none","the console's size note never covers the band");
@@ -469,7 +511,7 @@ module.exports = async function kidsUI(reference) {
     assert.equal(await page.evaluate(()=>kidMidi.sent),0,"The band sent notes or transport to the console's MIDI port");
     await page.evaluate(()=>{kidMicProbe.defer=true;kidMicProbe.grant=null;});
     await key("mic").tap();await page.waitForFunction(()=>App.KidsMusic.recording()==="pending" && kidMicProbe.grant);
-    await held(key("lock"),()=>page.waitForFunction(()=>!App.Kids.active));
+    await parentsLeave();
     await page.evaluate(()=>{kidMicProbe.grant();kidMicProbe.sine.stop();});
     await page.waitForFunction(()=>kidMicProbe.track.readyState==="ended" && !App.E.input && App.KidsMusic.recording()==="idle");
     assert.equal(await page.evaluate(()=>App.take===window.parkedBandTestTake && App.canUndo()),true);
@@ -480,7 +522,7 @@ module.exports = async function kidsUI(reference) {
     await page.goto(url.href);await visibleKids();
     await page.waitForFunction(id=>App.samples.has(id) && App.P.tracks[6].smp.id===id,voice.id);
     const start=Date.now();
-    await held(key("lock"),()=>page.waitForFunction(()=>!App.Kids.active));
+    await parentsLeave();
     assert.ok(Date.now()-start>=1850,"Short lock hold exited early");
     assert.deepEqual(await page.evaluate(()=>App.sanitize(App.P)),adult);
     // Direct bookmark entry and an explicit exit transfer. Use the short tap to

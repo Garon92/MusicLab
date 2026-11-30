@@ -8,7 +8,7 @@
   // All edits of an open song share its shelf destination, including edits made before its first save.
   let home = {slot:-1, version:null};
   const removals = new Map();
-  let lastDraft = null, volatile = false;
+  let lastDraft = null, volatile = false, silent = false;
   const previews = Array(size).fill(null);
   let previewRevision = 0;
 
@@ -35,6 +35,7 @@
     else localStorage.setItem(key, value);
   }
   function writeDraft(project, index = linkedSlot(), version = home.version) {
+    if (silent) return true; // another tab has taken the band over and writes the draft now
     const next = '{"slot":'+index+',"version":'+JSON.stringify(index<0 ? null : version??null)+',"project":'+project+'}';
     if (next === lastDraft && !volatile) return true;
     try {
@@ -272,40 +273,44 @@
     } catch { return failure(); }
   }
 
-  function slots() {
+  // What a cover shows of a song: its name, how many notes in how many pieces, on which beats, and the two most-used
+  // recorded sounds or band players (the cover's pictures and, for a song without a name of its own, its title).
+  function describe(P) {
     const library = new Map(App.KidsWorld.groups.flatMap(group=>group.sounds.map(sound=>[sound.sampleId,sound.id])));
+    const motif = Array(8).fill(0), banks = new Set(), counts = new Map();
+    let notes = 0;
+    for (const [ti,track] of P.tracks.entries()) {
+      const part = App.KidsMusic.tracks.indexOf(ti);
+      const hits = new Set();
+      for (const [pat,clip] of track.clips.entries()) {
+        if (clip.length) banks.add(pat);
+        for (const n of clip) {
+          hits.add(Math.floor(n.s / 2) % 8);
+          if (!n.p || !n.v) continue;
+          let sound;
+          if (track.kind==="kit") {
+            const pad=track.kit.pads[n.n-36];
+            if (pad) sound=pad.src ? library.get(pad.id) : 0;
+          } else if (track.kind==="smp") {
+            if (track.smp.id) sound=library.get(track.smp.id) ?? (part===3 ? 3 : undefined);
+          } else if (part>=0 && part<4) sound=part;
+          if (sound!==undefined) counts.set(sound,(counts.get(sound)||0)+1);
+        }
+        notes += clip.length;
+      }
+      for (const step of hits) motif[step]++;
+    }
+    const sounds=[...counts].sort((a,b)=>b[1]-a[1]).slice(0,2).map(([sound])=>sound);
+    return {name:P.name,notes,patternCount:banks.size,motif,sounds,costumes:App.KidsMusic.costumes(P)};
+  }
+  function slots() {
     return Array.from({length:size}, (_,i) => {
       try {
         const raw = slotState(i).value;
         if (raw == null) { previews[i] = null; return null; }
         if (raw === previews[i]?.raw) return previews[i].info;
-        const P = soundProject(raw), motif = Array(8).fill(0), banks = new Set(), counts = new Map();
-        let notes = 0;
-        for (const [ti,track] of P.tracks.entries()) {
-          const part = App.KidsMusic.tracks.indexOf(ti);
-          const hits = new Set();
-          for (const [pat,clip] of track.clips.entries()) {
-            if (clip.length) banks.add(pat);
-            for (const n of clip) {
-              hits.add(Math.floor(n.s / 2) % 8);
-              if (!n.p || !n.v) continue;
-              let sound;
-              if (track.kind==="kit") {
-                const pad=track.kit.pads[n.n-36];
-                if (pad) sound=pad.src ? library.get(pad.id) : 0;
-              } else if (track.kind==="smp") {
-                if (track.smp.id) sound=library.get(track.smp.id) ?? (part===3 ? 3 : undefined);
-              } else if (part>=0 && part<4) sound=part;
-              if (sound!==undefined) counts.set(sound,(counts.get(sound)||0)+1);
-            }
-            notes += clip.length;
-          }
-          for (const step of hits) motif[step]++;
-        }
-        // Cover art follows the two most-used recorded sounds or band players.
         // The cover is derived from the notes each time the stored song changes.
-        const sounds=[...counts].sort((a,b)=>b[1]-a[1]).slice(0,2).map(([sound])=>sound);
-        const info = {slot:i,name:P.name,notes,patternCount:banks.size,motif,sounds,costumes:App.KidsMusic.costumes(P),revision:++previewRevision};
+        const info = {slot:i,...describe(soundProject(raw)),revision:++previewRevision};
         previews[i] = {raw,info};
         return info;
       } catch { return null; }
@@ -345,7 +350,12 @@
     return projects;
   }});
   App.KidsStore = {
-    enter,leave,read,save,remove,restoreRemoval,slots,load,rename,changed,fingerprint,
+    enter,leave,read,save,remove,restoreRemoval,slots,describe,load,rename,changed,fingerprint,
+    silence(on) { silent = !!on; },
+    // A band handed over by another tab comes with the draft that tab wrote last, in case this tab's view of the
+    // storage has not caught up with that write yet.
+    draftText() { try { return localStorage.getItem(draftKey); } catch { return null; } },
+    adopt(text) { if (typeof text === "string") try { if (localStorage.getItem(draftKey) !== text) localStorage.setItem(draftKey, text); } catch { /* the stored draft stands */ } },
     get active() { return !!adult; },
     get slot() { return linkedSlot(); },
     get durable() { return !volatile; },

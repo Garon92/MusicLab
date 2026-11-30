@@ -115,8 +115,10 @@ module.exports=async function kidsStamp(reference){
     await control("play").click();
     const recorded=await notes();assert.equal(recorded.length,1);assert.equal(recorded[0].n,36);assert.notEqual(recorded[0].s,14);
     await songDrags(page,root,control,center);
+    await copyAndPaint(page,root,control,center,note);
+    await songPlaysOn(page,root,control,center);
     assert.deepEqual(errors,[]);
-    console.log("Picture score · sound stamps, cancellation and live pads; song inserts, reordering on the strip, a tap that selects a place's piece, right-click and pull-out removals, one Undo and all 32 pieces in six sizes"+(browser.browserType().name()==="chromium"?", native touch and pen drags":""));
+    console.log("Picture score · sound stamps, cancellation and live pads; song inserts, reordering on the strip, a tap that selects a place's piece, right-click and pull-out removals, one Undo, all 32 places a key wide on the pages of the strip in six sizes, a letter copied onto another, rows painted by a swipe, a song that plays on through changes of its order"+(browser.browserType().name()==="chromium"?", native touch and pen drags":""));
   }finally{await context.close();}
 };
 
@@ -138,7 +140,7 @@ async function songDrags(page,root,key,center){
     await ghost.waitFor({state:"detached"});
   }
   await setChain([0]);await icon(1).tap();assert.deepEqual(await chain(),[0],"a tap still selects the pattern");
-  assert.ok((await mini.first().boundingBox()).width>=38,"large artwork in a short chain");
+  assert.ok((await mini.first().boundingBox()).width>=63.95,"every place in the song is a key wide");
   const plus=key("appendSlot");assert.ok(await plus.isVisible());
   await place(icon(2),key("arrange"),.9);assert.deepEqual(await chain(),[0,2]);
   assert.equal(await icon(1).getAttribute("aria-pressed"),"true","dragging a different piece leaves the edited pattern selected");
@@ -174,30 +176,50 @@ async function songDrags(page,root,key,center){
   await place(icon(1),mini.nth(1),.2);assert.deepEqual(await chain(),[3,1,0],"place a new piece at the marked edge of the strip");
   await place(mini.first(),mini.last(),.8);assert.deepEqual(await chain(),[1,0,3],"reorder on the strip");
   await key("undo").click();await key("undo").click();assert.deepEqual(await chain(),[3,0]);
-  await setChain([0,1,2,3,0,1,2,3,1,2]);await place(mini.first(),mini.last(),.8);
-  assert.deepEqual(await chain(),[1,2,3,0,1,2,3,1,2,0],"a long song is all on the strip: carry one piece to its end");
+  // A song longer than the strip turns in pages: a place carried onto an arrow and held there turns to where it goes.
+  await setChain([0,1,2,3,0,1,2,3,1,2]);assert.equal(await key("chainNext").isVisible(),true);
+  await pickup(mini.first());await over(key("chainNext"));
+  await page.waitForFunction(()=>document.querySelector('[data-k="chainNext"]').disabled);
+  await over(mini.last(),.8);await page.mouse.up();await ghost.waitFor({state:"detached"});
+  assert.deepEqual(await chain(),[1,2,3,0,1,2,3,1,2,0],"a long song turns in pages: carry one piece to its end");
   await key("undo").click();assert.deepEqual(await chain(),[0,1,2,3,0,1,2,3,1,2],"one move, one undo");
   const full=Array.from({length:32},(_,i)=>i%4);
   await setChain(full);await place(icon(1),key("arrange"),.9);
   assert.deepEqual(await chain(),full,"full chain preserves all 32 slots");
   assert.equal(await plus.isVisible(),false);
+  // Carried on, a page at a time, to the page with the 17th and 18th places, and dropped in the gap between them.
+  await firstPage(key);await pickup(mini.first());
+  while(!await mini.nth(17).isVisible()){
+    const was=await key("arrange").getAttribute("data-page");
+    await over(key("chainNext"));await page.waitForFunction(p=>document.querySelector('[data-k="arrange"]').dataset.page!==p,was);
+    await over(key("arrange"),.02);
+  }
   const first=await mini.nth(16).boundingBox(),second=await mini.nth(17).boundingBox();
-  await pickup(mini.first());await page.mouse.move((first.x+first.width+second.x)/2,first.y+first.height/2,{steps:5});
+  await page.mouse.move((first.x+first.width+second.x)/2,first.y+first.height/2,{steps:5});
   await page.mouse.up();await ghost.waitFor({state:"detached"});
   const reordered=full.slice();reordered.splice(16,0,reordered.shift());
-  assert.deepEqual(await chain(),reordered,"in the second row the gap picks the nearest boundary even when all 32 slots are used");
+  assert.deepEqual(await chain(),reordered,"a page on, the gap picks the nearest boundary even when all 32 slots are used");
   assert.equal(await sheet.count(),0);await key("undo").click();assert.deepEqual(await chain(),full);
+  // At every size each of the 32 places stands a key wide and tall on some page, inside a strip that never overflows.
   for(const [width,height] of [[1100,620],[1280,720],[1366,768],[1600,900],[1920,1080],[2560,1080]]){
-    await page.setViewportSize({width,height});
-    const clipped=await key("arrange").evaluate(el=>{
-      const bounds=el.getBoundingClientRect();
-      return el.scrollHeight>el.clientHeight+1 || el.scrollWidth>el.clientWidth+1 ||
-        Array.from(el.querySelectorAll(".kv-chain-print i")).some(tile=>{
+    await page.setViewportSize({width,height});await firstPage(key);
+    const seen=new Set();
+    for(let turn=0;turn<16;turn++){
+      const shown=await key("arrange").evaluate(el=>{
+        const bounds=el.getBoundingClientRect();
+        if(el.scrollHeight>el.clientHeight+1 || el.scrollWidth>el.clientWidth+1)return null;
+        return Array.from(el.querySelectorAll(".kv-chain-print i")).map((tile,i)=>{
+          if(!tile.getClientRects().length)return -1;
           const r=tile.getBoundingClientRect();
-          return r.width<20 || r.left<bounds.left || r.right>bounds.right || r.top<bounds.top || r.bottom>bounds.bottom;
+          return r.width<63.95 || r.height<63.95 || r.left<bounds.left || r.right>bounds.right || r.top<bounds.top || r.bottom>bounds.bottom?-2:i;
         });
-    });
-    assert.equal(clipped,false,"all 32 pieces fit at "+width+"×"+height);
+      });
+      assert.ok(shown && !shown.includes(-2),"every place a key wide inside the strip at "+width+"×"+height);
+      shown.filter(i=>i>=0).forEach(i=>seen.add(i));
+      if(await key("chainNext").isHidden() || await key("chainNext").isDisabled())break;
+      await key("chainNext").click();
+    }
+    assert.equal(seen.size,32,"all 32 places can be reached at "+width+"×"+height);
   }
   await page.setViewportSize({width:1100,height:620});
   await setChain([1,1,2]);await mini.nth(1).click({button:"right"});assert.deepEqual(await chain(),[1,2],"only the picked occurrence is removed");
@@ -235,3 +257,98 @@ async function songDrags(page,root,key,center){
     }finally{await cdp.detach();}
   }
 }
+
+// The first page of the song strip.
+async function firstPage(key){
+  // After a change of window size the strip is laid out on the next frame: let it settle before reading the arrows.
+  await key("arrange").evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+  while(await key("chainPrev").isVisible() && !await key("chainPrev").isDisabled())await key("chainPrev").click();
+}
+
+// A piece letter dropped on another copies every part's notes into it; a swipe from an empty beat paints its row.
+async function copyAndPaint(page,root,key,center,note){
+  const letter=i=>key("pattern").nth(i);
+  const piece=p=>page.evaluate(p=>App.P.tracks.map(t=>t.clips[p].map(n=>[n.n,n.s,n.l,+n.v.toFixed(2)])),p);
+  const sounds=()=>page.evaluate(()=>window.paintSounds);
+  await page.evaluate(()=>{
+    App.Kids.dispatch("chain",[0]);App.Kids.dispatch("song",false);
+    for(const t of App.P.tracks)for(let p=0;p<4;p++)t.clips[p]=[];App.commit();
+    App.Kids.dispatch("pattern",2);App.Kids.dispatch("track",4);App.Kids.dispatch("note",5,7); // C holds a note of its own
+    App.Kids.dispatch("pattern",0);App.Kids.dispatch("note",0,0);App.Kids.dispatch("expression",2,3);
+    App.Kids.dispatch("track",1);App.Kids.dispatch("note",3,6);App.Kids.dispatch("track",4);
+    window.paintSounds=0;const hear=window.paintHear=App.KidsMusic.audition;
+    App.KidsMusic.audition=function(...args){window.paintSounds++;return hear.apply(this,args);};
+  });
+  const a=await piece(0),from=await center(letter(0)),to=await center(letter(2));
+  await page.mouse.move(from.x,from.y);await page.mouse.down();
+  try{
+    await page.mouse.move(to.x,to.y,{steps:6});
+    assert.deepEqual(await root.locator(".kv-letter-zone").evaluateAll(els=>els.map(e=>e.dataset.index+(e.classList.contains("kv-stamp-target")?"*":""))),
+      ["1","2*","3"],"while a letter is carried the others are outlined, the one under the finger the most");
+  }finally{await page.mouse.up();}
+  assert.deepEqual(await piece(2),a,"every part of A is now in C, and what C held is gone");
+  assert.equal(await letter(2).getAttribute("aria-pressed"),"true","the copy comes onto the board");
+  assert.equal(await root.locator(".kv-flash").innerText(),"Dílek A je zkopírovaný do C");
+  await key("undo").click();assert.equal((await piece(2)).flat().length,1,"one Undo gives C back what it held");
+  await key("redo").click();assert.deepEqual(await piece(2),a);
+  const steps=await page.evaluate(()=>App.KidsStore.canRedo());
+  await page.mouse.move(to.x,to.y);await page.mouse.down();await page.mouse.move(to.x+14,to.y,{steps:3});await page.mouse.move(to.x,to.y,{steps:3});await page.mouse.up();
+  assert.deepEqual(await piece(2),a,"a letter dropped on itself does nothing");assert.equal(await page.evaluate(()=>App.KidsStore.canRedo()),steps);
+  // A swipe from an empty beat along its row: every empty beat it crosses gets a note that sounds; one step back.
+  await letter(3).tap();await page.evaluate(()=>App.Kids.dispatch("note",2,4));
+  const row=()=>page.evaluate(()=>App.KidsMusic.grid(App.P,App.KidsMusic.part(App.P),App.P.sel.p)[2].join(""));
+  const heard=await sounds(),start=await center(note(2,1)),end=await center(note(2,6));
+  await page.mouse.move(start.x,start.y);await page.mouse.down();await page.mouse.move(end.x,end.y+10,{steps:5});await page.mouse.up();
+  assert.equal(await row(),"01111110","a beat already filled stays as it was");
+  assert.equal(await sounds()-heard,5,"each new note sounds as it lands");
+  await key("undo").click();assert.equal(await row(),"00001000","the whole stroke is one step back");
+  if(page.context().browser().browserType().name()==="chromium"){
+    const cdp=await page.context().newCDPSession(page);
+    const touch=(type,p)=>cdp.send("Input.dispatchTouchEvent",{type,touchPoints:p?[{...p,id:1,radiusX:4,radiusY:4}]:[]});
+    const a6=await center(note(2,6)),a1=await center(note(2,1));
+    await touch("touchStart",a6);for(let k=1;k<=6;k++)await touch("touchMove",{x:a6.x+(a1.x-a6.x)*k/6,y:a6.y});await touch("touchEnd");
+    await page.waitForFunction(()=>App.KidsMusic.grid(App.P,App.KidsMusic.part(App.P),App.P.sel.p)[2].join("")==="01111110");
+    await key("undo").tap();assert.equal(await row(),"00001000","a finger paints the other way too");await cdp.detach();
+  }
+  await note(2,2).tap();assert.equal(await row(),"00101000","a tap still places one note");
+  await note(2,2).tap();assert.equal(await row(),"00001000","and a second tap takes it out");
+  const up=await center(note(2,6));
+  await page.mouse.move(up.x,up.y);await page.mouse.down();await page.mouse.move(up.x,up.y-46,{steps:4});await page.mouse.up();
+  assert.equal(await row(),"00001000","a press that moves up or down paints nothing");
+  await page.evaluate(()=>{App.KidsMusic.audition=window.paintHear;});
+}
+
+// While the whole song plays, a change of its order lets it play on from the place that was playing, at its new
+// position and on the beat it was on; a place taken out hands on to the place that now stands there.
+async function songPlaysOn(page,root,key,center){
+  const mini=root.locator(".kv-chain-print i"),ghost=root.locator(".kv-piece-ghost");
+  const at=()=>page.evaluate(()=>{const f=App.Seq.frame();return f?{si:f.si,step:f.step,pat:f.pat}:null;});
+  const settled=()=>page.waitForFunction(()=>!!App.Seq.frame());
+  async function drop(source,target,side=.5){
+    const a=await center(source),b=await target.boundingBox();
+    await page.mouse.move(a.x,a.y);await page.mouse.down();await page.mouse.move(a.x+12,a.y,{steps:2});await ghost.waitFor();
+    await page.mouse.move(b.x+b.width*side,b.y+b.height/2,{steps:3});
+    const before=await at();await page.mouse.up();await ghost.waitFor({state:"detached"});await settled();
+    return {before,after:await at()};
+  }
+  await page.evaluate(()=>{App.Kids.dispatch("chain",[0,1,2,3]);App.Kids.dispatch("song",true);});
+  await key("play").click();
+  const near=(slot,a,b)=>page.waitForFunction(([s,a,b])=>{const f=App.Seq.frame();return f && f.si===s && f.step>=a && f.step<=b;},[slot,a,b],{timeout:15000});
+  await near(2,2,7);
+  let {before,after}=await drop(key("pattern").nth(3),mini.first(),.2);
+  assert.deepEqual(await page.evaluate(()=>App.P.chain),[3,0,1,2,3]);
+  assert.ok(before.si===2 && after.si===3 && after.pat===2 && after.step>=before.step && after.step<=before.step+4,
+    "a piece put in before C: C plays on at its new place, on its beat "+JSON.stringify([before,after]));
+  await near(1,2,7);
+  ({before,after}=await drop(mini.nth(1),mini.last(),.8));
+  assert.deepEqual(await page.evaluate(()=>App.P.chain),[3,1,2,3,0]);
+  assert.ok(before.si===1 && after.si===4 && after.pat===0 && after.step>=before.step && after.step<=before.step+4,
+    "the playing place carried to the end plays on there "+JSON.stringify([before,after]));
+  await near(1,2,7);
+  before=await at();await mini.nth(1).click({button:"right"});await settled();after=await at();
+  assert.deepEqual(await page.evaluate(()=>App.P.chain),[3,2,3,0]);
+  assert.ok(after.si===1 && after.pat===2 && after.step>=before.step && after.step<=before.step+4,
+    "the playing place taken out hands on to the place now standing there "+JSON.stringify([before,after]));
+  await key("play").click();
+}
+
