@@ -13,7 +13,7 @@
     const W = floor.clientWidth, H = floor.clientHeight;
     if (!W || !H) return;
     const band = list.filter((m) => m.part < 4), crowd = list.filter((m) => m.part >= 4), n = crowd.length;
-    const R = n <= 5 ? 1 : n <= 12 ? 2 : n <= 21 ? 3 : 4, weights = Array.from({ length: R }, (_, r) => 1 + 0.35 * r);
+    const R = n <= 5 ? 1 : n <= 12 ? 2 : n <= 21 ? 3 : n <= 32 ? 4 : n <= 42 ? 5 : 6, weights = Array.from({ length: R }, (_, r) => 1 + 0.35 * r);
     const total = weights.reduce((a, b) => a + b, 0), rows = [];
     if (band.length) rows.push({ items: band, unit: 1.18, band: true });
     let sum = 0, taken = 0;

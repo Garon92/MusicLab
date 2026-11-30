@@ -109,6 +109,27 @@ module.exports=async function kidsSound(reference) {
       await key("reset",inline).click();
     }
     assert.deepEqual(await settings(),clean,"every scene back at rest");
+    // A scene that is heard keeps a lit lamp whichever scene is shown; Vypnout efekt turns off the one shown.
+    const lamps=host=>host.locator("[data-mode]").evaluateAll(keys=>keys.filter(k=>k.classList.contains("ks-on")).map(k=>k.dataset.mode));
+    assert.deepEqual(await lamps(inline),[],"no lamp while every scene rests");
+    assert.equal(await key("reset",inline).getAttribute("aria-label"),"Vypnout efekt");
+    await mode("echo",inline).click();
+    const echoField=await inline.locator(".ks-trail").boundingBox();
+    await page.mouse.click(echoField.x+echoField.width*.7,echoField.y+echoField.height*.3);
+    await mode("spin",inline).click();
+    assert.deepEqual(await lamps(inline),["echo"],"the echo's lamp stays lit while the carousel is shown");
+    assert.equal(await mode("echo",inline).getAttribute("aria-label"),"Ozvěna · zapnuto");
+    assert.equal(await key("reset",inline).isDisabled(),true,"the carousel shown is off");
+    assert.equal(await mode("echo",inline).evaluate(k=>getComputedStyle(k,"::after").backgroundColor),"rgb(255, 208, 77)","a lit lamp");
+    await mode("echo",inline).click();await key("reset",inline).click();
+    assert.deepEqual(await lamps(inline),[],"Vypnout efekt puts the echo out");
+    await mode("spin",inline).click();
+    // Which scenes the project makes heard, read from the values the console also edits.
+    const heard=()=>page.evaluate(()=>{
+      const s=App.P.rack.strips[App.KidsMusic.tracks[0]],lfo=s.routes.find(r=>r.source==="lfo"&&r.target==="pan");
+      return [["echo",App.P.fx.mixDelay>0||App.P.fx.mixReverb>0],["colour",s.macros[0]>.001||s.macros[1]>.001],["motion",s.macros[2]>.001],["spin",!!lfo&&lfo.high>.001]]
+        .filter(([,on])=>on).map(([m])=>m);
+    });
     // While the picture is held, the sound last touched on the score plays through the effect.
     await band("track",6).click();
     await page.locator('#kids-band [data-k="pad"][data-row="2"]').click();
@@ -150,7 +171,22 @@ module.exports=async function kidsSound(reference) {
       assert.equal(new Set(values).size,3);
     }
     await mode("colour").click();assert.equal(await room.locator(".ks-echo-controls").isHidden(),true,"the echo's own keys only with the echo");
+    // The room wears the same lamps. K notám, with the desk's notes picture, or Escape goes back to the notes.
+    const roomField=await room.locator(".ks-trail").boundingBox();
+    await page.mouse.click(roomField.x+roomField.width*.5,roomField.y+roomField.height*.2);
+    await mode("motion").click();
+    assert.ok((await heard()).includes("colour"));assert.deepEqual(await lamps(room),await heard(),"the room lights the lamps of what is heard");
+    assert.equal((await key("back").innerText()).trim(),"K notám");
+    const notesPicture=await page.evaluate(()=>{const box=document.createElement("div");box.innerHTML=App.KidsView.icon("notes");return box.firstElementChild.innerHTML;});
+    assert.equal(await key("back").locator("svg").evaluate(svg=>svg.innerHTML),notesPicture,"the notes picture of the desk");
+    await page.keyboard.press("Escape");
+    await page.waitForFunction(()=>document.getElementById("kids-sound").hidden && !document.getElementById("kids-band").hidden);
+    assert.equal(await band("sound").evaluate(el=>el===document.activeElement),true,"Escape leaves the room for the notes, back on Zvětšit");
+    assert.deepEqual(await lamps(inline),await heard());
+    await band("sound").click();await key("pad").waitFor();
     await key("back").click();
+    await page.waitForFunction(()=>document.getElementById("kids-sound").hidden);
+    await mode("colour",inline).click();await key("reset",inline).click();
     // A song made when each instrument and piece had its own effects: the strongest setting reaches the whole band,
     // the curves of single pieces go, and it happens once.
     const folded=await page.evaluate(()=>{

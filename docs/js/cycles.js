@@ -130,7 +130,7 @@
     written.disabled=!targets.length;recent.disabled=true;
     body.append(h("h2",{text:"Cycle sequencer · "+T.name}),col,h("div.arr-row",null,field("Start step",from),play,read),
       h("div.arr-row",null,field("Length · steps",len),field("Empty clip",dest),written,recent),
-      status);
+      status,h("p.dlg-tip",{text:"PITCH, ACCENT AND GATE LOOP ON CLOCKS OF THEIR OWN · PRINT WRITES THE NOTES"}));
     if(!targets.length)status.textContent="All eight clips on this track contain material.";
     node.append(body);node.addEventListener("close",stop,{once:true});node.showModal();
   }

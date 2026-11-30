@@ -240,7 +240,8 @@
           localFile=source={name:f.name,buffer};ui.status.textContent="";draw();
         }catch{if(ui.dlg.open)ui.status.textContent="Could not decode this recording.";}
       };
-      content.replaceChildren(row(field("Frames",frameSelect),add,remove,field("Playback scan",scan)),wave,
+      content.replaceChildren(h("p.dlg-tip",{text:"FRAMES OF HARMONICS · SCAN MOVES THROUGH THEM · A FRAME CAN COME FROM AUDIO"}),
+        row(field("Frames",frameSelect),add,remove,field("Playback scan",scan)),wave,
         row(field("Partial",parts),field("Sine coefficient",coeff("sin")),field("Cosine coefficient",coeff("cos"))),
         h("h3",{text:"Extract a cycle"}),row(field("Recording",choose),action("Load audio…",()=>file.click()),file),
         sourceWave,row(field("Cycle start",pos),field("Fundamental · Hz",numeric("Cycle fundamental",hz,8,16000,.01,v=>{hz=v;drawSource();})),capture));

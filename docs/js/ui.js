@@ -519,7 +519,7 @@
     return true;
   };
   const openList = (el) => {
-    const items = [], add = (o) => { if (!o.hidden) items.push({ label: o.label || o.textContent, value: o.index, on: o.selected, disabled: o.disabled }); };
+    const items = [], add = (o) => { if (!o.hidden) items.push({ label: o.label || o.textContent, value: o.index, on: o.selected, disabled: o.disabled, why: o.dataset.why }); };
     for (const c of el.children) {
       if (c.tagName === "OPTGROUP") { items.push("-"); [...c.children].forEach(add); items.push("-"); }
       else if (c.tagName === "OPTION") add(c);

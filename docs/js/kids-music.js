@@ -250,6 +250,18 @@
     } else play();
   }
 
+  // Soft hi-hat ticks a beat apart, the first a little louder: how fast a new speed is while the band is stopped. A newer
+  // speed calls off the ticks of the last one that have not sounded yet.
+  let ticking = 0;
+  function ticks(count = 4) {
+    const engine = App.audio(); if (!engine) return;
+    const ti = tracks[0], now = engine.ctx.currentTime, beat = 30/App.P.bpm;
+    if (ticking > now) engine.releaseClip(ti, now);
+    const t = Math.max(.16, now+Math.max(.009, engine.ctx.baseLatency||0));
+    for (let i=0;i<count;i++) engine.play(ti, pitches[0][0], i ? .36 : .5, t+i*beat, .05, true);
+    ticking = t+count*beat;
+  }
+
   const choose = items => items[Math.floor(Math.random()*items.length)];
   function variation(P,part,pattern) {
     const track = P.tracks[tracks[part]], before = grid(P,part,pattern);
@@ -285,6 +297,13 @@
     track.clips[pattern] = notes.sort((a,b) => a.s-b.s || a.n-b.n);
     legato(P);
     return true;
+  }
+
+  // While a child plays pictures into a piece, the drummer's hi-hat ticks each beat, softly and through the band's own
+  // level, so an empty loop still has a pulse to play to. It is no note: nothing of it is kept or exported.
+  function tick(E, t, first) {
+    if (!E?.play) return;
+    E.play(tracks[0], pitch(0, 0), first ? .42 : .26, t, .04, true);
   }
 
   const meterData = new Float32Array(512);
@@ -397,5 +416,5 @@
   }
   App.KidsMusic = {masterMax,tracks,rows,owns,part,select,clearRow,mixDefaults,tempos,tempo,tempoIndex,newProject,prepare,costumes,costume,sync,pitch,legato,sung,
     note:makeNote,strength:intensity,
-    grid,edit,clear,moveNote,audition,variation,levels,record,recording,micLevel,cancelRecording,dispose};
+    grid,edit,clear,moveNote,audition,tick,ticks,variation,levels,record,recording,micLevel,cancelRecording,dispose};
 })();

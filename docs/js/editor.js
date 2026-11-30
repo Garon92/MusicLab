@@ -38,19 +38,44 @@
     };
     const isKeys = (T) => T.kind === "syn" || (T.kind === "smp" && T.smp.mode !== 1);
 
+    // The pitches the rows step through, low to high. Folded to the scale, a row that holds a note stays: nothing that
+    // sounds is hidden. The view shows `count` of them from the first at or above the track's `lo`.
+    const pitchList = (P, T) => {
+      const used = P.fold ? new Set(T.clips[P.sel.p].map((nt) => nt.n)) : null;
+      return Array.from({ length: 128 }, (_, n) => n).filter(n => !P.fold || App.inScale(P, n) || used.has(n));
+    };
+    const viewStart = (pitches, lo, count) => { const above = pitches.findIndex(n => n >= lo); return clamp(above < 0 ? pitches.length : above, 0, Math.max(0, pitches.length - count)); };
     // Rows top to bottom. Pads and slices sit on MIDI notes 36+, so clips survive a change of instrument.
     const rowList = () => {
       const { P, T } = ctx();
       if (T.kind === "kit") return T.kit.pads.map((p, i) => ({ n: 36 + i, label: p.name, pad: i }));
       if (T.kind === "smp" && T.smp.mode === 1) return Array.from({ length: T.smp.slices }, (_, i) => ({ n: 36 + i, label: "SLICE " + pad2(i + 1), slice: 1 }));
-      const count = G.rows || ROWS;
-      // Folded to the scale, a row that holds a note stays: nothing that sounds is hidden.
-      const used = P.fold ? new Set(T.clips[P.sel.p].map((nt) => nt.n)) : null;
-      const pitches = Array.from({ length: 128 }, (_, n) => n).filter(n => !P.fold || App.inScale(P, n) || used.has(n));
-      const above = pitches.findIndex(n => n >= T.lo);
-      const start = clamp(above < 0 ? pitches.length : above, 0, Math.max(0, pitches.length - count));
+      const count = G.rows || ROWS, pitches = pitchList(P, T), start = viewStart(pitches, T.lo, count);
       const out = pitches.slice(start, start + count);
       return out.reverse().map((n) => ({ n, label: App.noteName(n), black: [1, 3, 6, 8, 10].includes(n % 12), out: !App.inScale(P, n), root: App.pc(n - P.key) === 0 }));
+    };
+    // A clip's notes come into view: the least move of the rows that shows them all, or, when they span more rows than
+    // the window has (twelve at laptop sizes), the rows that hold the most of them. Returns whether the view moved.
+    const fitNotes = () => {
+      const { P, T, clip, pi, ti } = ctx();
+      if (!isKeys(T) || !G.rows) return false;
+      const steps = App.Live.length(P, ti, pi), pitches = pitchList(P, T), count = G.rows, at = new Map(pitches.map((n, i) => [n, i]));
+      const idx = clip.filter((nt) => nt.s < steps && at.has(nt.n)).map((nt) => at.get(nt.n));
+      if (!idx.length) return false;
+      const from = viewStart(pitches, T.lo, count), low = Math.min(...idx), high = Math.max(...idx);
+      if (low >= from && high < from + count) return false;
+      let best = from;
+      if (high - low < count) best = clamp(from, high - count + 1, low);
+      else {
+        let most = -1;
+        for (let s = 0; s + count <= pitches.length; s++) {
+          const n = idx.filter((i) => i >= s && i < s + count).length;
+          if (n > most || (n === most && Math.abs(s - from) < Math.abs(best - from))) { most = n; best = s; }
+        }
+      }
+      T.lo = pitches[clamp(best, 0, pitches.length - 1)];
+      hov = null; App.touch();
+      return true;
     };
 
     function build() {
@@ -183,15 +208,26 @@
       else if (dx) rotate(dx);
       else transpose(dy < 0 ? (big ? 12 : 1) : big ? -12 : -1);
     };
-    const rotate = (d) => edit((c) => { const n = App.Live.length(c.P,c.ti,c.pi); for (const nt of c.clip) if (nt.s < n) nt.s = (nt.s + d + n) % n; });
+    // Moving the whole clip says so: the notes may leave the rows in view, and only the status line tells.
+    const clipName = (c) => "CLIP " + pad2(c.ti + 1) + "/" + PATS[c.pi];
+    const rotate = (d) => {
+      const c = ctx();
+      if (!c.clip.length) { UI.msg(clipName(c) + " IS EMPTY · NOTHING TO MOVE"); return; }
+      edit((x) => { const n = App.Live.length(x.P,x.ti,x.pi); for (const nt of x.clip) if (nt.s < n) nt.s = (nt.s + d + n) % n; });
+      UI.msg(clipName(c) + " " + Math.abs(d) + (Math.abs(d) === 1 ? " STEP " : " STEPS ") + (d > 0 ? "LATER" : "EARLIER") + " · NOTES AT THE END WRAP ROUND · UNDO REVERTS");
+    };
     const transpose = (d) => {
       const c = ctx();
-      if (!c.clip.length) return;
+      if (!c.clip.length) { UI.msg(clipName(c) + " IS EMPTY · NOTHING TO MOVE"); return; }
       if (!isKeys(c.T)) { UI.msg("PADS AND SLICES DO NOT TRANSPOSE · SELECT NOTES TO MOVE THEM BETWEEN ROWS"); return; }
       if (c.clip.some((nt) => nt.n + d < 0 || nt.n + d > 127)) { UI.msg("NO ROOM TO MOVE THE CLIP FURTHER"); return; }
       const steps = App.Live.length(c.P, c.ti, c.pi);
       edit((x) => { for (const nt of x.clip) if (nt.s < steps) nt.n += d; });
-      if (!c.clip.every((nt) => nt.n >= c.T.lo && nt.n < c.T.lo + ROWS)) view(d);
+      // The rows follow notes that left them, by the same step so the clip keeps its place; checked against the rows
+      // really shown (twelve at laptop sizes), not the full 24, or the notes went out of sight.
+      const shown = new Set(rowList().map((o) => o.n));
+      if (!c.clip.every((nt) => nt.s >= steps || shown.has(nt.n))) { view(d); if (fitNotes()) draw(); }
+      UI.msg(clipName(c) + (d > 0 ? " UP " : " DOWN ") + Math.abs(d) + " ST" + (Math.abs(d) === 12 ? " · AN OCTAVE" : "") + " · UNDO REVERTS");
     };
     function range() {
       const {P, pi} = ctx(), total = App.Live.length(P,P.sel.t,pi), width = 4 * App.spb(P);
@@ -236,9 +272,16 @@
       G.rows = compactRow ? clamp(Math.floor(G.gh / (compactRow * D)), 12, ROWS) : ROWS;
     }
 
+    // A clip opens on its notes: when another clip is selected, when the window gives the grid fewer rows, or when
+    // another project (an import, an undo) arrives. Between those the view stays where it was put.
+    let fitted = null, fittedP = null;
     function draw() {
       if (!cx || !cv.clientWidth || !cv.clientHeight) return;
       geo();
+      {
+        const c = ctx(), key = [c.ti, c.pi, G.rows, c.T.kind, c.T.smp.mode, c.P.fold ? 1 : 0].join(":");
+        if (key !== fitted || fittedP !== c.P) { fitted = key; fittedP = c.P; fitNotes(); }
+      }
       const { P, T, clip, pi } = ctx(), C = App.C, L = G.L, rem = G.rem;
       if (selection.size && !act) {
         const available = new Set(clip), previous = selection.size;
@@ -871,7 +914,8 @@
       const r = cv.getBoundingClientRect();
       return { x: r.left + ((G.gx + (step - G.start + 0.3) * G.cw) / W) * r.width, y: r.top + ((G.ry + (row + 0.5) * G.rh) / H) * r.height };
     };
-    return { build, sync, draw, frame, key, reset, range, settle: land, cellAt, keys: shortcuts, reveal, keep() { carry = true; }, selected: () => new Set(selection),
+    // rows: how many pitch rows the grid shows now (24, or as few as 12 at laptop sizes), for whatever places notes.
+    return { build, sync, draw, frame, key, reset, range, settle: land, cellAt, keys: shortcuts, reveal, rows: () => G.rows || ROWS, keep() { carry = true; }, selected: () => new Set(selection),
       cancel() { cancelGesture(); App.Automation.cancel(); } };
   })();
 })();

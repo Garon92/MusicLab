@@ -49,7 +49,10 @@
       App.Ed.keep(); // a selection follows the notes this step changed
       App.refresh();
       if (running && !keep) Seq.play(slot);
-      UI.msg((d < 0 ? "UNDONE" : "REDONE") + whatChanged(before, App.P));
+      // A step that replaced the whole project is named by what replaced it: its first difference (a scale, a name)
+      // said nothing about a reset or an import being taken back.
+      const whole = peek?.projectChange;
+      UI.msg((d < 0 ? "UNDONE" : "REDONE") + (whole ? " · " + (typeof whole === "string" ? whole : "WHOLE PROJECT") : whatChanged(before, App.P)));
     }
   };
   // What an undo or redo touched, read off the two projects, so the status line can say where to look.
@@ -505,7 +508,8 @@
   function resetTools(keepRecent=false) {
     App.AudioStudio?.reset(); App.Live?.reset(); App.Groove?.reset(); App.MidiIO?.reset(); App.Library?.stop(); App.Rules?.reset(); if(keepRecent)App.Retrospective?.rebind();else App.Retrospective?.reset(); App.Scenes?.reset?.();
   }
-  function installProject(project, take = null) {
+  // `what` names the step for undo and redo: the reset, the file or the import that replaced the project.
+  function installProject(project, take = null, what = true) {
     session++;
     App.releaseAll(); Seq.stop(); Seq.startAt(0);
     App.E?.panic(true); App.Sg.reset(); App.E?.closeInput();
@@ -513,7 +517,7 @@
     resetTools(); App.Ed.reset?.();
     if (project.performance?.source === "live") project.performance.source = "arrangement"; // a launcher session ends with the transport
     App.P = project;
-    App.commit(true); App.refresh(); App.Workspace.focus("");
+    App.commit(what); App.refresh(); App.Workspace.focus("");
   }
 
   async function resetProject() {
@@ -532,7 +536,7 @@
     if (request !== fileRequest) return;
     App.commit();
     const changed = rememberReset();
-    installProject(App.newProject(), App.take); // the dialog says the tape is kept: it is, where it was
+    installProject(App.newProject(), App.take, "RESET"); // the dialog says the tape is kept: it is, where it was
     if (changed) persistRecovery();
     UI.msg(backupStored ? "BLANK PROJECT · UNDO OR FILE › RESTORE LAST RESET" : "BLANK PROJECT · RECOVERY AVAILABLE IN THIS TAB ONLY");
   }
@@ -548,7 +552,7 @@
     const request = ++fileRequest;
     await finishRecordings();
     if (request !== fileRequest) return;
-    App.commit(); installProject(clone(prev),App.take || backupTake);
+    App.commit(); installProject(clone(prev),App.take || backupTake,"RESTORE " + prev.name);
     UI.msg("RESTORED " + prev.name);
   }
 
@@ -603,7 +607,7 @@
       if (!current()) return;
       await finishRecordings();
       if (!current()) return;
-      App.commit();installProject(project,App.take); // the take is a recording of what was heard, not part of the project it replaces
+      App.commit();installProject(project,App.take,isMidi ? "MIDI IMPORT " + project.name : "OPEN " + project.name); // the take is a recording of what was heard, not part of the project it replaces
       UI.msg((isMidi?"MIDI IMPORTED · ":"OPENED ") + project.name + (samplesStored ? "" : " · SAMPLES IN THIS TAB ONLY · SAVE A PROJECT COPY"));
     } catch (e) {
       if (current()) UI.msg(e instanceof SyntaxError ? "INVALID PROJECT JSON" : e.message || "IMPORT FAILED");
@@ -845,7 +849,7 @@
       async install(project){
         const request=++fileRequest;await finishRecordings();
         if(request!==fileRequest)return false;
-        App.commit();installProject(project,App.take);return true;
+        App.commit();installProject(project,App.take,"BAND SONG " + project.name);return true;
       }
     });
     requestAnimationFrame(frame);

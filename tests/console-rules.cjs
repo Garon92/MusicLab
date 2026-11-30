@@ -50,6 +50,13 @@ const audit = () => {
     if (shown(e) && !e.hasAttribute("role") && e.textContent.trim().split(/\s+/).length > 9) bad.push("help written into the dialog: “" + e.textContent.trim().slice(0, 40) + "…”");
   }
   if (!(d.dataset.st || "").trim()) bad.push("empty status strip");
+  // Every dialog says what it is for in its strip (a hidden p.dlg-tip), and that line is not cut off at the right.
+  const tips = [...d.querySelectorAll(".dlg-tip")].map(n => n.textContent.trim()).filter(Boolean);
+  if (!tips.length) bad.push("no p.dlg-tip says what the dialog is for");
+  const rest = d.dataset.notice || tips.join(" · "), s = getComputedStyle(d, "::after"), pen = document.createElement("canvas").getContext("2d");
+  pen.font = s.fontWeight + " " + s.fontSize + " " + s.fontFamily;
+  const room = d.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight);
+  if (pen.measureText(rest).width + (parseFloat(s.letterSpacing) || 0) * rest.length > room + 1) bad.push("strip cut: “" + rest.slice(0, 40) + "…”");
   return [...new Set(bad)];
 };
 
@@ -126,6 +133,19 @@ module.exports = async function consoleRules(page) {
   assert.equal(found.id, "find-option-13"); assert.match(found.count, /^14 \/ \d+$/);
   assert.ok(found.inside, "every row of the map is on screen at 1100 × 620");
   assert.deepEqual(found.cut, [], "no label of the map is cut off");
+  // The map is laid out anew at every size, and its columns grow slower than its type: a label that fitted at
+  // 1100 × 620 was cut from 1280 × 720 up. Every size the console supports is checked.
+  for (const [width, height] of [[1280, 720], [1366, 768], [1600, 900], [1920, 1080], [2560, 1080], [1100, 620]]) {
+    await page.setViewportSize({ width, height });
+    await page.waitForFunction(() => document.querySelector("dialog.find-dialog .find-option"));
+    const fit = await page.evaluate(() => {
+      const dlg = document.querySelector("dialog.find-dialog"), box = dlg.getBoundingClientRect(), strip = parseFloat(getComputedStyle(dlg, "::after").height) || 0;
+      const rows = [...dlg.querySelectorAll(".find-map .find-option")];
+      return { inside: rows.every(r => { const b = r.getBoundingClientRect(); return b.height > 0 && b.top >= box.top && b.bottom <= box.bottom - strip + 1 && b.left >= box.left && b.right <= box.right; }),
+        cut: rows.flatMap(r => [...r.children]).filter(e => e.scrollWidth > e.clientWidth + 1).map(e => e.textContent) };
+    });
+    assert.deepEqual(fit, { inside: true, cut: [] }, "the whole map fits, uncut, at " + width + " × " + height);
+  }
   for (const group of ["Transport", "Clip matrix", "Song", "Edit", "Device", "Master", "Signal", "File", "Keys", "Gestures"]) assert.ok(found.groups.includes(group), group + " is on the map");
   assert.match(found.strip, /ENTER = GO$/);
   assert.deepEqual(await page.evaluate(audit), []);

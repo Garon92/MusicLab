@@ -194,7 +194,8 @@
     const target = h("span.ph-target");
     const apply = btn("Apply","Apply this phrase edit as one undo step",applyPlan,"confirm-action");
     const cancel = btn("Cancel","Keep the arrangement",()=>dialog.close());
-    body.append(h("div.ph-title",null,title,target), grid, preview, h("div.dlg-buttons",null,cancel,apply));
+    body.append(h("div.ph-title",null,title,target), grid, preview, h("div.dlg-buttons",null,cancel,apply),
+      h("p.dlg-tip",{text:"REPEAT, STRETCH OR COMBINE CLIPS · THE PREVIEW SHOWS THE RESULT"}));
     dialog.append(body);
     function read() {
       const out = {};

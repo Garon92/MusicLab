@@ -183,6 +183,22 @@
     removals.delete(index);
     return true;
   }
+  // What a song is, leaving out what is only on screen (the selection, folded rows, each track's view) and the band's
+  // volume, which belongs to the listener. Both sides go through sanitize, so a song read back from the shelf and the
+  // same song on the desk give the same text whatever order their fields were written in.
+  function fingerprint(project) {
+    const clean = App.sanitize(JSON.parse(typeof project === "string" ? project : JSON.stringify(project)));
+    return JSON.stringify(clean, function (k, v) {
+      return ((k === "sel" || k === "fold") && this.tracks) || (k === "lo" && this.clips) || (k === "vol" && "mixDelay" in this) ? undefined : v;
+    });
+  }
+  // Whether the open song differs from its saved copy in this shelf place.
+  function changed(index) {
+    try {
+      const raw = withoutTag(slotState(index).value);
+      return raw === null || fingerprint(raw) !== fingerprint(App.P);
+    } catch { return true; }
+  }
   function read(index) {
     if (!validSlot(index)) return null;
     try {
@@ -329,7 +345,7 @@
     return projects;
   }});
   App.KidsStore = {
-    enter,leave,read,save,remove,restoreRemoval,slots,load,rename,
+    enter,leave,read,save,remove,restoreRemoval,slots,load,rename,changed,fingerprint,
     get active() { return !!adult; },
     get slot() { return linkedSlot(); },
     get durable() { return !volatile; },

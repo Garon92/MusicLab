@@ -42,5 +42,32 @@
     const ids=Array.from(App.sampleIds(P)).filter(id=>assets.has(id));
     await Promise.all(ids.map(id=>App.restoreSample(id)));
   }
-  App.KidsWorld={groups,install,padIndex,ready};
+  /* On a first visit the 48 sounds are 2.5 MB, ten seconds on a slow connection. The desk opens once the collections
+     the song plays and the one on the board are in; the others then load one after another, a collection a child
+     picks goes first, and each card shows until then that its sounds are still on the way. */
+  const loaded=g=>groups[g].sounds.every(s=>App.samples.has(s.sampleId));
+  const loading=new Map();
+  function load(g){
+    if(!loading.has(g))loading.set(g,Promise.all(groups[g].sounds.map(s=>App.restoreSample(s.sampleId))).catch(error=>{loading.delete(g);throw error;}));
+    return loading.get(g);
+  }
+  function needed(P){
+    const M=App.KidsMusic,first=new Set(),selected=M.part(P);
+    if(selected>=4)first.add(selected-4);
+    for(let part=4;part<12;part++)for(let p=0;p<4;p++)if(M.grid(P,part,p).some(row=>row.some(Boolean)))first.add(part-4);
+    return [...first];
+  }
+  let queue=[],running=null;
+  function prefetch(onEach){
+    queue=groups.map((_,g)=>g).filter(g=>!loaded(g));
+    running??=(async()=>{
+      let failed=null;
+      const next=async()=>{while(queue.length){const g=queue.shift();try{await load(g);}catch(error){failed=error;}onEach?.(g);}};
+      await Promise.all([next(),next()]); // two collections at a time: sooner done, and the one a child picks still comes next
+      running=null;if(failed)throw failed;
+    })();
+    return running;
+  }
+  const hurry=g=>{if(!loaded(g)){queue=queue.filter(x=>x!==g);return load(g);}return Promise.resolve();};
+  App.KidsWorld={groups,install,padIndex,ready,loaded,load,needed,prefetch,hurry};
 })();

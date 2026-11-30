@@ -157,7 +157,8 @@
         if(!ms.reportValidity())return;const notes=targets();notes.forEach(nt=>setOff(nt,+ms.value*P.bpm/15000));changed("Timing set",notes.length);})),
       h("div.pf-line",null,field("Template cycle",length),btn("Extract clip","Read timing and accents from the active clip",()=>store(clip,P.tracks[t].name+" / "+App.PATS[p],+length.value))),
       h("div.pf-line",null,field("Capture input",src),rec,pad,count),h("div.pf-line",null,name,tiles),
-      h("div.pf-line",null,field("Strength",strength),amt,field("Accents",useVel),apply),status);
+      h("div.pf-line",null,field("Strength",strength),amt,field("Accents",useVel),apply),status,
+      h("p.dlg-tip",{text:"TIMING AND ACCENTS OFF THE GRID · FROM A CLIP, TAPS OR CLAPS, BLENDED IN"}));
     node.classList.add("pf-dialog");node.append(body);sync();node.showModal();
     const timer=setInterval(()=>{if(taps)count.textContent=taps.hits.length+" hits";},120);node.addEventListener("close",()=>{clearInterval(timer);closeCapture();},{once:true});
   }

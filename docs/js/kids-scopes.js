@@ -6,7 +6,8 @@
 (() => {
   "use strict";
   const left=new Float32Array(4096),right=new Float32Array(4096),samples=new Float32Array(4096);
-  let bins=null,source=null,displays=[],frameCount=0;
+  let bins=null,source=null,displays=[],frameCount=0,still=0;
+  const drawn=new WeakMap(); // the size each screen was last drawn at
   const colors=["#f6806e","#ff9b6a","#ffbb5b","#ffd76e","#cde174","#8ee0a7","#64deca","#6acbde","#96b6ed","#b2a1ee","#dea9d8","#f7abc4"];
   const glassColour="#243750",gridColour="#41536a",light="#fff1c9",playing="#f0a53a";
   const kept=new WeakMap(); // what a screen carries from one frame to the next
@@ -201,8 +202,18 @@
       source=root;displays=Array.from(root.querySelectorAll("canvas[data-kid-screen]"));
     }
     const data=signals(),beat=Number.isInteger(f.step)?f.step:-1;
+    // Nothing plays and nothing sounds: once the last echoes, petals and peaks have settled (about three seconds), the
+    // screens rest and the desk stops spending power on them. Sound, a screen that appears or one that changes size
+    // wakes them all for as long again, so nothing shows a picture left over from before.
+    still=data.peak<1e-4 && beat<0?still+1:0;
+    for(const canvas of displays){
+      if(!canvas.clientWidth){drawn.delete(canvas);continue;}
+      if(drawn.get(canvas)!==canvas.clientWidth+"x"+canvas.clientHeight)still=0;
+    }
+    if(still>90)return;
     for(const canvas of displays){
       if(!canvas.clientWidth || canvas.closest('[data-frozen="true"]'))continue;
+      drawn.set(canvas,canvas.clientWidth+"x"+canvas.clientHeight);
       const c=fit(canvas);if(!c)continue;
       screens[canvas.dataset.kidScreen]?.(c,canvas,data,beat);
       canvas.dataset.level=data.peak.toFixed(4);

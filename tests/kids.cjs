@@ -138,6 +138,82 @@ async function checkEraser(page,key) {
   await key("undo").tap();assert.deepEqual(await clips(),initial);
 }
 
+// A tap counts while another finger rests on the glass, and two beats tapped at once both count: the browser gives such
+// touches no click, kids-touch.js does. Browser touches through CDP, since Playwright's tap moves one finger only.
+async function checkCrowdedTaps(page,key,cell,item) {
+  if(page.context().browser().browserType().name()!=="chromium")return;
+  const cdp=await page.context().newCDPSession(page);
+  const centre=async(target,id)=>{const r=await target.boundingBox();return {x:r.x+r.width/2,y:r.y+r.height/2,id,radiusX:4,radiusY:4};};
+  const touch=(type,points)=>cdp.send("Input.dispatchTouchEvent",{type,touchPoints:points});
+  const rest=await centre(page.locator("#kids-band .kv-foot-label"),1);
+  const settle=()=>page.waitForTimeout(220); // the browser's own click has 60 ms to come before kids-touch.js sends one
+  async function besideRest(target,ms=80){
+    await touch("touchStart",[rest]);await page.waitForTimeout(120);
+    await touch("touchStart",[rest,await centre(target,2)]);await page.waitForTimeout(ms);
+    await touch("touchEnd",[rest]);await touch("touchEnd",[]);await settle();
+  }
+  const grid=()=>page.evaluate(()=>App.KidsMusic.grid(App.P,App.KidsMusic.part(App.P),App.P.sel.p).map(r=>r.join("")).join("|"));
+  const pressed=(r,c)=>cell(r,c).getAttribute("aria-pressed");
+  try{
+    await page.evaluate(()=>{
+      window.crowdedSounds=0;const hear=window.crowdedHear=App.KidsMusic.audition;
+      App.KidsMusic.audition=function(...args){window.crowdedSounds++;return hear.apply(this,args);};
+    });
+    const sounds=()=>page.evaluate(()=>window.crowdedSounds);
+    await besideRest(item("pattern",3));assert.equal(await page.evaluate(()=>App.P.sel.p),3,"a piece chosen beside a resting finger");
+    const empty=await grid();
+    await besideRest(cell(1,1));assert.equal(await pressed(1,1),"true","a beat tapped beside a resting finger");
+    assert.equal(await sounds(),1,"one tap, one sound");
+    await besideRest(key("pad",'[data-row="2"]'));assert.equal(await sounds(),2,"a pad beside a resting finger sounds once");
+    await besideRest(key("play"));assert.equal(await page.evaluate(()=>App.Seq.playing),true);
+    await besideRest(key("play"));assert.equal(await page.evaluate(()=>App.Seq.playing),false);
+    await besideRest(cell(1,1),1100);
+    assert.deepEqual([await pressed(1,1),await cell(1,1).getAttribute("data-expression")],["true","1"],"a hold beside a resting finger is an accent, not a tap");
+    await besideRest(cell(1,1));assert.equal(await pressed(1,1),"false");
+    for(const on of ["true","false"]){
+      const a=await centre(cell(4,1),3),b=await centre(cell(5,6),4);
+      await touch("touchStart",[a]);await page.waitForTimeout(30);await touch("touchStart",[a,b]);await page.waitForTimeout(90);
+      await touch("touchEnd",[b]);await touch("touchEnd",[]);await settle();
+      assert.deepEqual([await pressed(4,1),await pressed(5,6)],[on,on],"two beats tapped at once both count");
+    }
+    assert.equal(await grid(),empty);
+  }finally{
+    await page.evaluate(()=>{App.KidsMusic.audition=window.crowdedHear;});await cdp.detach();
+  }
+  await item("pattern",0).tap();
+}
+
+// Captions a parent reads are 13px or more at every size, and the song strip's name stands clear of its frame.
+async function checkReadable(page) {
+  const issues=await page.evaluate(()=>{
+    const out=[],desk=document.querySelector("#kids-band .kv-shell"),walk=document.createTreeWalker(desk,NodeFilter.SHOW_TEXT);
+    while(walk.nextNode()){
+      const text=walk.currentNode,el=text.parentElement;
+      if(!text.textContent.trim() || el.closest("[hidden],.kv-menu-tray") || !el.getClientRects().length)continue;
+      const size=parseFloat(getComputedStyle(el).fontSize);if(size<12.95)out.push(text.textContent.trim()+" "+size+"px");
+    }
+    const strip=document.querySelector(".kv-arrange"),name=strip.querySelector(".kv-chain-name");
+    if(name.getBoundingClientRect().left-strip.getBoundingClientRect().left<8)out.push("Pořadí dílků touches its frame");
+    return out;
+  });
+  assert.deepEqual(issues,[],"readable captions at "+page.viewportSize().width+"×"+page.viewportSize().height);
+}
+
+// An accent and a long note wear marks a child tells apart: a round badge in a corner, a bar along the note's foot.
+async function checkMarks(page,item) {
+  await item("pattern",3).tap();
+  await page.evaluate(()=>{App.Kids.dispatch("expression",0,0);App.Kids.dispatch("expression",0,1);App.Kids.dispatch("expression",0,1);});
+  const [accent,long]=await page.evaluate(()=>[0,1].map(c=>{
+    const socket=document.querySelector('.kv-cell[data-row="0"][data-col="'+c+'"] .kv-socket'),mark=getComputedStyle(socket,"::after"),box=socket.getBoundingClientRect();
+    return {expression:socket.parentElement.dataset.expression,w:parseFloat(mark.width)/box.width,h:parseFloat(mark.height)/box.height,round:mark.borderRadius==="50%",px:parseFloat(mark.width)};
+  }));
+  assert.deepEqual([accent.expression,long.expression],["1","2"]);
+  assert.ok(accent.round && accent.w>=.25 && Math.abs(accent.w-accent.h)<.01 && accent.px>=14,"an accent is a round badge "+JSON.stringify(accent));
+  assert.ok(!long.round && long.w>=.7 && long.h<=.16,"a long note is a bar along the foot "+JSON.stringify(long));
+  await page.evaluate(()=>{App.Kids.dispatch("note",0,0);App.Kids.dispatch("note",0,1);});
+  await item("pattern",0).tap();
+}
+
 module.exports = async function kidsUI(reference) {
   const context=await reference.context().browser().newContext({hasTouch:true,viewport:{width:1100,height:620}});
   const page=await context.newPage(),errors=[];
@@ -244,13 +320,16 @@ module.exports = async function kidsUI(reference) {
     await key("undo").tap();
     await key("lock").tap();assert.ok(await page.evaluate(()=>App.Kids.active));
     for(const [width,height] of sizes){
-      await page.setViewportSize({width,height});await checkPanel(page,"Band");
+      await page.setViewportSize({width,height});await checkPanel(page,"Band");await checkReadable(page);
       await key("song").tap();await checkPanel(page,"Playback choices",".kv-play-menu[open]");
       await key("rhythmTools").tap();await checkPanel(page,"Rhythm choices",".kv-rhythm-tools[open]");
       assert.equal(await key("songAll").count(),0);
       await key("eraser").tap();await checkPanel(page,"Eraser targets",".kv-eraser-tools[open]");
       assert.ok(await key("erasePiece").isDisabled());assert.ok(await key("eraseSourceInBand").isDisabled());await key("eraser").tap();
     }
+    // Below 1100 × 620 the console says so in English along the bottom; that note is not the band's to wear.
+    await page.setViewportSize({width:1024,height:768});
+    assert.equal(await page.evaluate(()=>getComputedStyle(document.body,"::after").content),"none","the console's size note never covers the band");
     await page.setViewportSize({width:1100,height:620});
     await key("song").tap();assert.equal(await key("songPiece").getAttribute("aria-pressed"),"true");
     await key("songAll").tap();assert.ok(await page.evaluate(()=>App.P.song));
@@ -264,6 +343,8 @@ module.exports = async function kidsUI(reference) {
     assert.ok(await page.evaluate(()=>App.Seq.playing));await key("play").tap();
     await checkDeskDrags(page);
     await checkEraser(page,key);
+    await checkCrowdedTaps(page,key,cell,item);
+    await checkMarks(page,item);
     // The source, its six row pads, its steps and its effects stay on this desk.
     // Compose two different collections, then verify that switching keeps the
     // previous rhythm visible in its eight-beat miniature on the source card.
@@ -301,7 +382,17 @@ module.exports = async function kidsUI(reference) {
     // A held note changes articulation. A held player opens the sound wardrobe.
     await held(cell(3,6),()=>page.waitForFunction(()=>App.P.tracks[6].clips[0][0]?.v>.85));
     await held(item("track",3),()=>key("costume").first().waitFor());
-    await checkPanel(page,"Sound wardrobe");await item("costume",2).tap();
+    await checkPanel(page,"Sound wardrobe");
+    // The wardrobe stays open: each costume plays as it is tapped, so the four can be compared; Zpátky keeps the last.
+    await page.evaluate(()=>{
+      window.wardrobeSounds=0;const hear=window.wardrobeHear=App.KidsMusic.audition;
+      App.KidsMusic.audition=function(...args){window.wardrobeSounds++;return hear.apply(this,args);};
+    });
+    for(const i of [1,2,2])await item("costume",i).tap();
+    assert.deepEqual(await page.evaluate(()=>{App.KidsMusic.audition=window.wardrobeHear;return [window.wardrobeSounds,App.KidsMusic.costumes(App.P)[3]];}),[3,2],"each costume tapped in the wardrobe plays");
+    assert.equal(await item("costume",2).getAttribute("aria-pressed"),"true");
+    await key("back").tap();
+    assert.equal(await base.locator(".kv-musician.kv-holdable").count(),4,"the four musicians wear the mark of a hold");
     await key("eraser").tap();await checkPanel(page,"Eraser actions",".kv-eraser-tools[open]");
     assert.match(await key("erase").getAttribute("aria-label"),/Hlas.*dílek A/);
     await key("erase").tap();assert.equal(await page.evaluate(()=>App.P.tracks[6].clips[0].length),0);
@@ -318,7 +409,22 @@ module.exports = async function kidsUI(reference) {
     await key("finishTaps").tap();assert.equal(await page.locator(".kv-live-input").count(),0);
     assert.equal(await page.evaluate(()=>App.Seq.playing),true);await key("play").tap();
     const tempo=key("tempo"), bounds=await tempo.boundingBox();
+    // While the band is stopped a new speed is heard at once: four soft hi-hat ticks a beat apart at that speed.
+    await page.evaluate(()=>{
+      window.speedTicks=[];window.tickCalls=0;const play=window.speedPlay=App.E.play,ticks=window.speedTicksFn=App.KidsMusic.ticks;
+      App.E.play=function(i,note,vel,t,...rest){window.speedTicks.push({i,note,vel,t});return play.call(this,i,note,vel,t,...rest);};
+      App.KidsMusic.ticks=(...args)=>{window.tickCalls++;return ticks(...args);};
+    });
     await tempo.tap({position:{x:Math.floor(bounds.width-6),y:Math.floor(bounds.height/2)}});
+    assert.equal(await page.evaluate(()=>App.P.bpm),148);
+    await page.waitForFunction(()=>App.KidsMusic.levels()[0]>.001);
+    const speedTicks=await page.evaluate(()=>window.speedTicks.splice(0));
+    assert.ok(speedTicks.length===4 && speedTicks.every(t=>t.i===0 && t.note===39 && t.vel<=.5),"four soft hi-hat ticks "+JSON.stringify(speedTicks));
+    assert.ok(speedTicks.slice(1).every((t,k)=>Math.abs(t.t-speedTicks[k].t-30/148)<.002),"a beat apart at the new speed");
+    await key("play").tap();await tempo.tap({position:{x:6,y:Math.floor(bounds.height/2)}});await key("play").tap();
+    assert.deepEqual(await page.evaluate(()=>[App.P.bpm,window.tickCalls]),[76,1],"while the band plays, the music itself has the new speed");
+    await tempo.tap({position:{x:Math.floor(bounds.width-6),y:Math.floor(bounds.height/2)}});
+    await page.evaluate(()=>{App.E.play=window.speedPlay;App.KidsMusic.ticks=window.speedTicksFn;});
     assert.equal(await page.evaluate(()=>App.P.bpm),148);
     assert.equal(await tempo.getAttribute("aria-valuetext"),"Raketa, 148 úderů za minutu");
     assert.equal(await tempo.evaluate(el=>getComputedStyle(el.parentElement).outlineStyle),"none","adjusting tempo by touch leaves its pill clear");

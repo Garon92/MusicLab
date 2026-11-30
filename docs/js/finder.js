@@ -48,8 +48,9 @@
     add("Play / stop","Transport","start transport přehrát zastavit",()=>App.playToggle(),"SPACE");
     add("Stop, all sound off","Transport","panic all notes off ticho",()=>App.silence(),"ESC");
     add("Kids music studio","View / Kids","kids mode child band loops echo modulation sound playground dětské kapela polička",()=>App.Kids.enter());
-    note("Studio","Costumes · hold a musician","HOLD","kids band change sound");
+    note("Studio","Costumes · hold a musician, tap each to hear it","HOLD","kids band change sound costume wardrobe compare ring zvuky nástroje zpátky");
     note("Studio","How loud the band plays","HLASITOST","kids master volume loud quiet hlasitost potichu nahlas");
+    note("Studio","How fast the band plays · four ticks while stopped","RYCHLOST","kids tempo speed ticks preview snail turtle rabbit rocket šnek želva zajíc raketa");
     note("Studio","Watch the band play","KAPELA","kids stage concert crowd band hop pódium kapela koncert skáčou");
     note("Studio","The sound up close","SCREENS","kids scope spectrum waterfall keys rhythm stereo loudness meter vlna vodopád tóny rytmus síla vlevo vpravo kdo hraje obrazovky");
     note("Studio","Delete a saved song","HOLD SMAZAT","kids shelf remove song písnička smazat podržet");
@@ -64,9 +65,11 @@
     note("Studio","Drag notes back to the sounds or pieces out of the song strip","DRAG OUT","kids remove trash smazat odebrat");
     note("Studio","Undo a music edit","CTRL/CMD Z","kids zpět edit notes effects arrangement");
     note("Studio","Redo a music edit","CTRL/CMD SHIFT Z","kids vpřed repeat undo redo ctrl y");
-    note("Studio","Accents and long notes","HOLD","kids note expression roll");
+    note("Studio","Accents and long notes","HOLD","kids note expression roll accent badge long bar");
     note("Studio","Effects for the whole band","EFFECTS","kids whole band song echo reverb brightness distortion vibrato carousel auto pan tremolo ozvěna ostrost chvění kolotoč");
-    note("Studio","Reset the selected effect","RESET","kids default reset effect původní vrátit");
+    note("Studio","Turn the shown effect off","VYPNOUT EFEKT","kids default reset effect off power původní vrátit vypnout");
+    note("Studio","A lit lamp marks each effect that is on","LAMP","kids effect on off lamp zapnuto ozvěna ostrost chvění kolotoč");
+    note("Studio","Leave the larger effect room","K NOTÁM / ESC","kids zvětšit room back notes escape noty");
     note("Studio","Record or erase a movement","NAHRÁT POHYB","kids gesture automation reverse smazat pohyb");
     note("Studio","Freeze the signal displays","SNOWFLAKE","kids waveform spectrum");
     note("Studio","Drag A–D onto the song strip or slide its pictures to reorder","PLUS / DRAG","kids arrange chain pořadí dílků");
@@ -75,6 +78,7 @@
     note("Studio","Save, open, delete or restore a song","PÍSNIČKY","kids shelf saved songs trash restore deletion moje písničky smazat vrátit smazání uložení");
     note("Studio","Open a shelf song in console","HOLD","kids import parent");
     note("Studio","Return through the lock","HOLD 2 SEC","kids exit parent");
+    note("Studio","Taps count with a second finger or a resting hand","TOUCH","kids multi touch two fingers palm resting hand tap beats");
     add("Tap tempo","Transport / Tap","tap bpm tempo by hand vyťukat",()=>press("top","TAP"));
     add("Record notes","Transport / Rec","arm overdub nahrávat noty",()=>{App.recArm=!App.recArm;App.Top.sync();});
     add("Tape the output","Transport / Tape","record master bounce live nahrát zvuk",()=>App.tape());
@@ -92,6 +96,7 @@
     add("Duplicate clip","Clip matrix / Right-click","copy next cell kopie",()=>App.duplicateClip(s.t,s.p));
     add("Clear pattern","Clip matrix / Right-click","delete erase all tracks smazat pattern",()=>App.clearPattern(s.p));
     add("Duplicate pattern","Clip matrix / Right-click","copy variation kopie",()=>App.duplicatePattern(s.p));
+    add("Instrument type","Clip matrix / Type","synth drums sampler device kind change typ nástroje",()=>document.querySelectorAll("#mx .mx-k")[s.t]?.click());
 
     add("Song mode on / off","Song / Song","chain play pattern loop režim",()=>press("mx","SONG"));
     add("Add pattern to song","Song / Drag it","append chain slot přidat",()=>App.Song.insert(P.chain.length,s.p));
@@ -156,7 +161,7 @@
     note("Gestures","Fine adjustment","SHIFT","precise slow jemně");
     note("Gestures","Type a value","CLICK IT","enter exact number zadat");
     note("Gestures","Reset a value","RIGHT-CLICK","default výchozí");
-    note("Gestures","Reset a module","RIGHT-CLICK ITS NAME","default init whole module device strip výchozí modul");
+    note("Gestures","Reset a module","RIGHT-CLICK NAME","default init whole module device strip výchozí modul right-click its name");
     note("Gestures","Any list","CLICK · WHEEL","dropdown menu options seznam");
     note("Gestures","Object menu","RIGHT-CLICK","context menu clip pattern track slot pad nabídka");
     note("Gestures","Copy or move","DRAG THE GRIP","drag drop clip pattern slot pad track přetáhnout");

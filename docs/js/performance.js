@@ -52,7 +52,7 @@
     return true;
   }
   function launch(tracks,p) {
-    const P=App.P, S=P.performance;
+    const P=App.P, S=P.performance, took=S.source !== "live", running=App.Seq.playing;
     if (S.source !== "live") { if (App.Seq.playing) App.Seq.stop(); S.active.fill(-1); }
     S.source="live";
     if (App.Seq.playing) {
@@ -66,6 +66,13 @@
     App.touch();
     if (!App.Seq.playing && p >= 0) App.Seq.play();
     App.Top.sync(); App.Mx.sync();
+    // What was launched and when it starts, on the status line and in the launcher's strip, which covers it.
+    const what=tracks.length===8 ? (p<0 ? "EVERY TRACK STOPS" : "COLUMN "+App.PATS[p]+" LAUNCHED ON EVERY TRACK")
+      : tracks.map(t=>App.pad2(t+1)+" "+P.tracks[t].name).join(", ")+(p<0 ? " STOPS" : " / "+App.PATS[p]+" LAUNCHED");
+    const q=quantSteps(P), when=running && !took ? " · ON THE NEXT "+(q===1 ? "STEP" : q.toUpperCase()) : App.Seq.playing ? " · LIVE HAS THE TRANSPORT · STOP ENDS IT" : "";
+    App.UI.msg(what+when);
+    const dialog=[...document.querySelectorAll("dialog.console-dialog[open]")].pop();
+    if (dialog) App.Workspace.note(dialog,what+when);
   }
   function readTake(take,at) {
     let byTrack=memo.get(take);

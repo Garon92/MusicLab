@@ -479,16 +479,21 @@
   // project, but they never make an undo step and an undo never takes them back.
   const noView = function (k, v) { return ((k === "sel" || k === "fold") && this.tracks) || (k === "lo" && this.clips) ? undefined : v; };
   const content = (P) => JSON.stringify(P, noView);
-  // Checkpoint: one undo step per finished gesture.
-  App.commit = (projectChange = false) => {
+  // Checkpoint: one undo step per finished gesture. A step that replaces the whole project passes what replaced it
+  // ("RESET", "OPEN name"), so undo and redo can name it; true is a replacement without a name. A gesture made of
+  // several commits (a run of taps) passes one `run` object: while its step is the latest, a commit replaces it.
+  App.commit = (projectChange = false, run = null) => {
     const s = JSON.stringify(App.P), key = content(App.P), destination = hist.store?.destination();
     clearTimeout(saveT); saveT = 0;
     const durable = save(s);
     if (key === hist.key && destination === hist.st[hist.i]?.destination) return durable;
-    hist.st.length = hist.i + 1;
-    hist.st.push({ data: s, projectChange, destination });
-    if (hist.st.length > 160) hist.st.shift();
-    hist.i = hist.st.length - 1;
+    if (run && hist.i > 0 && hist.i === hist.st.length - 1 && hist.st[hist.i].run === run && hist.st[hist.i].destination === destination) hist.st[hist.i] = { data: s, projectChange, destination, run };
+    else {
+      hist.st.length = hist.i + 1;
+      hist.st.push({ data: s, projectChange, destination, run });
+      if (hist.st.length > 160) hist.st.shift();
+      hist.i = hist.st.length - 1;
+    }
     hist.key = key;
     App.Top?.history?.();
     App.lamps?.();

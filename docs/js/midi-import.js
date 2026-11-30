@@ -479,9 +479,11 @@
       }
       if (track.kit && track.parts.some(p=>p.largeKit)) T.kit=App.newKit(16);
       if (!track.kit) {
+        // The view opens on the octaves that hold the most notes, as many rows as the editor shows now (12 at laptop sizes).
         let best = -1;
-        for (let lo = 0; lo <= 104; lo++) {
-          const count = histogram.slice(lo, lo + 24).reduce((sum, n) => sum + n, 0);
+        const rows = App.Ed?.rows?.() || 24;
+        for (let lo = 0; lo <= 128 - rows; lo++) {
+          const count = histogram.slice(lo, lo + rows).reduce((sum, n) => sum + n, 0);
           if (count > best || (count === best && lo % 12 === 0)) { best = count; T.lo = lo; }
         }
       }

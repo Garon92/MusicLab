@@ -15,6 +15,9 @@
     App.commit();
     App.E?.syncTrack(ti);
     App.Dv.build(); App.Mx.sync(); App.Ed.sync();
+    // An empty sampler plays nothing: the change says so, and what to do about it.
+    const silent = kind === "smp" && track.smp.mode !== 3 && !track.smp.id;
+    UI.msg("TRACK " + pad2(ti + 1) + " " + track.name + " IS NOW A " + instruments[kind].toUpperCase() + " · ITS NOTES STAY" + (silent ? " · LOAD… OR DROP AUDIO TO HEAR IT" : " · UNDO REVERTS"));
   }
   /* A button whose dialog holds something that shapes what is heard is lit, and its hint says what. Values a curve
      drives are marked on the value itself. One function knows the conditions; it runs after every finished edit. */
@@ -65,7 +68,7 @@
     name.oncontextmenu = () => {
       const values = [...el.querySelectorAll(".pm")].filter((p) => p.reset), changed = values.filter((p) => !p.classList.contains("df")).length;
       if (!values.length) return;
-      UI.menu(name, [{ label: changed ? "Reset " + changed + (changed === 1 ? " value" : " values") + " to default" : "Nothing changed here", value: "reset", disabled: !changed }], () => {
+      UI.menu(name, [{ label: changed ? "Reset " + changed + (changed === 1 ? " value" : " values") + " to default" : "Nothing changed here", value: "reset", disabled: !changed, why: "EVERY VALUE IN " + title + " IS AT ITS DEFAULT" }], () => {
         let any = false;
         for (const p of values) if (p.reset()) any = true;
         if (any) { App.commit(); App.refresh(); UI.msg(title + " BACK TO DEFAULT · UNDO REVERTS"); }
@@ -102,17 +105,18 @@
       if (first?.at === 0) first.bpm = P().bpm; // a ramp that starts on bar 1 starts from the value shown here
       App.E && App.E.syncAll(); App.touch();
     };
-    // One run of taps is one change: it is committed when the tapping stops.
-    let tapT = 0;
+    // One run of taps is one undo step. Each tap that moves the tempo is committed at once and replaces the step the
+    // run made before (a commit held back until the tapping stopped went into whatever was edited meanwhile).
+    let tapRun = null;
     const tap = () => {
       const now = performance.now();
       if (taps.length && now - taps[taps.length - 1] > 2000) taps = [];
+      if (!taps.length) tapRun = {};
       taps.push(now);
       if (taps.length > 6) taps.shift();
-      clearTimeout(tapT); tapT = setTimeout(() => { taps = []; App.commit(); }, 2000);
       if (taps.length < 2) { UI.msg("TAP AGAIN IN TIME · THE TEMPO FOLLOWS YOUR TAPS"); return; }
       const bpm = clamp(Math.round((60000 * (taps.length - 1)) / (now - taps[0])), 40, 300);
-      if (bpm !== P().bpm) { P().bpm = bpm; pms[0].paint(); tempo(); }
+      if (bpm !== P().bpm) { P().bpm = bpm; pms[0].paint(); tempo(); App.commit(false, tapRun); }
       UI.msg("TAP · " + bpm + " BPM");
     };
 
@@ -120,7 +124,11 @@
       const el = $("top");
       el.innerHTML = "";
       nameEl = h("button.tc.nm", { type: "button", tip: "PROJECT NAME · CLICK TO RENAME", "aria-label": "Rename project" });
-      nameEl.onclick = (e) => UI.edit(nameEl, P().name, (s) => { P().name = s.toUpperCase().slice(0, 28); App.commit(); sync(); }, 28, e.detail === 0);
+      nameEl.onclick = (e) => UI.edit(nameEl, P().name, (s) => {
+        const was = P().name;
+        P().name = s.toUpperCase().slice(0, 28); App.commit(); sync();
+        if (P().name !== was) UI.msg("PROJECT RENAMED " + P().name + " · SAVED FILES TAKE THIS NAME");
+      }, 28, e.detail === 0);
       playB = h("button.bt.ic", { html: ICON.play, tip: "PLAY / STOP · SPACE", type: "button" });
       playB.onclick = () => App.playToggle();
       recB = btn("REC", "RECORD NOTES AND MAPPED CONTROLLERS INTO PLAYING CLIPS", () => {
@@ -158,7 +166,7 @@
           "-",
           { label: "Import MIDI…", value: "import-midi", key: ".MID" }, { label: "Export MIDI", value: "mid", key: ".MID" },
           { label: "Export audio", value: "wav", key: "WAV + TAIL" }, { label: "Export loop", value: "loop", key: "WAV EXACT" }, { label:"Export stems…", value:"stems", key:"WAV / ZIP" }, "-", {label:"Material library…",value:"library"}, "-",
-          { label: "Project tuning…", value: "tuning", key:"SCALA" }, { label: "Reset project…", value: "new" }, { label: "Restore last reset…", value: "restore", disabled: !App.hasRecovery() }
+          { label: "Project tuning…", value: "tuning", key:"SCALA" }, { label: "Reset project…", value: "new" }, { label: "Restore last reset…", value: "restore", disabled: !App.hasRecovery(), why: "NO RESET TO RESTORE · RESET PROJECT KEEPS WHAT IT REPLACES HERE" }
         ], v => v === "tuning" ? App.InstrumentLab.tuning() : App.file(v)), "mnu");
       fileB.setAttribute("aria-label", "File"); fileB.setAttribute("aria-haspopup", "menu");
       undoB = btn("UNDO", "UNDO · CTRL Z", () => App.doUndo(-1));
@@ -266,7 +274,7 @@
       heads.length = rows.length = cells.length = slots.length = 0;
       grid = h("div.mx-g");
       for (const [t, tip] of [
-        ["TRACK", "TRACK · CLICK = SELECT · DOUBLE-CLICK = RENAME · DROP AUDIO = LOAD"], ["TYPE", "INSTRUMENT TYPE · CHANGE IN DEVICE"],
+        ["TRACK", "TRACK · CLICK = SELECT · DOUBLE-CLICK = RENAME · DROP AUDIO = LOAD"], ["TYPE", "INSTRUMENT TYPE · CLICK ONE = CHOOSE · ALSO IN DEVICE"],
         ["M", "MUTE"], ["S", "SOLO"], ["LEVEL", "TRACK LEVEL · BAR BEHIND = LIVE SIGNAL"], ["PAN", "TRACK PAN"],
       ]) grid.append(h("div.mx-h", { text: t, tip }));
       for (let p = 0; p < 8; p++) {
@@ -289,16 +297,20 @@
         const push = () => { App.E && App.E.syncTrack(t); App.touch(); };
         const drops = { file: (f) => App.dropFiles(f, { ti: t }), take: () => App.dropTake({ ti: t }) };
         const nm = h("div.mx-n.dg", { tip: "TRACK " + (t + 1) + " · CLICK = SELECT · DOUBLE-CLICK = RENAME · DRAG ONTO ANOTHER TRACK = COPY THE DEVICE · DROP AUDIO = LOAD · RIGHT-CLICK = MENU" }, h("i", { text: pad2(t + 1) }), h("span"));
-        const rename = () => UI.edit(nm, T().name, (s) => { T().name = s.toUpperCase().slice(0, 10); App.commit(); sync(); App.Dv.build(); App.Ed.sync(); }, 10);
+        const rename = () => UI.edit(nm, T().name, (s) => {
+          const was = T().name;
+          T().name = s.toUpperCase().slice(0, 10); App.commit(); sync(); App.Dv.build(); App.Ed.sync();
+          if (T().name !== was) UI.msg("TRACK " + pad2(t + 1) + " " + was + " RENAMED " + T().name);
+        }, 10);
         nm.onpointerdown = (ev) => {
           if (ev.button === 0) UI.drag(ev, { type: "track", data: t, label: "DEVICE " + pad2(t + 1) + " " + T().name, hint: "DROP ON ANOTHER TRACK = COPY THIS INSTRUMENT THERE · NOTES AND MIXER STAY", click: () => App.select(t) });
         };
         nm.ondblclick = rename;
         nm.oncontextmenu = () => trackMenu(nm, t, rename);
         UI.drop(nm, {...drops, track: (src) => App.copyDevice(src, t), material:data=>App.Library.drop(data,{ti:t})});
+        // A list: a click opens it, like a right-click. Opening it selects nothing; the choice selects the track.
         const kd = h("div.mx-k", {tip:"INSTRUMENT TYPE · CLICK = CHOOSE · NOTES STAY · EACH TYPE KEEPS ITS OWN SETTINGS"});
-        kd.onclick = kd.oncontextmenu = () => { App.select(t); UI.menu(kd, Object.entries(instruments).map(([k, name]) => ({ label: name, value: k, on: P().tracks[t].kind === k })), (k) => changeKind(t, k), { label: "Instrument type" }); };
-        kd.onclick = () => App.select(t);
+        kd.onclick = kd.oncontextmenu = () => UI.menu(kd, Object.entries(instruments).map(([k, name]) => ({ label: name, value: k, on: P().tracks[t].kind === k })), (k) => { App.select(t); changeKind(t, k); }, { label: "Instrument type" });
         const mB = h("button.mx-b.m", { text: "M", tip: "MUTE · ALT-CLICK = MUTE ALL THE OTHERS, AGAIN = NONE", type: "button" }), sB = h("button.mx-b.s", { text: "S", tip: "SOLO · ALT-CLICK = SOLO ONLY THIS ONE, AGAIN = NONE", type: "button" });
         // ALT makes the switch exclusive; a second ALT-click on the same row clears the whole column.
         const flip = (key, only) => (ev) => {
@@ -309,6 +321,11 @@
             all.forEach((x, i) => (x[key] = alone ? 0 : +(only ? i === t : i !== t)));
           }
           App.commit(); App.E && App.E.syncAll(); sync();
+          // The switch says what it did, and with solo which tracks are left to hear.
+          const name = pad2(t + 1) + " " + all[t].name, on = all.map((x, i) => (x[key] ? pad2(i + 1) : "")).filter(Boolean);
+          const heard = key === "solo" ? (on.length ? " · HEARD: " + on.join(" ") : " · EVERY TRACK HEARD") : "";
+          if (ev.altKey) UI.msg(!on.length ? "NO TRACK " + (key === "mute" ? "MUTED" : "SOLOED") : key === "mute" ? "ALL BUT " + name + " MUTED" : "ONLY " + name + " SOLOED");
+          else UI.msg(name + (key === "mute" ? (all[t].mute ? " MUTED" : " UNMUTED") : all[t].solo ? " SOLO ON" : " SOLO OFF") + heard);
         };
         mB.onclick = flip("mute", false);
         sB.onclick = flip("solo", true);
@@ -375,30 +392,30 @@
 
     /* ── every object answers a right-click with the things that can be done to it ── */
     const pick = (el, items, run, label) => UI.menu(el, items, (v) => run[v] && run[v](), { label });
+    // Opening a clip's or a pattern's menu changes nothing: in pattern mode a new selection is cued, and a look at the
+    // menu used to switch the loop that was playing. An item that works on the selection selects its object first.
     const clipMenu = (el, t, p) => {
-      const has = App.filled(t, p);
-      App.select(t, p);
+      const has = App.filled(t, p), at = (fn) => () => { App.select(t, p); fn(); }, empty = "CLIP " + pad2(t + 1) + "/" + PATS[p] + " IS EMPTY";
       pick(el, [
-        { label: "Duplicate to next free cell", value: "dup", disabled: !has },
-        { label: "Clear", value: "clear", disabled: !has },
+        { label: "Duplicate to next free cell", value: "dup", disabled: !has, why: empty },
+        { label: "Clear", value: "clear", disabled: !has, why: empty },
         "-",
         { label: "Length, repeat, stretch…", value: "phrase" },
         { label: "Batch edit…", value: "batch" },
-        { label: "Save to library…", value: "lib", disabled: !has },
-      ], { dup: () => App.duplicateClip(t, p), clear: () => App.clearClip(t, p), phrase: () => App.Phrases.open("clip"), batch: () => App.Operations.open(), lib: () => App.Library.open() },
+        { label: "Save to library…", value: "lib", disabled: !has, why: empty },
+      ], { dup: () => App.duplicateClip(t, p), clear: () => App.clearClip(t, p), phrase: at(() => App.Phrases.open("clip")), batch: at(() => App.Operations.open()), lib: at(() => App.Library.open()) },
       "Clip " + pad2(t + 1) + "/" + PATS[p]);
     };
     const patMenu = (el, p) => {
-      const has = P().tracks.some((_, t) => App.filled(t, p));
-      App.select(P().sel.t, p);
+      const has = P().tracks.some((_, t) => App.filled(t, p)), at = (fn) => () => { App.select(P().sel.t, p); fn(); }, empty = "PATTERN " + PATS[p] + " IS EMPTY ON EVERY TRACK";
       pick(el, [
-        { label: "Add to song", value: "song", disabled: P().chain.length >= 32 },
-        { label: "Duplicate to next free pattern", value: "dup", disabled: !has },
-        { label: "Clear all tracks", value: "clear", disabled: !has },
+        { label: "Add to song", value: "song", disabled: P().chain.length >= 32, why: "SONG IS FULL · 32 SLOTS · REMOVE A SLOT FIRST" },
+        { label: "Duplicate to next free pattern", value: "dup", disabled: !has, why: empty },
+        { label: "Clear all tracks", value: "clear", disabled: !has, why: empty },
         "-",
         { label: "Length, repeat, stretch…", value: "phrase" },
-        { label: "Save to library…", value: "lib", disabled: !has },
-      ], { song: () => App.Song.insert(P().chain.length, p), dup: () => App.duplicatePattern(p), clear: () => App.clearPattern(p), phrase: () => App.Phrases.open("pattern"), lib: () => App.Library.open() },
+        { label: "Save to library…", value: "lib", disabled: !has, why: empty },
+      ], { song: () => App.Song.insert(P().chain.length, p), dup: () => App.duplicatePattern(p), clear: () => App.clearPattern(p), phrase: at(() => App.Phrases.open("pattern")), lib: at(() => App.Library.open()) },
       "Pattern " + PATS[p]);
     };
     const trackMenu = (el, t, rename) => {
@@ -412,7 +429,7 @@
         { label: "Patch…", value: "patch" }, { label: "Modulation…", value: "mod" }, { label: "Routing…", value: "mix" }, { label: "Parametric EQ…", value: "eq" },
         "-",
         { label: "Reset device to default", value: "device" }, { label: "Reset level, pan and sends", value: "strip" },
-        { label: "Clear all clips", value: "clear", disabled: !T.clips.some((_, k) => App.filled(t, k)) },
+        { label: "Clear all clips", value: "clear", disabled: !T.clips.some((_, k) => App.filled(t, k)), why: "TRACK " + pad2(t + 1) + " HAS NO NOTES OR CURVES" },
       ], { rename, syn: () => changeKind(t, "syn"), kit: () => changeKind(t, "kit"), smp: () => changeKind(t, "smp"), patch: () => App.Patches.open(), mod: () => App.Rack.modulate(),
         mix: () => App.Rack.mixer(t), eq: () => App.ParametricEQ.open(t), device: () => resetDevice(t), strip: () => resetStrip(t), clear: () => App.clearTrack(t) },
       "Track " + pad2(t + 1) + " " + T.name);
@@ -420,7 +437,7 @@
     const slotMenu = (el, i) => {
       const pat = P().chain[i], rest = !!P().arrangement?.slots?.[i]?.rest;
       pick(el, [
-        { label: "Start here", value: "start" }, { label: rest ? "Empty bars" : "Edit pattern " + PATS[pat], value: "edit", disabled: rest }, { label: "Remove from song", value: "remove" },
+        { label: "Start here", value: "start" }, { label: rest ? "Empty bars" : "Edit pattern " + PATS[pat], value: "edit", disabled: rest, why: "EMPTY BARS HOLD NO PATTERN TO EDIT" }, { label: "Remove from song", value: "remove" },
         "-", { label: "Arrange…", value: "arr" },
       ], { start: () => { App.Seq.startAt(i); sync(); }, edit: () => App.select(P().sel.t, pat), remove: () => App.Song.remove(i), arr: () => App.Song.open() },
       "Song slot " + pad2(i + 1));

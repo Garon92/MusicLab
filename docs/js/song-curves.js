@@ -174,7 +174,7 @@
         btn("Set point","Add a point at this step, or move the selected one there · value, shape and bend of a selected point apply as they change",()=>{if([pos,level,bend].every(el=>el.reportValidity())){const p=parsePoint();span=Math.max(span,p.s);view.value=span;put(p,p.s);}}),btn("Delete point","Remove selected point",del)),
       row(field("Range from",start),field("To step",stop),field("Copies",repeat),btn("Repeat range","Repeat the range and shift later points",()=>range(true)),
         field("Length",scaled),btn("Stretch range","Fit range to this many steps and shift later points",()=>range(false))),
-      h("p.dlg-tip",{text:"SONG LANES RUN ACROSS PATTERNS · A SONG LANE OVERRIDES CLIP AUTOMATION FOR ITS TARGET"}),status);
+      h("p.dlg-tip",{text:"A SONG LANE OVERRIDES THE CLIP LANES OF ITS TARGET"}),status);
     selectLane();requestAnimationFrame(draw);
     const observer=new ResizeObserver(()=>canvas.isConnected?draw():observer.disconnect());observer.observe(canvas);
   }

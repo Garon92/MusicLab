@@ -15,6 +15,7 @@
     scope:'<path d="m12 17 8 8 8-8"/>',
     band:'<path d="M4 24v-8l10-4v12M17 29V14l10-4v15M30 27V12l6-2"/><g fill="#75af9d"><ellipse cx="6" cy="26" rx="4" ry="3"/><ellipse cx="17" cy="31" rx="4" ry="3"/><ellipse cx="29" cy="29" rx="4" ry="3"/></g>',
     reset:'<path d="M8 15a13 13 0 1 1-1 14M7 7v10h10"/>',
+    off:'<path d="M20 5v14"/><path d="M12.5 10.5a12 12 0 1 0 15 0"/>',
     position:'<path d="M3 17h5l6-5v17l-6-5H3zm34 0h-5l-6-5v17l6-5h5Z" fill="#92c9e0"/><path d="M18 16q4 5 0 9m4-13q5 8 0 17"/>',
     balance:'<path d="M7 28V10m13 21V8m13 22V11"/><rect x="3" y="18" width="8" height="6" rx="2" fill="#e7ac68"/><rect x="16" y="12" width="8" height="6" rx="2" fill="#9abf92"/><rect x="29" y="21" width="8" height="6" rx="2" fill="#c7b4de"/>',
     back:'<path d="M20 9 9 20l11 11M10 20h22"/>',
@@ -28,7 +29,8 @@
     repeat:'<path d="M4 18q3-8 6 1t7 0 7 0 5 0 6 0"/><path d="M4 27h6m3 0h4m4 0h2"/>'
   };
   const svg=(body,box="0 0 40 40")=>'<svg viewBox="'+box+'" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+body+'</svg>';
-  const artwork=m=>marks[m]?svg(marks[m]):App.KidsPictures.effect(m);
+  // The way back to the notes wears the desk's own notes picture (Noty, K notám).
+  const artwork=m=>m==="notes"?App.KidsView.icon("notes"):marks[m]?svg(marks[m]):App.KidsPictures.effect(m);
   const face=(mark,label)=>artwork(mark)+'<span class="ks-key-name">'+label+'</span>';
   const key=(action,label,mark,extra="")=>'<button type="button" class="kv-button ks-key" data-sound="'+action+'" aria-label="'+label+'" '+extra+'>'+face(mark,label)+'</button>';
   // Only the paper horizon stretches. The little scene sits on its lower edge
@@ -81,12 +83,12 @@
   // The carousel turns from a quarter of a turn a second to six.
   const SPIN_LOW=.25,SPIN_RANGE=24,spinRate=x=>SPIN_LOW*SPIN_RANGE**x,spinX=r=>App.clamp(Math.log(r/SPIN_LOW)/Math.log(SPIN_RANGE),0,1);
   const spinRoute=s=>s.routes.find(r=>r.source==="lfo"&&r.target==="pan");
-  // Where the picture stands in the present scene, 0–1 on each axis.
-  function read(){
+  // Where the picture stands in a scene, 0–1 on each axis: the present scene unless another is named.
+  function read(m=mode){
     const P=App.P,s=first();
-    if(mode==="echo")return [App.toN(App.DEF.fx.mixDelay,P.fx.mixDelay),App.toN(App.DEF.fx.mixReverb,P.fx.mixReverb)];
-    if(mode==="colour")return [1-(s.macros[1]||0),s.macros[0]||0];
-    if(mode==="motion")return [s.macros[3]||0,s.macros[2]||0];
+    if(m==="echo")return [App.toN(App.DEF.fx.mixDelay,P.fx.mixDelay),App.toN(App.DEF.fx.mixReverb,P.fx.mixReverb)];
+    if(m==="colour")return [1-(s.macros[1]||0),s.macros[0]||0];
+    if(m==="motion")return [s.macros[3]||0,s.macros[2]||0];
     const r=spinRoute(s);return [r?spinX(s.lfoRate):spinX(1),r?r.high:0];
   }
   const rest={echo:[0,0],colour:[1,0],motion:[0,0],spin:[spinX(1),0]};
@@ -95,6 +97,14 @@
     if(mode==="spin")return y<.001;
     if(mode==="echo" && ["dtime","dfb"].some(k=>App.P.fx[k]!==App.DEF.fx[k].def))return false;
     return Math.abs(x-rx)<.001 && Math.abs(y-ry)<.001;
+  }
+  // Whether a scene is heard now, which its key's lamp says whichever scene is shown. The echo's spacing and repeats,
+  // the vibrato's speed and the carousel's speed are heard only with some echo, vibrato or carousel.
+  function heard(m){
+    const [x,y]=read(m);
+    if(m==="echo")return x>.001 || y>.001;
+    if(m==="colour")return x<.999 || y>.001;
+    return y>.001;
   }
   function route(i){
     const strip=App.P.rack.strips[i];let changed=false;
@@ -183,7 +193,13 @@
     if(!root)return;
     const el=a=>controls.querySelector('[data-sound="'+a+'"]');
     if(!puck.dataset.band){puck.dataset.band="1";puck.innerHTML=svg(marks.band);}
-    for(const b of controls.querySelectorAll("[data-mode]"))b.setAttribute("aria-pressed",String(b.dataset.mode===mode));
+    // The scene shown is pressed; every scene that is heard has a lit lamp, so an echo left on stays in sight from the
+    // carousel too, and it is said to a screen reader.
+    for(const b of controls.querySelectorAll("[data-mode]")){
+      const on=heard(b.dataset.mode),label=rooms[b.dataset.mode].label+(on?" · zapnuto":"");
+      b.setAttribute("aria-pressed",String(b.dataset.mode===mode));b.classList.toggle("ks-on",on);
+      if(b.getAttribute("aria-label")!==label)b.setAttribute("aria-label",label);
+    }
     const play=el("play"),playing=App.Seq.playing;
     if(play && play.dataset.playing!==String(playing)){const label=playing?"Zastavit":"Přehrát";play.innerHTML=face(playing?"stop":"play",label);play.dataset.playing=playing;play.setAttribute("aria-label",label);}
     const cfg=config();root.style.setProperty("--room",cfg.colour);pad.dataset.room=mode;
@@ -233,9 +249,10 @@
     '<div class="ks-axis ks-axis-y" aria-hidden="true"></div><div class="ks-axis ks-axis-x" aria-hidden="true"></div></div></div>';
   // What the room acts on is always the same: the whole band, the whole song. It is said, not chosen.
   const heading='<div class="ks-heading"><span class="ks-family">'+svg(marks.band)+'</span><span class="ks-target"><strong class="ks-target-name">Celá kapela</strong><small class="ks-scope-name">Celá písnička</small></span></div>';
-  const restore=key("reset","Obnovit efekt","reset");
+  // It takes the shown scene back to rest: that effect is off. The lamps on the scene keys say which are still on.
+  const restore=key("reset","Vypnout efekt","off");
   const inlineFace='<div class="ks-shell">'+heading+modes+surface+'<div class="ks-inline-tools">'+restore+key("expand","Zvětšit","expand",'data-k="sound"')+'</div></div>';
-  const fullFace='<div class="ks-shell"><header class="ks-head"><div class="ks-players">'+key("back","K rytmu","back")+heading+'</div>'+
+  const fullFace='<div class="ks-shell"><header class="ks-head"><div class="ks-players">'+key("back","K notám","notes")+heading+'</div>'+
     modes+'<div class="ks-transport">'+key("play","Přehrát","play")+'</div></header><div class="ks-body">'+surface+
     '<aside class="ks-monitors"><div class="ks-screen"><span>Zvuková vlna</span><canvas data-kid-screen="wave" role="img" aria-label="Živá zvuková vlna"></canvas></div><div class="ks-screen"><span>Hluboké a vysoké tóny</span><canvas data-kid-screen="bands" role="img" aria-label="Hluboké a vysoké tóny ve zvuku"></canvas></div>'+key("freeze","Zastavit obraz","freeze")+'</aside></div>'+
     '<footer class="ks-foot"><div class="ks-echo-controls">'+key("time","Rozestup ozvěn","time")+key("repeat","Počet ozvěn","repeat")+'</div><div class="ks-tools">'+restore+'</div></footer></div>';
@@ -277,5 +294,10 @@
     detach();mode="echo";frozen=false;
   }
   window.addEventListener("blur",release);
+  // Escape leaves the larger room for the notes, as it leaves the stage and the screens up close.
+  window.addEventListener("keydown",e=>{
+    if(e.key!=="Escape" || !root || compact || e.defaultPrevented || document.querySelector("dialog[open]"))return;
+    e.preventDefault();release();ui.back();
+  });
   App.KidsSound={open,close,paint,frame,release,dropPicture,read:()=>({mode,place:read()}),setMode:m=>{if(rooms[m]){mode=m;ui?.paint();}}};
 })();

@@ -7,38 +7,46 @@
   const selector=(name,items)=>h("select",{"aria-label":name},items.map(([v,text])=>h("option",{value:v,text})));
   const row=(...items)=>h("div.arr-row",null,...items);
   const ranges=P=>App.Conductor.layout(P,P.chain);
-  function apply(P,draft,first){
-    const running=App.Seq.playing;
-    if(running)App.Seq.stop();
+  // A slot added, moved or taken out (keep) while a pattern loops on its own, or launched clips play, does not touch
+  // what plays: the loop runs on and song mode stays as it was. Only while nothing plays does a first slot turn it on.
+  function apply(P,draft,first,keep=false){
+    const running=App.Seq.playing, restart=running && (!keep || App.Seq.songOn());
+    if(restart)App.Seq.stop();
     const wasEmpty=!P.chain.length;
     for(const k of ["chain","arrangement","harmony","audio","performance","scenes","songCurves","pats","tracks"])if(draft[k])P[k]=draft[k];
     App.Conductor.settle(P); // a tempo or meter set on bar 1 is the project's own BPM and SIG
-    if(!P.chain.length || wasEmpty)P.song=Number(!!P.chain.length);
+    if(!P.chain.length || wasEmpty)P.song=restart || !running ? Number(!!P.chain.length) : 0;
     App.Seq.startAt(App.clamp(first,0,Math.max(0,P.chain.length-1)));
     App.commit();App.refresh();
-    if(running)App.Seq.play();
+    if(restart)App.Seq.play();
   }
   const entries=P=>P.chain.map((p,old)=>({p,old}));
   function change(transform,start) {
     const P=App.P,draft=copy(P), order=entries(P);transform(order);
-    try{App.Arrangement.relocate(draft,order);apply(P,draft,start(order));}
-    catch(e){App.UI.msg(e.message);}
+    try{App.Arrangement.relocate(draft,order);apply(P,draft,start(order),true);return true;}
+    catch(e){App.UI.msg(e.message);return false;}
   }
+  // What PLAY does after an edit of the chain, said with it: a mode that changed, a loop that goes on, a restart.
+  const after=(P,wasOn,playing)=>!wasOn && App.Seq.songOn() ? " · SONG MODE ON · PLAY STARTS AT SLOT "+pad(App.Seq.start())
+    : wasOn && !App.Seq.songOn() ? " · THE SONG IS EMPTY · PLAY LOOPS PATTERN "+App.PATS[P.sel.p]
+    : !playing ? "" : App.Seq.songOn() ? " · THE SONG PLAYS FROM SLOT "+pad(App.Seq.start())
+    : P.performance.source==="arrangement" ? " · PATTERN "+App.PATS[App.Seq.pat()]+" KEEPS LOOPING · SONG = PLAY THE SONG" : "";
   function insert(at,p) {
-    const P=App.P, start=App.Seq.start(), i=Math.min(at,P.chain.length);
+    const P=App.P, start=App.Seq.start(), i=Math.min(at,P.chain.length), wasOn=App.Seq.songOn(), playing=App.Seq.playing;
     if(P.chain.length>=limit){App.UI.msg("SONG IS FULL · 32 SLOTS");return;}
-    change(order=>order.splice(i,0,{p}),()=>start ? start+Number(i<=start) : 0);
+    if(change(order=>order.splice(i,0,{p}),()=>start ? start+Number(i<=start) : 0))App.UI.msg("ADDED "+App.PATS[p]+" TO SONG · SLOT "+pad(i)+after(App.P,wasOn,playing));
   }
   function move(from,to) {
     if(from===to || App.P.chain[from]==null)return;
-    const start=App.Seq.start();
-    change(order=>{const item=order.splice(from,1)[0];order.splice(Math.min(to,order.length),0,item);},order=>order.findIndex(e=>e.old===start));
+    const start=App.Seq.start(), wasOn=App.Seq.songOn(), playing=App.Seq.playing, to2=Math.min(to,App.P.chain.length-1);
+    if(change(order=>{const item=order.splice(from,1)[0];order.splice(Math.min(to,order.length),0,item);},order=>order.findIndex(e=>e.old===start)))
+      App.UI.msg("SLOT "+pad(from)+" MOVED TO "+pad(to2)+after(App.P,wasOn,playing));
   }
   // Taking a slot out closes the gap: everything on the song ruler after it moves earlier with it.
   function remove(at) {
     if(App.P.chain[at]==null)return;
-    const start=App.Seq.start();
-    change(order=>order.splice(at,1),()=>Math.max(0,start-Number(at<start)));
+    const start=App.Seq.start(), wasOn=App.Seq.songOn(), playing=App.Seq.playing, rest=!!App.P.arrangement?.slots?.[at]?.rest, name=rest ? "EMPTY BARS" : App.PATS[App.P.chain[at]];
+    if(change(order=>order.splice(at,1),()=>Math.max(0,start-Number(at<start))))App.UI.msg("SLOT "+pad(at)+" ("+name+") REMOVED FROM THE SONG"+after(App.P,wasOn,playing));
   }
 
   function chart(canvas,P,first,last,onPick,onMove) {

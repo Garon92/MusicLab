@@ -181,10 +181,15 @@
       for (let lag = 1; lag <= hi + 1; lag++) nsdf[lag] = nsd(dec, lag, win, 1);
       let best = 0, i = 1;
       while (i < hi && nsdf[i] > 0) i++; // skip the zero-lag lobe
-      const peaks = [];
-      for (; i < hi; i++) if (nsdf[i] > 0 && nsdf[i] > nsdf[i - 1] && nsdf[i] >= nsdf[i + 1]) { peaks.push(i); if (nsdf[i] > best) best = nsdf[i]; }
+      // Each peak is judged by its height between the integer lags (a parabola through its three samples): a bright
+      // note's first peak, sampled off its top on the decimated copy, fell below the 93% bar and read an octave low.
+      const peaks = [], tops = [];
+      for (; i < hi; i++) if (nsdf[i] > 0 && nsdf[i] > nsdf[i - 1] && nsdf[i] >= nsdf[i + 1]) {
+        const a = nsdf[i - 1], b = nsdf[i], c = nsdf[i + 1], d = a - 2 * b + c, top = d < 0 ? b - ((a - c) * (a - c)) / (8 * d) : b;
+        peaks.push(i); tops.push(top); if (top > best) best = top;
+      }
       if (best < 0.8) return 0;
-      const coarse = peaks.find((k) => nsdf[k] >= best * 0.93) * DEC, span = N - coarse - DEC - 4;
+      const coarse = peaks[tops.findIndex((t) => t >= best * 0.93)] * DEC, span = N - coarse - DEC - 4;
       let p = coarse, top = -1;
       for (let lag = coarse - DEC; lag <= coarse + DEC; lag++) { const v = nsd(buf, lag, span, 2); if (v > top) { top = v; p = lag; } }
       const a = nsd(buf, p - 1, span, 2), c = nsd(buf, p + 1, span, 2), d = a - 2 * top + c;
@@ -371,6 +376,7 @@
       redrawStatic(true); sync();
     }
 
-    return { build, frame, resize, source, sync, reset, mode: () => mode };
+    // pitch: the detector behind the PITCH readout, for tests that measure it on a rendered note.
+    return { build, frame, resize, source, sync, reset, mode: () => mode, pitch };
   })();
 })();

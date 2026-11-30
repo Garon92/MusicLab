@@ -219,7 +219,8 @@
       return [controls,...(isTrack?[]:[h("p.rack-note",{text:"Inputs · "+(members || "No tracks assigned")})]),
         section("Insert chain",...insertEditor(c.chain,draw,isTrack && btn("Parametric EQ…","Edit the post-insert spectrum and parametric bands",() => App.ParametricEQ.open(i)))),
         section("Split after inserts",topology,...paths),
-        section("Sidechain compressor",side,...(c.key === "mic" ? [h("p.dlg-tip",{text:"A MIC KEY NEEDS THE LIVE INPUT · OPEN IN IN SIGNAL"})] : []))];
+        section("Sidechain compressor",side,h("p.dlg-tip",{text:c.key === "mic" ? "A MIC KEY NEEDS THE LIVE INPUT · OPEN IN IN SIGNAL"
+          : "WHERE THIS CHANNEL GOES, AND ITS INSERTS, SPLIT AND SIDECHAIN"}))];
     });
   }
   const crcTable = Uint32Array.from({length:256},(_,i) => {

@@ -124,6 +124,11 @@
     reveal(list);
   }, { passive: false });
 
+  // A dialog covers the status line: what an action in it did is said in its own strip for a while.
+  const note = (dlg, text) => {
+    dlg.dataset.notice = text; clearTimeout(dlg._warnT);
+    dlg._warnT = setTimeout(() => { delete dlg.dataset.notice; App.UI.tip(); }, 6000); App.UI.tip();
+  };
   // Every dialog is framed the same way: its name on the left, the way out on the right.
   function frame(node, title) {
     // An editor that works on a draft sets node.dirty to say what closing would lose. The first try to leave says so in
@@ -151,10 +156,6 @@
       if (!(e.ctrlKey || e.metaKey) || e.altKey || (k !== "z" && k !== "y") || e.defaultPrevented) return;
       if (e.target.matches?.("textarea, input:not([type=checkbox], [type=range], [type=radio])")) return; // text being typed has its own undo
       e.preventDefault();
-      const note = (dlg, text) => {
-        dlg.dataset.notice = text; clearTimeout(dlg._warnT);
-        dlg._warnT = setTimeout(() => { delete dlg.dataset.notice; App.UI.tip(); }, 6000); App.UI.tip();
-      };
       const back = k === "z" && !e.shiftKey, again = node.again;
       if (!again) return note(node, "UNDO WORKS ON THE CONSOLE · CLOSE THIS FIRST, THEN CTRL/CMD Z");
       if (!(back ? App.canUndo() : App.canRedo())) return note(node, back ? "NOTHING TO UNDO" : "NOTHING TO REDO");
@@ -219,7 +220,8 @@
       const button = btn(action.label, action.tip || action.label, () => node.close(action.id), action.primary ? "confirm-action" : "");
       buttons.append(button);
     });
-    content.append(list, buttons, h("p.dlg-tip", { text: "CHECK WHAT WILL CHANGE · THE THICK BUTTON GOES AHEAD · CANCEL OR ESC LEAVES IT AS IT IS" }));
+    // Short enough for the strip of this narrow dialog at every size: the rows above already say what will change.
+    content.append(list, buttons, h("p.dlg-tip", { text: "THE THICK BUTTON GOES AHEAD · CANCEL OR ESC CHANGES NOTHING" }));
     node.append(content);
     const result = new Promise(resolve => node.addEventListener("close", () => resolve(node.returnValue || null), { once: true }));
     node.showModal();
@@ -233,5 +235,5 @@
       new MutationObserver(() => addToggle(id)).observe(document.getElementById(id), {childList:true});
     }
   }
-  App.Workspace = { init, focus, focused: () => focused, begin, decide, attend, frame };
+  App.Workspace = { init, focus, focused: () => focused, begin, decide, attend, frame, note };
 })();

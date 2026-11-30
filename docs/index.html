@@ -6,14 +6,22 @@
     <meta name="theme-color" content="#020403" />
     <meta name="description" content="Single-screen music console: sequencer, synth, drums, sampler, mixer, signal analysis." />
     <title>MUSICLAB</title>
+    <!-- A link to the site is most often a child's song from Pocket Band: its preview in a chat shows the band. -->
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Pocket Band" />
+    <meta property="og:description" content="Dětské hudební studio s obrázky. Poslechni si písničku, nebo slož vlastní." />
+    <meta property="og:image" content="https://garon92.github.io/MusicLab/assets/pocket-band.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
     <link rel="icon" href="./assets/mark.svg" type="image/svg+xml" />
-    <!-- When the kids' face will open, its paper goes down before the first frame: the console never flashes under it. -->
-    <script>try{if(new URLSearchParams(location.search).has("kids")||/^#s(ong=)?[ABJzj]/.test(location.hash)||localStorage.getItem("musiclab.kids.v1.mode")==="kids")document.documentElement.classList.add("face-kids")}catch(e){}</script>
+    <!-- When the kids' face will open, its paper goes down before the first frame: the console never flashes under it.
+         A song link is read as kids.js reads it: #s and a format letter (or #song= and z or j), then base64url. -->
+    <script>try{if(new URLSearchParams(location.search).has("kids")||/^#s(?:[ABJ]|ong=[zj])[\w-]/.test(location.hash)||localStorage.getItem("musiclab.kids.v1.mode")==="kids")document.documentElement.classList.add("face-kids")}catch(e){}</script>
     <link rel="stylesheet" href="./assets/fonts/fonts.css?v=4e1bcf0d02" />
-    <link rel="stylesheet" href="./style.css?v=5315a989e2" />
+    <link rel="stylesheet" href="./style.css?v=1c766bd3b5" />
     <link rel="stylesheet" href="./compact.css?v=5ccc4c3f65" />
     <link rel="stylesheet" href="./dialog.css?v=59a747c622" />
-    <link rel="stylesheet" href="./kids.css?v=bfdfc2faeb" />
+    <link rel="stylesheet" href="./kids.css?v=3bd3a0762e" />
   </head>
   <body>
     <div id="app">
@@ -28,27 +36,27 @@
     <main id="kids-root" lang="cs" hidden aria-label="Dětská hudební laboratoř"><div id="kids-band"></div><section id="kids-sound" hidden aria-label="Hraní se zvukem"></section></main>
     <input type="file" id="file" hidden />
     <noscript>MUSICLAB NEEDS JAVASCRIPT</noscript>
-    <script src="./js/core.js?v=a9a5a8ee2c"></script>
+    <script src="./js/core.js?v=829498aae4"></script>
     <script src="./js/conductor.js?v=f39fdbfe49"></script>
-    <script src="./js/ui.js?v=247c2b06e9"></script>
+    <script src="./js/ui.js?v=e69f540733"></script>
     <script src="./js/instrument-lab.js?v=5de8147d73"></script>
-    <script src="./js/instrument-design.js?v=e3a278935c"></script>
+    <script src="./js/instrument-design.js?v=adf7022991"></script>
     <script src="./js/engine.js?v=32227b2d8a"></script>
-    <script src="./js/seq.js?v=a0798aa8ef"></script>
-    <script src="./js/panels.js?v=9758d46631"></script>
-    <script src="./js/editor.js?v=5aaffea527"></script>
-    <script src="./js/signal.js?v=3fc0717521"></script>
-    <script src="./js/workspace.js?v=ee2c5c17af"></script>
-    <script src="./js/midi-import.js?v=abce56eb1e"></script>
-    <script src="./js/song.js?v=f221e8de87"></script>
+    <script src="./js/seq.js?v=3262655e8f"></script>
+    <script src="./js/panels.js?v=82d358d378"></script>
+    <script src="./js/editor.js?v=5760ee3bbf"></script>
+    <script src="./js/signal.js?v=6df35f6daf"></script>
+    <script src="./js/workspace.js?v=b88269963c"></script>
+    <script src="./js/midi-import.js?v=3472eee633"></script>
+    <script src="./js/song.js?v=4fc71fa397"></script>
     <script src="./js/patches.js?v=72fe151211"></script>
-    <script src="./js/automation.js?v=fb2acdd11b"></script>
+    <script src="./js/automation.js?v=4b608f1de7"></script>
     <script src="./js/operations.js?v=d307c34fd2"></script>
-    <script src="./js/phrases.js?v=ccab386926"></script>
+    <script src="./js/phrases.js?v=ab408378ef"></script>
     <script src="./js/rack-dsp.js?v=f726f25cf9"></script>
-    <script src="./js/mix-rack.js?v=8c02f52410"></script>
-    <script src="./js/performance.js?v=4133ded178"></script>
-    <script src="./js/groove.js?v=4859160802"></script>
+    <script src="./js/mix-rack.js?v=3ed4928ef5"></script>
+    <script src="./js/performance.js?v=3ad902ff24"></script>
+    <script src="./js/groove.js?v=1ef1bc5cef"></script>
     <script src="./js/harmony.js?v=12a41fe990"></script>
     <script src="./js/audio-dsp.js?v=a7c0fa7327"></script>
     <script src="./js/audio-studio.js?v=edde6adffe"></script>
@@ -63,20 +71,21 @@
     <script src="./js/signal-bench.js?v=da77b94723"></script>
     <script src="./js/note-rules.js?v=161e8a5af3"></script>
     <script src="./js/retrospective.js?v=7f3307cc98"></script>
-    <script src="./js/cycles.js?v=7c70022446"></script>
-    <script src="./js/song-curves.js?v=c54235b9da"></script>
-    <script src="./js/finder.js?v=963c98d6fb"></script>
-    <script src="./js/kids-store.js?v=7c0847a462"></script>
-    <script src="./js/kids-world.js?v=f1aa8db64e"></script>
-    <script src="./js/kids-music.js?v=51fc04ae15"></script>
+    <script src="./js/cycles.js?v=0afe34f501"></script>
+    <script src="./js/song-curves.js?v=8bdb1e934f"></script>
+    <script src="./js/finder.js?v=fe77080fdc"></script>
+    <script src="./js/kids-store.js?v=5f81dca20f"></script>
+    <script src="./js/kids-world.js?v=6eb3593471"></script>
+    <script src="./js/kids-music.js?v=d5f086b4b2"></script>
     <script src="./js/kids-link.js?v=c2455273f7"></script>
     <script src="./js/kids-pictures.js?v=59075d4a43"></script>
-    <script src="./js/kids-stage.js?v=2d0365dfaf"></script>
-    <script src="./js/kids-view.js?v=68e0a307db"></script>
-    <script src="./js/kids-scopes.js?v=51d924c99c"></script>
-    <script src="./js/kids-sound.js?v=d5dbbce32e"></script>
-    <script src="./js/kids-stamp.js?v=67fcd13888"></script>
-    <script src="./js/kids.js?v=e421e5b5d0"></script>
-    <script src="./js/main.js?v=f5447d0b1a"></script>
+    <script src="./js/kids-stage.js?v=8d0ddbb890"></script>
+    <script src="./js/kids-view.js?v=0976ff71e7"></script>
+    <script src="./js/kids-scopes.js?v=5020da3105"></script>
+    <script src="./js/kids-sound.js?v=b9e665aad2"></script>
+    <script src="./js/kids-stamp.js?v=266cd1cdf4"></script>
+    <script src="./js/kids.js?v=7c9739ca53"></script>
+    <script src="./js/kids-touch.js?v=27e7e31661"></script>
+    <script src="./js/main.js?v=999d01c7a9"></script>
   </body>
 </html>

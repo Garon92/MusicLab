@@ -25,7 +25,9 @@
     if(capture.hasPointerCapture(id))capture.releasePointerCapture(id);
   }
   function start(e){
-    if(drag && drag.id!==e.pointerId)reset(true);
+    // Another finger calls off this pointer's drag. Only a drag that had lifted loses its click: a finger that only
+    // rested on a picture is still a tap when it lets go (kids-touch.js gives it the click the browser keeps back).
+    if(drag && drag.id!==e.pointerId)reset(!!drag.ghost);
     const secondary=e.pointerType==="mouse" && (e.button===2 || (e.button===0 && e.ctrlKey));
     if((e.button!==0 && !secondary) || !e.isPrimary)return;
     blockedClick=null;

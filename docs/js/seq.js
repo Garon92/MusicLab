@@ -223,6 +223,7 @@
       App.MidiIO?.clock(E.ctx,nextT,sd);
       const meter=C().position(P,cursor);
       if(P.click && meter.inside%meter.beatSteps===0) E.click(t,meter.inside===0);
+      App.Kids?.pulse?.(E,t,meter); // the kids' face ticks the beat while a child plays pictures into a piece
       q.push({...frame,...meter,t,straightTime:nextT,absoluteStep:cursor,runStep,sd,span:sd+swingOf(P,phase+1,duration(P,cursor+1))-swingOf(P,phase,sd)});
       cursor++;runStep++;nextT+=sd;
     }

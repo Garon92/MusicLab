@@ -226,11 +226,19 @@ canvas { display: block; }
 
 /* ── what a thing looks like says what the pointer does with it ──
    frame = press · bar underneath = drag or wheel · list mark = opens a list · lamp = switch · grip = pick it up */
-.pm.en .v::after, .bt.mnu::after {
+.pm.en .v::after, .bt.mnu::after, .mx-k::after {
   content: ""; display: inline-block; flex: none; width: 0.62rem; height: 0.31rem; margin-left: 0.55rem; vertical-align: 0.16rem;
   background: conic-gradient(from -45deg at 50% 100%, currentColor 0 90deg, transparent 0); opacity: 0.55;
 }
-.pm.en:hover .v::after, .bt.mnu:hover::after { opacity: 1; }
+.pm.en:hover .v::after, .bt.mnu:hover::after, .mx-k:hover::after { opacity: 1; }
+/* A module's cell is one narrow column: a six-letter choice (SQUARE, CUTOFF, RANDOM, SAMPLE) and the mark after it
+   were wider than the cell, and the mark was cut. There the mark stands at the right end of the name line. */
+.md-g .pm.en .v::after { display: none; }
+.md-g .pm.en .l::after {
+  content: ""; position: absolute; right: 0; top: 50%; width: 0.62rem; height: 0.31rem; margin-top: -0.155rem;
+  background: conic-gradient(from -45deg at 50% 100%, currentColor 0 90deg, transparent 0); color: var(--t1); opacity: 0.55;
+}
+.md-g .pm.en:hover .l::after { opacity: 1; }
 .bt.tog::before, .pm.bo .v::before { content: ""; flex: none; width: 0.5rem; height: 0.5rem; margin-right: 0.55rem; border: 1px solid currentColor; }
 .pm.bo .v::before { display: inline-block; vertical-align: 0.08rem; }
 .bt.tog.on::before, .bt.tog[aria-pressed=true]::before, .pm.bo.on .v::before { background: currentColor; }

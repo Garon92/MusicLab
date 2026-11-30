@@ -191,7 +191,7 @@
     const low = number("Minimum percent",settings.low,0,100), high = number("Maximum percent",settings.high,0,100);
     const steps = App.Live.length(App.P,App.P.sel.t,App.P.sel.p), maxCycles = Math.max(1,Math.min(16,Math.floor(steps/2)));
     if(steps===1){
-      for(const option of shape.options)option.disabled=!["rise","fall"].includes(option.value);
+      for(const option of shape.options){option.disabled=!["rise","fall"].includes(option.value);option.dataset.why="A ONE-STEP CLIP HAS ROOM FOR A RISE OR A FALL";}
       if(shape.selectedOptions[0]?.disabled)shape.value="rise";
     }
     const cycles = number("Cycles",Math.min(settings.cycles,maxCycles),1,maxCycles);

@@ -109,7 +109,7 @@
   let stage,stageFloor,stageRiser,stageOn=false,stageMembers=new Map(),stageKeys=[],stageList=[],lastBeat="",lastResting="";
   const stageSize=new ResizeObserver(()=>{if(stageOn&&stageList.length)App.KidsStage.arrange(stageFloor,stageList,stageRiser);});
   // The sound up close: a tap on the header's screens swaps the notes for eight screens (kids-scopes.js draws seven).
-  let scopes,bandMeter,scopesOn=false;
+  let scopes,bandMeter,scopesOn=false,lastMeter=0;
   const SCREENS=[["scope","Vlna","Zvuková vlna zblízka"],["spectrum","Hloubky a výšky","Hluboké a vysoké tóny ve zvuku"],["waterfall","Vodopád","Hluboké a vysoké tóny v čase, nové vpravo"],["keys","Tóny","Které tóny zní, na klávesách"],
     ["rhythm","Rytmus","Jak silně zní každá z osmi dob dílku"],["loudness","Síla zvuku","Jak silně kapela hrála v posledních vteřinách"],["stereo","Vlevo a vpravo","Odkud zvuk zní, zleva nebo zprava"],["band","Kdo hraje","Jak nahlas hraje každý hudebník a sada"]];
   const reduced=matchMedia("(prefers-reduced-motion: reduce)");
@@ -264,12 +264,15 @@
   }
   function flash(type,subject){
     if(!host||!type||pageKind==="shelf"||pageKind==="replace")return;
-    const messages={linked:["share","Písnička z odkazu je otevřená"],kept:["shelf","Rozdělaná písnička je na poličce"],saved:["star","Písnička uložena"],restored:["shelf","Písnička je zpátky"],recorded:["mic","Hlas nahrán"],error:["warn","Akce se nepovedla"],micError:["mic","Mikrofon není dostupný"],quiet:["mic","Nebyl slyšet žádný hlas"]};
+    const messages={linked:["share","Písnička z odkazu je otevřená"],kept:["shelf","Rozdělaná písnička je na poličce"],updated:["shelf","Změny jsou uložené na poličce"],saved:["star","Písnička uložena"],restored:["shelf","Písnička je zpátky"],recorded:["mic","Hlas nahrán"],
+      downloaded:["download","Písnička je stažená"],downloadFailed:["warn","Stažení se nepovedlo"],error:["warn","Akce se nepovedla"],badLink:["share","Odkaz na písničku je neúplný"],
+      micError:["mic","Mikrofon není dostupný"],micDenied:["mic","Mikrofon je zakázaný: povolte ho v prohlížeči"],quiet:["mic","Nebyl slyšet žádný hlas"]};
     const [mark,message]=type==="erased"?["erase","Vymazáno · "+subject]:messages[type]||["check","Hotovo"];
-    toast.innerHTML=icon(mark);element("span","",toast).textContent=message;toast.classList.toggle("bad",["error","micError","quiet"].includes(type));toast.classList.remove("visible");
+    const bad=["error","micError","micDenied","quiet","badLink","downloadFailed"].includes(type),long=bad||type==="kept"||type==="updated";
+    toast.innerHTML=icon(mark);element("span","",toast).textContent=message;toast.classList.toggle("bad",bad);toast.classList.remove("visible");
     void toast.offsetWidth;toast.classList.add("visible");clearTimeout(toastTimer);
-    const bad=["error","micError","quiet"].includes(type);toast.classList.toggle("long",bad||type==="kept");
-    toastTimer=setTimeout(()=>toast?.classList.remove("visible"),bad||type==="kept"?3200:1000);
+    toast.classList.toggle("long",long);
+    toastTimer=setTimeout(()=>toast?.classList.remove("visible"),long?3200:1000);
   }
   function show(kind,trigger){
     if(!model)return;
@@ -281,7 +284,7 @@
   }
   function closePanel(){
     if(!pageKind)return;
-    stops();pageKind="";dialogSignature="";chainSlots=[];modal.hidden=true;modal.replaceChildren();deck.inert=false;
+    stops();pageKind="";pending=null;shelfNote=null;dialogSignature="";chainSlots=[];modal.hidden=true;modal.replaceChildren();deck.inert=false;
     if(lastFocus?.isConnected)lastFocus.focus({preventScroll:true});lastFocus=null;
   }
   function makeHeader(name,graphic){
@@ -299,42 +302,71 @@
     const pictures=item.sounds.map(sound=>typeof sound==="string"?App.KidsPictures.sound(sound):character(sound,item.costumes[sound])).join("");
     return '<span class="kv-sleeve" aria-hidden="true" style="--sleeve:'+colour[i]+'"><span class="kv-disc"></span><span class="kv-cover"><span class="kv-cover-pictures">'+(pictures||icon("sheet"))+'</span><span class="kv-song-print">'+bars+'</span></span></span>';
   }
-  let replaceAt=-1,replaceTarget=null;
+  // pending: what waits while the shelf asks where unsaved work goes (a new song, another cover or a link).
+  // shelfNote: what the shelf last said in answer to a tap (a new name, a link to copy, how to hold a button). It is
+  // part of what the status line shows on its own page, so a repaint keeps it, until the next message replaces it.
+  let replaceAt=-1,replaceTarget=null,pending=null,shelfNote=null;
+  function note(text,link){shelfNote={text,link,page:pageKind};const s=modal.querySelector(".kv-song-status");if(s)updateShelfStatus(s);}
   function songAction(parent,text,key,picture,action,cls=""){
     return button(parent,text,key,icon(picture)+'<span>'+text+'</span>',action,"kv-song-action "+cls);
   }
+  // The name a cover shows: the song's own, or the pictures it plays most ("Kráva a ovce"); "" when it has neither.
+  function songTitle(item){
+    if(!item)return "";
+    if(item.name && !["POCKET BAND","UNTITLED"].includes(item.name))return item.name;
+    return item.sounds.map(sound=>typeof sound==="string"?soundLabels[sound]:partLabel(sound)).map((name,index)=>index?name.toLocaleLowerCase("cs"):name).join(" a ");
+  }
+  // Unsaved work has no free place on the shelf: the shelf asks where it goes, and the action waits for the answer.
+  function keep(action,arg){
+    if(!model)return;
+    pending={action,arg};replaceAt=-1;replaceTarget=null;shelfNote=null;
+    if(!pageKind){show("replace");return;}
+    pageKind="replace";dialogSignature="";renderPanel();modal.querySelector('[data-k="back"]')?.focus({preventScroll:true});
+  }
+  // The action that waited, carried out: "kept" once the work is on the shelf, "discard" when it is let go.
+  function resume(choice){
+    const next=pending;if(!next)return false;
+    return next.action==="new"?call("new",choice):call(next.action,next.arg,choice);
+  }
   function shelfPanel(shelf){
-    const replace=pageKind==="replace";
-    const inner=makeHeader(replace?"Vyber písničku k přepsání":"Moje písničky","shelf");
+    const replace=pageKind==="replace",keeping=replace&&!!pending;
+    const inner=makeHeader(keeping?"Kam dát rozdělanou písničku?":replace?"Vyber písničku k přepsání":"Moje písničky","shelf");
     const actions=element("div","kv-song-actions",inner);
     const firstFree=shelf.findIndex(item=>!item);
     if(replace){
-      songAction(actions,"Zrušit","cancelReplace","back",()=>{pageKind="shelf";renderPanel();modal.querySelector('[data-k="save"]').focus();});
+      // Asked about unsaved work, Zrušit leaves everything as it was and drops the action that waited.
+      songAction(actions,"Zrušit","cancelReplace","back",()=>{
+        if(keeping){closePanel();return;}
+        pageKind="shelf";renderPanel();modal.querySelector('[data-k="save"]').focus();
+      });
       if(replaceAt>=0 && replaceTarget===shelf[replaceAt]){
         songAction(actions,"Přepsat písničku "+(replaceAt+1),"confirmReplace","keep",()=>{
-          if(call("saveTo",replaceAt,replaceTarget)){pageKind="shelf";renderPanel();modal.querySelector('[data-k="save"]').focus();}
+          if(!call("saveTo",replaceAt,replaceTarget))return;
+          if(keeping){if(resume("kept"))closePanel();return;}
+          pageKind="shelf";renderPanel();modal.querySelector('[data-k="save"]').focus();
         },"kv-save");
+      }
+      if(keeping){
+        // Letting the work go is a hold, as Smazat is: a tap only shakes the button.
+        const drop=songAction(actions,"Zahodit","discardWork","trash",null,"kv-discard-song");
+        hold(drop,1200,()=>{nudge(drop);note("Podrž Zahodit, až se kruh zaplní.");},()=>{if(resume("discard"))closePanel();});
+        label(drop,"Zahodit rozdělanou písničku · podržet");
       }
     }else{
       songAction(actions,model.slot>=0?"Uložit změny":"Uložit písničku","save","keep",()=>{
         if(model.slot>=0 || firstFree>=0){call("save");return;}
-        replaceAt=-1;replaceTarget=null;pageKind="replace";renderPanel();modal.querySelector('[data-k="slot"]')?.focus();
+        replaceAt=-1;replaceTarget=null;pending=null;pageKind="replace";renderPanel();modal.querySelector('[data-k="slot"]')?.focus();
       },"kv-save");
       songAction(actions,"Nová písnička","new","newSong",()=>{if(call("new"))closePanel();});
       // The open song: its name, its sound as a file, and a link that opens it anywhere.
-      const status=()=>modal.querySelector(".kv-song-status");
-      songAction(actions,"Přejmenovat","rename","rename",()=>renameRow(inner,status),"kv-rename-song");
-      const down=songAction(actions,"Stáhnout","download","download",async()=>{
-        down.disabled=true;status().textContent="Připravuji zvuk…";
-        try{const file=await call("download");status().textContent="Staženo: "+file;}catch{status().textContent="Stažení se nepovedlo.";}
-        finally{if(down.isConnected)down.disabled=false;}
-      },"kv-download-song");
-      label(down,"Stáhnout písničku jako zvuk");
+      songAction(actions,"Přejmenovat","rename","rename",()=>renameRow(inner),"kv-rename-song");
+      // The file is made in kids.js, which says when it is ready: the shelf may be closed meanwhile.
+      const down=songAction(actions,"Stáhnout","download","download",()=>{shelfNote=null;void call("download");},"kv-download-song");
+      down.disabled=!!model.downloading;label(down,"Stáhnout písničku jako zvuk");
       const share=songAction(actions,"Sdílet","share","share",async()=>{
         const got=await call("share");if(!got)return;
-        const s=status();s.replaceChildren();
-        element("span","",s).textContent=got.copied?"Odkaz je zkopírovaný. Kdo ho otevře, uslyší tuhle písničku (bez nahraného hlasu).":"Zkopíruj si odkaz:";
-        if(!got.copied){const field=element("input","kv-share-link",s);field.readOnly=true;field.value=got.link;label(field,"Odkaz na písničku");field.select();}
+        if(got.copied)note("Odkaz je zkopírovaný. Kdo ho otevře, uslyší tuhle písničku (bez nahraného hlasu).");
+        else note("Zkopíruj si odkaz:",got.link);
       },"kv-share-song");
       label(share,"Sdílet písničku odkazem");
       if(model.lastRemoval>=0){
@@ -351,21 +383,21 @@
     for(const [i,item] of shelf.entries()){
       if(!item)continue;
       const card=element("div","kv-song-card",list),number="Písnička "+(i+1);
-      const names=item.sounds.map(sound=>typeof sound==="string"?soundLabels[sound]:partLabel(sound));
-      const custom=item.name && !["POCKET BAND","UNTITLED"].includes(item.name);
-      const title=custom?item.name:names.map((name,index)=>index?name.toLocaleLowerCase("cs"):name).join(" a ");
+      const title=songTitle(item);
       const name=title?number+" · "+title:number;
+      // The cover a child chose to open is not offered for overwriting by the work it replaces.
+      const opening=keeping && pending.action==="load" && pending.arg===i;
       card.classList.toggle("kv-current-song",model.slot===i);
       const b=button(card,(replace?"Vybrat k přepsání: ":"Otevřít: ")+name,"slot",sleeve(i,item),null,"kv-slot filled");
-      b.dataset.index=i;pressed(b,replace?replaceAt===i:model.slot===i);
+      b.dataset.index=i;pressed(b,replace?replaceAt===i:model.slot===i);b.disabled=opening;
       const info=element("span","kv-song-info",b);
       element("strong","",info).textContent=title?(i+1)+" · "+title:number;
-      element("span","",info).textContent=replace?"Vybrat":model.slot===i?"Otevřít znovu":"Otevřít";
+      element("span","",info).textContent=opening?"Otevře se":replace?"Vybrat":model.slot===i?"Otevřít znovu":"Otevřít";
       if(replace){b.onclick=()=>{replaceAt=i;replaceTarget=item;renderPanel();modal.querySelector('[data-k="confirmReplace"]')?.focus();};}
       else{
         hold(b,2000,()=>{if(call("load",i))closePanel();},()=>{closePanel();call("import",i);});
         const trash=songAction(card,"Smazat","removeSlot","trash",null,"kv-remove-song");
-        hold(trash,1200,()=>{nudge(trash);const s=modal.querySelector(".kv-song-status");if(s)s.textContent="Podrž Smazat, až se kruh zaplní.";},()=>{
+        hold(trash,1200,()=>{nudge(trash);note("Podrž Smazat, až se kruh zaplní.");},()=>{
           if(call("removeSlot",i,item))modal.querySelector('[data-k="restoreSlot"]')?.focus();
         });
         trash.dataset.index=i;label(trash,"Smazat: "+name+" · podržet");
@@ -380,12 +412,12 @@
     updateShelfStatus(status);
   }
   // A name typed in place: Enter or Hotovo keeps it, Escape or Zrušit leaves the old one.
-  function renameRow(inner,status){
+  function renameRow(inner){
     if(inner.querySelector(".kv-rename-row"))return;
     const row=element("div","kv-rename-row",inner),field=element("input","kv-rename-field",row);
     inner.insertBefore(row,inner.querySelector(".kv-shelf-grid"));
     Object.assign(field,{type:"text",maxLength:28,placeholder:"Název písničky",value:["POCKET BAND","UNTITLED"].includes(App.P.name)?"":App.P.name});label(field,"Název písničky");
-    const done=()=>{const name=field.value.trim();if(!name){field.focus();return;}row.remove();if(call("rename",name))status().textContent="Písnička se jmenuje "+name.toUpperCase().slice(0,28)+".";};
+    const done=()=>{const name=field.value.trim();if(!name){field.focus();return;}row.remove();if(call("rename",name))note("Písnička se jmenuje "+name.toUpperCase().slice(0,28)+".");};
     const cancel=()=>{row.remove();modal.querySelector('[data-k="rename"]')?.focus({preventScroll:true});};
     caption(button(row,"Uložit název","renameDone",icon("check"),done,"kv-save"),"Hotovo");
     caption(button(row,"Zrušit přejmenování","renameCancel",icon("back"),cancel),"Zrušit");
@@ -393,12 +425,24 @@
     field.focus();
   }
   function updateShelfStatus(status){
-    let next="";
-    if(model.feedback==="error")next="Písničky se nepodařilo změnit.";
+    let next="",link=null;
+    // A note is cleared by every message after it, so while there is one it is the latest thing said.
+    if(shelfNote?.page===pageKind)({text:next,link}=shelfNote);
+    else if(model.feedback==="error")next="Písničky se nepodařilo změnit.";
+    else if(model.feedback==="downloadFailed")next="Stažení se nepovedlo.";
+    else if(model.downloading)next="Připravuji zvuk…";
     else if(model.feedback==="restored")next="Písnička je zpátky.";
     else if(model.feedback==="saved" && model.slot>=0)next="Písnička "+(model.slot+1)+" je uložená.";
+    else if(model.downloaded)next="Staženo: "+model.downloaded;
+    else if(pageKind==="replace" && pending)next="Na poličce není volné místo. Vyber písničku, kterou nahradí, nebo podrž Zahodit.";
     else if(model.lastRemoval>=0)next="Písnička "+(model.lastRemoval+1)+" je smazaná.";
-    if(status.textContent!==next)status.textContent=next;
+    const shown=next+"\n"+(link||"");
+    if(status.dataset.shown!==shown){
+      status.dataset.shown=shown;status.replaceChildren();
+      if(next)element("span","",status).textContent=next;
+      if(link){const field=element("input","kv-share-link",status);field.readOnly=true;field.value=link;label(field,"Odkaz na písničku");field.select();}
+    }
+    const down=modal.querySelector('[data-k="download"]');if(down)down.disabled=!!model.downloading;
   }
   function renderPanel(){
     if(!pageKind || !model)return;
@@ -415,8 +459,12 @@
     dialogSignature=signature;chainSlots=[];
     if(pageKind==="wardrobe"){
       const inner=makeHeader("Zvuky nástroje · "+App.KidsView.partLabel(pageTrack),"spark"),list=element("div","kv-costumes",inner);
+      // The wardrobe stays open and each costume plays as it is tapped, so all four can be heard side by side;
+      // Zpátky keeps the last one chosen.
       for(let i=0;i<4;i++){
-        const b=button(list,App.KidsView.partLabel(pageTrack)+", zvuk "+(i+1),"costume",character(pageTrack,i),()=>{call("costume",pageTrack,i);closePanel();},"kv-costume");
+        const b=button(list,App.KidsView.partLabel(pageTrack)+", zvuk "+(i+1),"costume",character(pageTrack,i),()=>{
+          if(model.costumes?.[pageTrack]===i)call("hear",pageTrack,2);else call("costume",pageTrack,i);
+        },"kv-costume");
         b.dataset.index=i;b.style.setProperty("--part",colour[pageTrack]);pressed(b,model.costumes?.[pageTrack]===i);
       }
     }else if(onShelf){
@@ -591,7 +639,10 @@
     for(const i of [4,8,0,5,9,1,6,10,2,7,11,3]){
       const b=button(sources,(i>=4?"Vybrat sadu: ":"Vybrat nástroj: ")+partLabel(i),"track",'<span class="kv-character-wrap"></span><span class="kv-source-title">'+partLabel(i)+'</span><span class="kv-source-print" aria-hidden="true">'+ '<i></i>'.repeat(8)+'</span><i class="kv-source-lamp"></i>',null,"kv-musician");
       b.dataset.index=i;b.style.setProperty("--part",colour[i]);
-      if(i<4)hold(b,900,()=>call("track",i),()=>{pageTrack=i;show("wardrobe",b);});
+      if(i<4){
+        hold(b,900,()=>call("track",i),()=>{pageTrack=i;show("wardrobe",b);});
+        b.classList.add("kv-holdable");b.setAttribute("aria-description","Podrž pro další zvuky nástroje.");
+      }
       else b.addEventListener("click",()=>call("track",i));
       partButtons[i]=b;
     }
@@ -745,13 +796,13 @@
     mainButtons.erase.querySelector("small").textContent=(frameTrack>=4?"Celá sada":"Celý nástroj")+" · dílek "+letter(state.pattern);
     eraseTarget(mainButtons.erasePiece,String(state.pattern),()=>patternIcon(state.pattern),pieceName,"Vymazat všechny noty · "+pieceName,state.canErasePiece);
     eraseTarget(mainButtons.eraseSourceInBand,boardSource,()=>character(frameTrack,costume),partLabel(frameTrack)+" · A–D","Vymazat "+partLabel(frameTrack)+" ve všech dílcích A až D",state.canEraseSourceInBand);
-    const elapsedSignal=state.feedback;if(elapsedSignal && elapsedSignal!==lastFeedback)flash(typeof elapsedSignal==="string"?elapsedSignal:elapsedSignal.type);
+    const elapsedSignal=state.feedback;if(elapsedSignal && elapsedSignal!==lastFeedback){shelfNote=null;flash(typeof elapsedSignal==="string"?elapsedSignal:elapsedSignal.type);}
     lastFeedback=elapsedSignal;
     pressed(armButton,state.armed);
     for(let i=0;i<parts.length;i++){
       const c=state.costumes?.[i]||0,b=partButtons[i],wrap=b.querySelector(".kv-character-wrap");
       if(wrap.dataset.variant!==String(c)){wrap.innerHTML=character(i,c);wrap.dataset.variant=c;}
-      pressed(b,i===frameTrack);b.classList.toggle("populated",!!state.partHasNotes?.[i]);
+      pressed(b,i===frameTrack);b.classList.toggle("populated",!!state.partHasNotes?.[i]);b.classList.toggle("arriving",!!state.arriving?.[i]);
       const motif=state.partMotifs?.[i]||[],key=motif.join(",");
       if(b.dataset.motif!==key){
         b.dataset.motif=key;
@@ -810,9 +861,11 @@
       const resting=model.playing&&model.song&&f.pattern!=null?String(f.pattern):"";
       if(resting!==lastResting){lastResting=resting;for(const [key,m] of stageMembers)m.classList.toggle("resting",!!resting&&!stageKeys[+resting]?.has(key));}
     }
-    // Each bar jumps up with its strip and falls back slowly, as a level meter does.
+    // Each bar jumps up with its strip and falls back slowly, as a level meter does: by half in about 160 ms, at
+    // any frame rate.
+    const now=performance.now(),fall=.93**(App.clamp(now-(lastMeter||now),0,250)/16.7);lastMeter=now;
     if(scopesOn)for(const voice of bandMeter.children){
-      voice.shown=Math.max(App.clamp(Number(f.levels?.[+voice.dataset.part])||0,0,1),(voice.shown||0)*.93);
+      voice.shown=Math.max(App.clamp(Number(f.levels?.[+voice.dataset.part])||0,0,1),(voice.shown||0)*fall);
       const level=String(+voice.shown.toFixed(3));
       if(voice.style.getPropertyValue("--level")!==level){voice.style.setProperty("--level",level);voice.classList.toggle("on",+level>.04);}
     }
@@ -847,5 +900,5 @@
     stage=stageFloor=stageRiser=scopes=bandMeter=null;stageOn=scopesOn=false;stageMembers=new Map();stageKeys=[];stageList=[];lastBeat="";lastResting="";
     cells=[];partButtons=[];patternButtons=[];lights=[];chainSlots=[];pads=[];mainButtons={};
   }
-  App.KidsView={mount,render,frame,flash,unmount,historyPair,movePiece,insertPiece,removePiece,character,rowArt,rowName,partName:i=>parts[i],partColour:i=>colour[i],partLabel,rowLabel};
+  App.KidsView={mount,render,frame,flash,unmount,keep,songTitle,historyPair,icon,movePiece,insertPiece,removePiece,character,rowArt,rowName,partName:i=>parts[i],partColour:i=>colour[i],partLabel,rowLabel};
 })();
