@@ -155,6 +155,13 @@ async function checkLayout(page) {
 async function run(browserName, url) {
   const executablePath = process.env["MUSICLAB_" + browserName.toUpperCase() + "_PATH"];
   const browser = await browsers[browserName].launch({ headless: true, ...(executablePath && { executablePath }) });
+  // Playwright mutes Chromium only; Firefox and WebKit would play every test through the speakers. In them, what
+  // reaches the speakers passes a gain of zero (mute.js), in every page the suites open, and analysers still hear it.
+  if (browserName !== "chromium") {
+    const mute = await fs.readFile(path.join(__dirname, "mute.js"), "utf8"), make = browser.newContext.bind(browser);
+    browser.newContext = async (options) => { const context = await make(options); await context.addInitScript(mute); return context; };
+    browser.newPage = async (options) => { const context = await browser.newContext(options), page = await context.newPage(); page.once("close", () => context.close().catch(() => {})); return page; };
+  }
   try {
     const page = await browser.newPage({ viewport: { width: 1600, height: 900 }, acceptDownloads: true });
     page.setDefaultTimeout(8000);

@@ -38,7 +38,7 @@ Check console overflow using actual scroll and client dimensions at 1100 × 620,
 
 A test that stands in for a device defines it on an object the page keeps a reference to: WebKit drops a `navigator.mediaDevices` wrapper nothing refers to, and the stand-in goes with it. An input that has just opened is still settling, so a timing check does not count its first pass.
 
-The test runner starts its own local server. Set `MUSICLAB_CHROMIUM_PATH` to use an existing Chromium executable. For a change to audio timing or project files, also check playback and a round trip through the relevant import and export controls.
+The test runner starts its own local server. Tests make no sound: Playwright mutes Chromium, and the runner gives every Firefox and WebKit page `tests/mute.js`, which passes what reaches the speakers through a gain of zero while every analyser still reads the signal; a script of your own that opens a browser does the same. Set `MUSICLAB_CHROMIUM_PATH` to use an existing Chromium executable. For a change to audio timing or project files, also check playback and a round trip through the relevant import and export controls.
 
 ## Delivery
 

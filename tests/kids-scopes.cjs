@@ -67,7 +67,8 @@ module.exports = async function kidsScopes(reference) {
     assert.ok(+await read("stereo", "width") < .02, "a dry kick sounds in the middle");
     // With echo the sound spreads to both sides.
     await page.evaluate(() => { App.P.fx.mixDelay = .6; App.P.fx.mixReverb = .6; App.E.syncFx(); });
-    await page.waitForFunction(() => +document.querySelector('[data-kid-screen="stereo"]').dataset.width > .05, null, { timeout: 5000 });
+    // The width moves with the next kick's echo; on a busy machine that can be a few bars away.
+    await page.waitForFunction(() => +document.querySelector('[data-kid-screen="stereo"]').dataset.width > .05, null, { timeout: 12000 });
     await page.evaluate(() => { App.P.fx.mixDelay = 0; App.P.fx.mixReverb = 0; App.E.syncFx(); });
     for (const [width, height] of sizes) { await page.setViewportSize({ width, height }); await layout("Screens up close"); }
     await page.setViewportSize({ width: 1100, height: 620 });
