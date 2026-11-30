@@ -146,7 +146,7 @@
         UI.param(DEF.top.key, P, redraw, tonal),
         UI.param(DEF.top.scale, P, () => { redraw(); pms[3].paint(); }, tonal),
       ];
-      clickB = btn("CLICK", "METRONOME · NOT RECORDED", () => { P().click ^= 1; App.commit(); sync(); }, "tog");
+      clickB = btn("CLICK", "METRONOME · NOT RECORDED", () => { P().click ^= 1; App.commit(); sync(); UI.msg(P().click ? "CLICK ON · NOT RECORDED" : "CLICK OFF"); }, "tog");
       takeEl = h("div.tc.take.dg", { tip: "LAST TAPE TAKE · CLICK = SAVE WAV · DRAG ONTO A TRACK OR PAD = USE AS SAMPLE · RIGHT-CLICK = MENU" });
       takeEl.onpointerdown = (e) => { if (e.button === 0) UI.drag(e, { type: "take", data: 0, label: "TAKE", hint: "DROP ON A TRACK, A PAD OR THE SAMPLE VIEW = USE THE TAKE AS A SAMPLE", click: () => App.saveTake() }); };
       // A take is the only copy of what was played: discarding or replacing it keeps the one before within reach.
@@ -364,6 +364,8 @@
         App.commit();
         if (App.Seq.playing) App.Seq.play();
         sync(); App.Top.sync();
+        // What PLAY plays now: the song from its start slot, or the selected pattern on its own.
+        UI.msg(p.song ? "SONG MODE ON · PLAY RUNS THE SONG FROM SLOT " + pad2(App.Seq.start() + 1) : "SONG MODE OFF · PATTERN " + PATS[p.sel.p] + " LOOPS");
       }, "sgb.tog");
       const arrange = has("arrange", btn("ARRANGE…", "SONG ORDER, SECTIONS, TEMPO AND METER MAP, SONG AUTOMATION", () => App.Song.open()));
       songEl = h("div.mx-s", null, songB, arrange, has("chords", btn("CHORDS…","SONG CHORD TRACK · TRACKS CAN FOLLOW ITS ROOTS OR CHORDS", () => App.Harmony.open())), has("audio", btn("AUDIO…","AUDIO TIMELINE, TAKES AND LOOPER", () => App.AudioStudio.open())));
@@ -374,7 +376,7 @@
           if (ev.button !== 0) return;
           if (i >= ch.length) return;
           const rest = !!P().arrangement?.slots?.[i]?.rest; // empty bars: stored as pattern A, but they are no pattern
-          UI.drag(ev, { type: "song", data: i, label: "SLOT " + (i + 1) + " · " + (rest ? "EMPTY BARS" : PATS[ch[i]]), hint: "DROP ON ANOTHER SLOT = MOVE IT THERE", click: () => { App.Seq.startAt(i); if (!rest) App.select(P().sel.t, ch[i]); sync(); } });
+          UI.drag(ev, { type: "song", data: i, label: "SLOT " + (i + 1) + " · " + (rest ? "EMPTY BARS" : PATS[ch[i]]), hint: "DROP ON ANOTHER SLOT = MOVE IT THERE", click: () => { App.Seq.startAt(i); if (!rest) App.select(P().sel.t, ch[i]); sync(); slotSaid(i, false); } });
         };
         s.oncontextmenu = () => { if (i < P().chain.length) slotMenu(s, i); };
         UI.drop(s, { pat: (p) => App.Song.insert(i, p), song: (j) => App.Song.move(j, i) });
@@ -435,12 +437,27 @@
         mix: () => App.Rack.mixer(t), eq: () => App.ParametricEQ.open(t), device: () => resetDevice(t), strip: () => resetStrip(t), clear: () => App.clearTrack(t) },
       "Track " + pad2(t + 1) + " " + T.name);
     };
+    // Where PLAY starts, said with each pick of a slot. "Start here" asks for the song from that slot: with song mode off
+    // nothing would have changed, so it turns song mode on. A click on a slot with song mode off selects its pattern.
+    const slotSaid = (i, turnedOn) => {
+      const p = P(), what = "SLOT " + pad2(i + 1) + " (" + (p.arrangement?.slots?.[i]?.rest ? "EMPTY BARS" : PATS[p.chain[i]]) + ")";
+      if (p.performance.source !== "arrangement") UI.msg((p.performance.source === "live" ? "LIVE" : "THE RECORDED TAKE") + " HAS THE TRANSPORT · THE SONG STARTS AT " + what + " WHEN IT HANDS IT BACK");
+      else if (!App.Seq.songOn()) UI.msg(what + " · SONG MODE IS OFF, SO PLAY LOOPS PATTERN " + PATS[p.sel.p] + " · START HERE IN THE SLOT'S MENU PLAYS THE SONG FROM IT");
+      else UI.msg((turnedOn ? "SONG MODE ON · " : "") + "PLAY STARTS AT " + what + (App.Seq.playing ? " · PLAYING FROM THERE" : ""));
+    };
+    const startHere = (i) => {
+      const p = P(), turnOn = !p.song && p.performance.source === "arrangement";
+      if (turnOn) { p.song = 1; App.commit(); }
+      App.Seq.startAt(i); // while the song plays, it goes on from this slot
+      sync(); App.Top.sync();
+      slotSaid(i, turnOn);
+    };
     const slotMenu = (el, i) => {
       const pat = P().chain[i], rest = !!P().arrangement?.slots?.[i]?.rest;
       pick(el, [
         { label: "Start here", value: "start" }, { label: rest ? "Empty bars" : "Edit pattern " + PATS[pat], value: "edit", disabled: rest, why: "EMPTY BARS HOLD NO PATTERN TO EDIT" }, { label: "Remove from song", value: "remove" },
         "-", { label: "Arrange…", value: "arr" },
-      ], { start: () => { App.Seq.startAt(i); sync(); }, edit: () => App.select(P().sel.t, pat), remove: () => App.Song.remove(i), arr: () => App.Song.open() },
+      ], { start: () => startHere(i), edit: () => App.select(P().sel.t, pat), remove: () => App.Song.remove(i), arr: () => App.Song.open() },
       "Song slot " + pad2(i + 1));
     };
 

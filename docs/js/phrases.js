@@ -237,8 +237,8 @@
         }
         const sameLength = ["stretch","resize"].includes(active.op) && active.size === current;
         if (sameLength) lines.push("Choose a different result length.");
-        preview.textContent = lines.join("\n"); apply.disabled = sameLength;
-      } catch (e) { preview.textContent = e.message; apply.disabled = true; }
+        preview.textContent = lines.join("\n"); apply.disabled = sameLength; apply.dataset.why = "THE RESULT IS AS LONG AS IT IS NOW · CHOOSE ANOTHER LENGTH";
+      } catch (e) { preview.textContent = e.message; apply.disabled = true; apply.dataset.why = String(e.message || "THIS PLAN CANNOT BE APPLIED").toUpperCase(); }
     }
     function applyPlan() {
       if (P !== App.P || t !== P.sel.t || p !== P.sel.p) { dialog.close(); return; }

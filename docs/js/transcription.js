@@ -154,7 +154,7 @@
     function sync() {
       const selectedNotes=notes.filter(r=>r.keep),length=ti>=0?P.tracks[ti].clips[pi].length:0;
       const valid=from>=0 && to>from && to<=total+.000001;
-      scan.disabled=busy || !valid;
+      scan.disabled=busy || !valid;scan.dataset.why=busy?"ANALYZING · A MOMENT":"END MUST BE AFTER START AND INSIDE THE REGION";
       let problem="";
       if(ti<0) problem="Choose a pitched instrument on a destination track first.";
       else if(!valid) problem="End must be after start and inside the region.";
@@ -162,6 +162,7 @@
       else if(toNotes(P,at,from,notes).some(n=>n.s+n.l>App.MAX_STEPS))problem="Choose a shorter range to fit 256 steps.";
       else if(selectedNotes.length+length>4000)problem="The destination exceeds its note limit.";
       print.disabled=busy || dirty || !selectedNotes.length || !!problem;
+      print.dataset.why=busy?"ANALYZING · A MOMENT":problem?problem.replace(/\.$/,"").toUpperCase():dirty?"ANALYZE THE RANGE AGAIN FIRST · IT CHANGED":"NO NOTE IS KEPT · TICK ONE IN THE LIST";
       const target=ti>=0?P.tracks[ti]:null;
       const note=target && !hasSource(target)?" · destination needs a sample":target && muted(target)?" · destination is muted":"";
       details.textContent=(problem || status || (dirty?"Analyze the selected range.":selectedNotes.length+" notes · "+notes.filter(r=>r.confidence<.84).length+" to check · "+length+" existing notes kept"))+note;

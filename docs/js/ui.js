@@ -86,6 +86,22 @@
     const tip = el._tip ? el._tip() : el.dataset.tip, note = el.dataset.note ? el.dataset.note + "    " : ""; // note: what a lit dialog button holds
     return UI.off(el) ? (el.dataset.why || "NOT AVAILABLE NOW") + (tip ? "    " + tip : "") : note + (tip ?? "");
   };
+  // Takes a control out of use, or gives it back, with the reason it says. Buttons and fields alike stay within reach of
+  // the pointer (aria-disabled, never the native attribute, which leaves a control dead to it); a text or number field
+  // is also made read-only so nothing can be typed in.
+  UI.able = (el, ok, why = "") => {
+    if (ok) { el.removeAttribute("aria-disabled"); delete el.dataset.why; }
+    else { el.setAttribute("aria-disabled", "true"); el.dataset.why = why; }
+    if (el.tagName === "INPUT" || el.tagName === "TEXTAREA") el.readOnly = !ok;
+    return el;
+  };
+  // A press on a control that cannot be used says why: on the status line, and in the strip of the dialog it is in,
+  // which covers that line.
+  UI.say = (el) => {
+    const text = UI.tipOf(el), dlg = el.closest?.("dialog.console-dialog[open]");
+    UI.msg(text);
+    if (dlg) App.Workspace?.note?.(dlg, text);
+  };
   // Canvases describe what is under the cursor themselves.
   UI.hint = (t) => { fixed = t; UI.tip(); };
   UI.msg = (t) => {
@@ -169,7 +185,7 @@
       rule = false;
       const b = h("button.mn-i" + (it.on ? ".on" : ""), { type:"button", role:"menuitem", tip: it.tip || it.label.toUpperCase() }, h("span", { text: it.label }), it.key ? h("span.k", { text: it.key }) : null);
       if (it.disabled) { b.setAttribute("aria-disabled", "true"); if (it.why) b.dataset.why = it.why; }
-      b.onclick = e => { if (it.disabled) { UI.msg(UI.tipOf(b)); return; } shut(e.detail === 0); pick(it.value ?? it.label); };
+      b.onclick = e => { if (it.disabled) { UI.say(b); return; } shut(e.detail === 0); pick(it.value ?? it.label); };
       m.append(b);
     }
     if (rule && m.lastChild) m.lastChild.remove();
@@ -558,20 +574,24 @@
     };
     el.addEventListener("pointermove", mv); el.addEventListener("pointerup", up); el.addEventListener("pointercancel", up);
   };
+  // A field out of use (UI.able) takes no gesture, as a natively disabled one would, but it still hears the pointer.
+  const dead = (el) => el.disabled || UI.off(el);
   document.addEventListener("pointerdown", (e) => {
     flush();
     if (e.button !== 0) return;
     const el = e.target, k = kindOf(el);
+    if (k && UI.off(el)) { e.preventDefault(); UI.say(el); return; }
     if (k === "list") { e.preventDefault(); if (!el.disabled) scrub(e, el, k); }
     else if (k === "num" && !el.disabled && !el.readOnly && document.activeElement !== el) { e.preventDefault(); scrub(e, el, k); }
   }, true);
+  document.addEventListener("click", (e) => { if (kindOf(e.target) === "check" && UI.off(e.target)) e.preventDefault(); }, true);
   // Belt and braces for engines that open a list on the mouse event instead of the pointer event.
   document.addEventListener("mousedown", (e) => { if (e.button === 0 && kindOf(e.target) === "list") e.preventDefault(); }, true);
 
   let wEl = null, wAcc = 0;
   document.addEventListener("wheel", (e) => {
     const el = e.target, k = kindOf(el);
-    if ((k !== "list" && k !== "num" && k !== "range") || el.disabled || el.readOnly) return;
+    if ((k !== "list" && k !== "num" && k !== "range") || dead(el) || el.readOnly) return;
     e.preventDefault(); e.stopPropagation();
     if (wEl !== el) { wEl = el; wAcc = 0; }
     wAcc += e.deltaY || e.deltaX; // with SHIFT held, browsers report the wheel on the X axis
@@ -589,7 +609,7 @@
     const el = e.target, k = kindOf(el);
     if (!k || k === "text") return;
     e.preventDefault();
-    if (el.disabled || k === "rows" || k === "check") return;
+    if (dead(el) || k === "rows" || k === "check") return;
     const d = seen(el);
     if (k === "list") { if (d !== el.selectedIndex && usable(el.options[d])) { el.selectedIndex = d; fire(el, "input"); changed(el); } }
     else if (el.value !== d) { el.value = d; fire(el, "input"); changed(el); }
@@ -598,7 +618,7 @@
   document.addEventListener("keydown", (e) => {
     const el = e.target, k = e.key;
     // The arrows step a number, as the wheel does: a held key is one change when it comes to rest. SHIFT = ten steps.
-    if (kindOf(el) === "num" && (k === "ArrowUp" || k === "ArrowDown") && !el.disabled && !el.readOnly && !(e.ctrlKey || e.metaKey || e.altKey)) {
+    if (kindOf(el) === "num" && (k === "ArrowUp" || k === "ArrowDown") && !dead(el) && !el.readOnly && !(e.ctrlKey || e.metaKey || e.altKey)) {
       e.preventDefault(); closedFor = null; seen(el);
       const { min, step } = numOf(el), v = parseFloat(String(el.value).replace(",", "."));
       if (setNum(el, (isFinite(v) ? v : min ?? 0) + (k === "ArrowUp" ? 1 : -1) * (step || 0.01) * (e.shiftKey ? 10 : 1))) later(el);
@@ -606,7 +626,7 @@
     }
     flush();
     closedFor = null;
-    if (kindOf(el) !== "list" || el.disabled || e.ctrlKey || e.metaKey) return;
+    if (kindOf(el) !== "list" || dead(el) || e.ctrlKey || e.metaKey) return;
     const down = k === "ArrowDown" || k === "ArrowRight", up = k === "ArrowUp" || k === "ArrowLeft";
     if (k === "Enter" || k === " " || (e.altKey && (down || up))) { e.preventDefault(); seen(el); openList(el); }
     else if (down || up) { e.preventDefault(); seen(el); stepList(el, el.selectedIndex + (down ? 1 : -1)); }
@@ -706,7 +726,7 @@
     // A button that cannot be used now stays within reach of the pointer, so the status line can say why
     // (data-why): it only stops acting. Code reads and writes `disabled` as on any button.
     Object.defineProperty(b, "disabled", { configurable: true, get: () => UI.off(b), set: (v) => { if (v) b.setAttribute("aria-disabled", "true"); else b.removeAttribute("aria-disabled"); } });
-    b.onclick = (e) => { if (UI.off(b)) { e.stopImmediatePropagation(); UI.msg(UI.tipOf(b)); return; } fn && fn(e); };
+    b.onclick = (e) => { if (UI.off(b)) { e.stopImmediatePropagation(); UI.say(b); return; } fn && fn(e); };
     return b;
   };
 

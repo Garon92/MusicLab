@@ -43,6 +43,17 @@ module.exports=async function kidsSound(reference) {
               out.push("Clipped button caption: "+caption.textContent);
           }
         }
+        // The echo keys' level dots stand clear of their names, which may wrap onto two lines.
+        out.push(...(root=>{
+          const out=[];
+          for(const key of root.querySelectorAll(".ks-echo-controls:not([hidden]) .ks-key")){
+            const name=key.querySelector(".ks-key-name"),range=document.createRange();range.selectNodeContents(name);
+            const text=range.getBoundingClientRect(),b=key.getBoundingClientRect(),dot=getComputedStyle(key,"::after");
+            const top=b.top+parseFloat(dot.top),left=b.right-parseFloat(dot.right)-parseFloat(dot.width);
+            if(text.top<top+parseFloat(dot.height)+14 && text.right>left)out.push("Echo level dots cover "+name.textContent);
+          }
+          return out;
+        })(root));
         const box=s=>root.querySelector(s).getBoundingClientRect();
         const pad=box(".ks-pad"),left=box("[data-end='0']"),right=box("[data-end='1']"),down=box("[data-end='2']"),up=box("[data-end='3']");
         const trail=box(".ks-trail"),xRuler=box(".ks-axis-x .ks-ruler"),yRuler=box(".ks-axis-y .ks-ruler");

@@ -9,6 +9,9 @@
   let home = {slot:-1, version:null};
   const removals = new Map();
   let lastDraft = null, volatile = false, silent = false;
+  // The song on the desk whose shelf place was deleted is let go with it, unless it changes afterwards. Its mark (a short
+  // hash of what the song is) travels with the draft, so a reload or another tab taking the band over still knows it.
+  let letGoMark = null;
   const previews = Array(size).fill(null);
   let previewRevision = 0;
 
@@ -22,7 +25,7 @@
     if (data?.project?.app !== "MUSICLAB" || data.project.v !== 3) throw Error("Invalid song draft");
     const project = App.sanitize(data.project);
     if (!project) throw Error("Invalid song draft");
-    return {project, slot:validSlot(data.slot) ? data.slot : -1, version:data.version};
+    return {project, slot:validSlot(data.slot) ? data.slot : -1, version:data.version, letGo:typeof data.letGo === "string" ? data.letGo : null};
   }
   function failure() {
     window.dispatchEvent(new Event("kids-storage-error"));
@@ -36,7 +39,7 @@
   }
   function writeDraft(project, index = linkedSlot(), version = home.version) {
     if (silent) return true; // another tab has taken the band over and writes the draft now
-    const next = '{"slot":'+index+',"version":'+JSON.stringify(index<0 ? null : version??null)+',"project":'+project+'}';
+    const next = '{"slot":'+index+',"version":'+JSON.stringify(index<0 ? null : version??null)+(letGoMark ? ',"letGo":'+JSON.stringify(letGoMark) : '')+',"project":'+project+'}';
     if (next === lastDraft && !volatile) return true;
     try {
       put(draftKey,next);
@@ -123,7 +126,7 @@
         try { draft = readDraft(raw); } catch { failure(); }
       }
       draft ||= {project:makeBlank(),slot:-1};
-      home={slot:draft.slot,version:draft.version??null};
+      home={slot:draft.slot,version:draft.version??null};letGoMark=draft.letGo??null;
       if (draft.version===undefined && validSlot(home.slot)) {
         try { home.version=tag(slotState(home.slot).base)??null; } catch { home.slot=-1; }
       }
@@ -192,6 +195,29 @@
     return JSON.stringify(clean, function (k, v) {
       return ((k === "sel" || k === "fold") && this.tracks) || (k === "lo" && this.clips) || (k === "vol" && "mixDelay" in this) ? undefined : v;
     });
+  }
+  // A short hash of a fingerprint (53-bit cyrb53): enough to tell one song from another without keeping a copy.
+  function mark(project) {
+    const text = fingerprint(project);
+    let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
+    for (let i = 0; i < text.length; i++) { const c = text.charCodeAt(i); h1 = Math.imul(h1 ^ c, 2654435761); h2 = Math.imul(h2 ^ c, 1597334677); }
+    h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+    h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+    return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
+  }
+  // Let the open song go with its deleted place (or forget that, with null); written with the draft at once.
+  function letGo(project) {
+    if (!project && !letGoMark) return;
+    letGoMark = project ? mark(project) : null;
+    writeDraft(JSON.stringify(App.P));
+  }
+  // The place of a shelf song that is the same song as this one, or -1: such a song is on the shelf already.
+  function onShelf(project) {
+    const own = mark(project);
+    for (let i = 0; i < size; i++) {
+      try { const raw = withoutTag(slotState(i).value); if (raw !== null && mark(raw) === own) return i; } catch { /* an unreadable place holds nothing of ours */ }
+    }
+    return -1;
   }
   // Whether the open song differs from its saved copy in this shelf place.
   function changed(index) {
@@ -352,6 +378,8 @@
   App.KidsStore = {
     enter,leave,read,save,remove,restoreRemoval,slots,describe,load,rename,changed,fingerprint,
     silence(on) { silent = !!on; },
+    letGo, onShelf,
+    letGone: project => !!letGoMark && mark(project) === letGoMark,
     // A band handed over by another tab comes with the draft that tab wrote last, in case this tab's view of the
     // storage has not caught up with that write yet.
     draftText() { try { return localStorage.getItem(draftKey); } catch { return null; } },

@@ -301,6 +301,12 @@
       store.disabled=!name.value.trim() || !canCapture;
       call.disabled=!saved() || !Object.keys(selection()).length;
       add.disabled=!saved() || S.cues.length>=256;del.disabled=!saved();
+      // Each says why it cannot act: in the strip under the pointer, and on a press.
+      const none="NO SCENE CHOSEN · SAVE ONE OR PICK IT ABOVE";
+      store.dataset.why=!name.value.trim()?"NAME THE SCENE FIRST":"TICK A TRACK AND WHAT TO KEEP OF IT, OR THE MASTER";
+      call.dataset.why=!saved()?none:"NOTHING OF THE SCENE IS TICKED";
+      add.dataset.why=!saved()?none:"256 CUES IS THE MOST A SONG HOLDS";
+      del.dataset.why=none;
     }
     function render(){
       pick.replaceChildren(h("option",{value:"",text:"New scene"}),...S.items.map(s=>h("option",{value:s.id,text:s.name})));pick.value=id;

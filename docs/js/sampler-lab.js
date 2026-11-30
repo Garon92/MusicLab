@@ -176,11 +176,12 @@
       const list=h("select",{"aria-label":"Zone"},zones.map((z,i)=>h("option",{value:i,text:(i+1)+" · "+name(z)})));
       list.value=at;list.onchange=()=>{at=+list.value;draw();};
       const add=btn("Import samples…","Load files and build zones from pitch and velocity in their names",()=>App.pickFile("audio/*",load));
-      add.disabled=busy;
+      add.disabled=busy;add.dataset.why="LOADING SAMPLES · A MOMENT";
       const use=btn("Add loaded sample","Use the main sampler recording as a zone",()=>{
         at=zones.length;zones.push(place(d.id,d.root,0,127));commit("Added loaded sample");
       });
       use.disabled=busy || !App.samples.has(d.id) || zones.length>=128;
+      use.dataset.why=busy?"LOADING SAMPLES · A MOMENT":!App.samples.has(d.id)?"THE SAMPLER HAS NO RECORDING LOADED · LOAD OR DROP AUDIO ON IT FIRST":"128 ZONES IS THE MOST";
       const chart=h("canvas.zone-map",{"aria-label":"Mapped notes (horizontal) and velocity (vertical)","role":"img"});
       const status=h("output.ast-status",{role:"status",text:info});
       body.replaceChildren(h("h2",{text:"Multisample zones"}),

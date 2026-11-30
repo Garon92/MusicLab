@@ -320,7 +320,7 @@
         detail = operations[state.id].kind === "tracks" ? tracks : tracks + " × " + byCount(target.patterns.length,"pattern");
       }
       example.textContent = detail;
-      applyButton.disabled = !brief || P !== App.P;
+      App.UI.able(applyButton, !!brief && P === App.P, P !== App.P ? "THE PROJECT WAS REPLACED · OPEN BATCH EDIT AGAIN" : invalid ? "A VALUE ABOVE IS OUT OF RANGE" : "NOTHING TO CHANGE IN THIS TARGET");
     }
     function apply() {
       if (applyButton.disabled || P !== App.P) return;
@@ -381,7 +381,7 @@
       const entries = scopes(), kind = operations[state.id].kind || "notes";
       state.scope = entries.some(([key]) => key === remembered[kind]) ? remembered[kind] : entries[0][0];
       options(scope,entries,state.scope);
-      scope.disabled = entries.length === 1;
+      App.UI.able(scope, entries.length > 1, "THIS OPERATION HAS ONE TARGET");
       renderMasks();
     }
     function renderFields() {

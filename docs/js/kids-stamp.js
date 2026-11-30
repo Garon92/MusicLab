@@ -250,7 +250,12 @@
       else send("stamp",row,Number(to.dataset.col));
     }else if(kind==="note")send("moveNote",row,col,Number(to.dataset.row),Number(to.dataset.col));
     else if(kind==="piece")App.KidsView.movePiece(sourceIndex,index>sourceIndex?index-1:index);
-    else if(to.matches('[data-k="pattern"]')){if(send("copyPiece",sourceIndex,index))App.KidsView.flash("copied","ABCD"[sourceIndex]+"ABCD"[index]);}
+    else if(to.matches('[data-k="pattern"]')){
+      // An empty piece is not copied over one with notes: its letter shakes and the toast says it is empty.
+      const empty=!App.P.tracks.some(t=>t.clips[sourceIndex]?.length),letter=surface.querySelector('[data-k="pattern"][data-index="'+sourceIndex+'"]');
+      if(empty){App.KidsView.nudge(letter);App.KidsView.flash("emptyPiece","ABCD"[sourceIndex]);}
+      else if(send("copyPiece",sourceIndex,index))App.KidsView.flash("copied","ABCD"[sourceIndex]+"ABCD"[index]);
+    }
     else App.KidsView.insertPiece(sourceIndex,index);
   }
   function cancel(e){

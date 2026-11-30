@@ -7,14 +7,14 @@
    on any click; a drag that lifted has wandered, and kids-stamp.js still blocks the pointer whose drag it called off. */
 (() => {
   "use strict";
-  const WANDER=10,WAIT=60,LATE=300; // px a tap may move, ms the browser's own click has to come, ms a late one is matched
+  // px a tap may move, ms a tap may last, ms the browser's own click has to come, ms a late one is matched. A touch held
+  // longer is a hand resting on the glass, or a hold, and lifting it is no tap: no click, on any control.
+  const WANDER=10,TAP=500,WAIT=60,LATE=300;
   const controls='button,summary,[role=button],[data-k],[data-sound],.kv-chain-print i';
   const touches=new Map(); // touch pointers down in the band: where and when each went down, on what, and whether it had company
   let owed=[]; // clicks this file sent or is about to send, kept a moment to meet the browser's own if it comes late
   const banded=el=>!!App.Kids?.active && !!el?.closest?.("#kids-root");
   const controlOf=el=>el?.closest?.(controls)||null;
-  // How long a hold button waits before its long action (kids-view.js hold() sets it on the button as it starts).
-  const holdTime=control=>parseFloat(control.style.getPropertyValue("--hold-time"))||Infinity;
   function forget(){touches.clear();}
   addEventListener("pointerdown",e=>{
     if(e.pointerType!=="touch" || !banded(e.target))return;
@@ -33,7 +33,7 @@
     if(!t?.crowded || t.wandered || !t.control?.isConnected)return;
     const r=t.control.getBoundingClientRect();
     if(e.clientX<r.left || e.clientX>r.right || e.clientY<r.top || e.clientY>r.bottom)return; // it went up somewhere else
-    if(e.timeStamp-t.at>=holdTime(t.control))return; // a hold: its own long action has answered it
+    if(e.timeStamp-t.at>=TAP)return; // a resting hand or a hold, not a tap
     if(owed.some(job=>job.control===t.control && !job.sent))return; // two fingers on one control are one tap
     const job={control:t.control,pointerId:e.pointerId,x:e.clientX,y:e.clientY,sent:0,answered:false};
     owed.push(job);

@@ -117,6 +117,7 @@ module.exports=async function kidsStamp(reference){
     await songDrags(page,root,control,center);
     await copyAndPaint(page,root,control,center,note);
     await songPlaysOn(page,root,control,center);
+    await stripSteady(page,control);
     assert.deepEqual(errors,[]);
     console.log("Picture score · sound stamps, cancellation and live pads; song inserts, reordering on the strip, a tap that selects a place's piece, right-click and pull-out removals, one Undo, all 32 places a key wide on the pages of the strip in six sizes, a letter copied onto another, rows painted by a swipe, a song that plays on through changes of its order"+(browser.browserType().name()==="chromium"?", native touch and pen drags":""));
   }finally{await context.close();}
@@ -294,6 +295,13 @@ async function copyAndPaint(page,root,key,center,note){
   const steps=await page.evaluate(()=>App.KidsStore.canRedo());
   await page.mouse.move(to.x,to.y);await page.mouse.down();await page.mouse.move(to.x+14,to.y,{steps:3});await page.mouse.move(to.x,to.y,{steps:3});await page.mouse.up();
   assert.deepEqual(await piece(2),a,"a letter dropped on itself does nothing");assert.equal(await page.evaluate(()=>App.KidsStore.canRedo()),steps);
+  // An empty piece is not copied over one with notes: its letter shakes, the toast says it is empty, nothing changes.
+  assert.equal((await piece(3)).flat().length,0);
+  const d=await center(letter(3));
+  await page.mouse.move(d.x,d.y);await page.mouse.down();await page.mouse.move(to.x,to.y,{steps:6});await page.mouse.up();
+  assert.deepEqual(await piece(2),a,"C keeps its notes");assert.equal(await page.evaluate(()=>App.KidsStore.canRedo()),steps,"and no step is made");
+  assert.equal(await root.locator(".kv-flash").innerText(),"Dílek D je prázdný");
+  assert.ok(await letter(3).evaluate(b=>b.getAnimations().length>0),"the empty letter shakes");
   // A swipe from an empty beat along its row: every empty beat it crosses gets a note that sounds; one step back.
   await letter(3).tap();await page.evaluate(()=>App.Kids.dispatch("note",2,4));
   const row=()=>page.evaluate(()=>App.KidsMusic.grid(App.P,App.KidsMusic.part(App.P),App.P.sel.p)[2].join(""));
@@ -345,10 +353,49 @@ async function songPlaysOn(page,root,key,center){
   assert.ok(before.si===1 && after.si===4 && after.pat===0 && after.step>=before.step && after.step<=before.step+4,
     "the playing place carried to the end plays on there "+JSON.stringify([before,after]));
   await near(1,2,7);
-  before=await at();await mini.nth(1).click({button:"right"});await settled();after=await at();
+  // What the scheduler had already sent of the place taken out (a tenth of a second) still sounds, with no gap after.
+  before=await at();await mini.nth(1).click({button:"right"});await settled();
+  await page.waitForFunction(()=>App.Seq.frame()?.pat===2,null,{timeout:3000});after=await at();
   assert.deepEqual(await page.evaluate(()=>App.P.chain),[3,2,3,0]);
   assert.ok(after.si===1 && after.pat===2 && after.step>=before.step && after.step<=before.step+4,
     "the playing place taken out hands on to the place now standing there "+JSON.stringify([before,after]));
   await key("play").click();
 }
 
+// The strip's rows follow the whole song, never the page shown: as places are added one by one the board keeps its
+// height until a place needs another row, it stays put as the pages turn, and a short song keeps the big board.
+async function stripSteady(page,key){
+  const look=()=>page.evaluate(()=>{
+    const beat=document.querySelector('#kids-band [data-k="note"]').getBoundingClientRect().height,prev=document.querySelector('[data-k="chainPrev"]'),next=document.querySelector('[data-k="chainNext"]');
+    return {beat:+beat.toFixed(1),rows:+document.querySelector('[data-k="arrange"]').style.getPropertyValue("--strip-rows"),
+      arrows:prev.hidden?"":[prev,next].map(b=>{const r=b.getBoundingClientRect();return Math.round(r.x)+","+Math.round(r.y);}).join("/")};
+  });
+  const settle=()=>page.waitForTimeout(110); // the strip is laid out on the next frame after a resize
+  const song=n=>page.evaluate(n=>App.Kids.dispatch("chain",Array.from({length:n},(_,i)=>i%4)),n);
+  for(const [width,height] of [[1920,1080],[1366,768],[1100,620]]){
+    await page.setViewportSize({width,height});await song(1);await settle();
+    let was=await look();const steps=[],short=was.beat;
+    if(width===1920)assert.ok(was.beat>=115,"a short song keeps the big board at 1920×1080: "+was.beat);
+    for(let n=2;n<=32;n++){
+      await song(n);await settle();const now=await look();
+      if(now.beat!==was.beat){
+        assert.ok(now.rows===was.rows+1,"the board changes only when a place needs another row ("+n+" places at "+width+"×"+height+")");
+        steps.push(n);
+      }else assert.equal(now.rows,was.rows);
+      was=now;
+    }
+    assert.ok(steps.length<=3,"rows at "+width+"×"+height+" come at "+steps);
+    for(let n=31;n>=1;n-=10){await song(n);await settle();}
+    assert.equal((await look()).beat,short,"taking places out gives the rows back to the board");
+    await song(30);await settle();await firstPage(key);
+    const beats=new Set(),arrows=new Set();
+    for(let turn=0;turn<10;turn++){
+      const seen=await look();beats.add(seen.beat);if(seen.arrows)arrows.add(seen.arrows);
+      if(await key("chainNext").isHidden() || await key("chainNext").isDisabled())break;
+      await key("chainNext").click();await settle();
+    }
+    assert.equal(beats.size,1,"the board keeps its height as the pages turn at "+width+"×"+height+": "+[...beats]);
+    assert.ok(arrows.size<=1,"the arrows stay where they are at "+width+"×"+height+": "+[...arrows]);
+  }
+  await page.setViewportSize({width:1100,height:620});
+}

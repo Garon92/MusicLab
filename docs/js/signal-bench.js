@@ -108,8 +108,10 @@
     const sources=[...App.P.tracks.map((t,i)=>["t"+i,"Track "+(i+1)+" · "+t.name]),...App.P.rack.groups.map((b,i)=>["b"+i,b.name])];
     const target=select("Bench path",sources,(cfg.type==="track"?"t":"b")+cfg.index,v=>{cfg.type=v[0]==="t"?"track":"group";cfg.index=+v.slice(1);});
     const tone=number("Test frequency","tone",30,8000);
-    const kind=select("Test signal",[["sweep","Stepped sine sweep"],["tone","Sine harmonics"]],cfg.mode,v=>{cfg.mode=v;tone.disabled=v!=="tone";});
-    tone.disabled=cfg.mode!=="tone";
+    // The frequency belongs to the harmonics signal only: held out of use (and saying so) under the sweep.
+    const toneFor=mode=>App.UI.able(tone,mode==="tone","THE SWEEP RUNS 20 HZ TO 20 KHZ · CHOOSE SINE HARMONICS TO SET ONE FREQUENCY");
+    const kind=select("Test signal",[["sweep","Stepped sine sweep"],["tone","Sine harmonics"]],cfg.mode,v=>{cfg.mode=v;toneFor(v);});
+    toneFor(cfg.mode);
     const drive=select("Stereo excitation",[["mid","Mid · L = R"],["side","Side · L = −R"],["left","Left only"]],cfg.drive,v=>cfg.drive=v);
     const form=h("div.rack-row",null,field("Insert path",target),field("Test signal",kind),field("Tone · Hz",tone),field("Input · dBFS",number("Bench input level","level",-48,-3)),field("Stereo drive",drive));
     const canvas=h("canvas.bench-plot",{"aria-label":"Measured response plot"});
@@ -118,7 +120,7 @@
     const clear=btn("Clear A","Clear the retained reference measurement",()=>{s.reference=null;refresh();});
     const run=btn("Measure","Render a calibrated probe through this insert path and compare input and output",async()=>{
       const project=App.P;
-      run.disabled=true;form.inert=true;readout.textContent="Measuring…";
+      run.disabled=true;run.dataset.why="MEASURING · A MOMENT";form.inert=true;readout.textContent="Measuring…";
       try{
         const result=await measure(project,{...cfg});
         if(project===App.P)s.result=result;
@@ -129,6 +131,7 @@
     const format=result=>result.target+" · "+(result.mode==="tone"?labelHz(result.tone)+" Hz":"20 Hz–20 kHz")+" · "+result.level+" dBFS · "+result.drive;
     function refresh(){
       reference.disabled=!s.result;clear.disabled=!s.reference;
+      reference.dataset.why="MEASURE FIRST · HOLD A KEEPS A MEASUREMENT TO COMPARE WITH THE NEXT";clear.dataset.why="NOTHING IS HELD IN A";
       legend.replaceChildren();
       if(s.result){
         const r=s.result, p=r.points[0], delay=r.latency===null?"—":r.latency.toFixed(2)+" ms";

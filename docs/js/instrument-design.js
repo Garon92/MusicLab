@@ -223,14 +223,14 @@
       });
       const scan=slider("Wavetable position",d.scan,v=>{d.scan=v;App.E?.syncTrack(ti);},commit);
       const remove=action("Remove frame",()=>{d.frames.splice(at,1);at=Math.min(at,d.frames.length-1);commit();draw();});
-      remove.disabled=d.frames.length===1;
-      const add=action("Duplicate frame",()=>{d.frames.splice(at+1,0,L.frameOf(d.frames[at]));at++;commit();draw();});add.disabled=d.frames.length===8;
+      remove.disabled=d.frames.length===1;remove.dataset.why="ONE FRAME IS THE LEAST A WAVETABLE HOLDS";
+      const add=action("Duplicate frame",()=>{d.frames.splice(at+1,0,L.frameOf(d.frames[at]));at++;commit();draw();});add.disabled=d.frames.length===8;add.dataset.why="EIGHT FRAMES IS THE MOST";
       const opts=[["","Choose audio"],...projectSources.map(s=>[s.id,s.name]),...(localFile?[["file",localFile.name]]:[])];
       const choose=select("Cycle source",opts,source===localFile && localFile?"file":source?.id||"",v=>{source=v==="file"?localFile:projectSources.find(s=>s.id===v);draw();});
       const pos=slider("Cycle start",fraction,v=>{fraction=v;drawSource();});
       sourceWave.onclick=e=>{const r=sourceWave.getBoundingClientRect();fraction=clamp((e.clientX-r.left)/r.width,0,1);pos.value=fraction;drawSource();};
       const capture=action("Capture into frame",()=>{if(!source)return;d.frames[at]=L.frameFromSample(source.buffer,fraction,hz);commit();draw();});
-      capture.disabled=!source;
+      capture.disabled=!source;capture.dataset.why="CHOOSE A RECORDING FIRST · OR LOAD AUDIO…";
       const file=h("input",{type:"file",accept:"audio/*","aria-label":"Import wavetable audio",hidden:true});
       file.onchange=async()=>{
         const f=file.files[0], request=++loading;if(!f)return;
@@ -280,7 +280,7 @@
         if(held.length)stop();
         else{const e=App.audio();if(!e)return;held=[0,4,7].map(i=>clamp(t.root+i,0,127));held.forEach(n=>e.noteOn(ti,n,.6,true));}
         listen.textContent=held.length?"Stop chord":"Sustain chord";
-      });listen.disabled=ti<0;
+      });listen.disabled=ti<0;listen.dataset.why="NO SYNTH TRACK TO PLAY THE CHORD ON";
       const scaleName=h("input",{type:"text",maxlength:64,"aria-label":"Scale name",value:t.name});
       const apply=action("Apply intervals",()=>{
         const rows=intervals.value.trim().split(/\s+/).filter(Boolean);

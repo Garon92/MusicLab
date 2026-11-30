@@ -84,7 +84,7 @@
     if (selected < q.start || selected > q.end) selected = -1;
     const mixed = curve?.points.some(p => p.shape && p.shape !== curve.mode);
     target.textContent = nameOf(key); modeButton.textContent = mixed ? "Mixed" : curve?.mode || defaultMode;
-    deleteButton.disabled = selected < 0;
+    deleteButton.disabled = selected < 0; deleteButton.dataset.why = "SELECT A POINT FIRST · CLICK ONE ON THE LANE";
     readout.textContent = selected >= 0 ? stepText(selected) + "  " + valueText(pt.v)
       : curve ? curve.points.length + (curve.points.length === 1 ? " POINT" : " POINTS") : "STATIC  " + valueText(curveBase(track(),key));
     draw();

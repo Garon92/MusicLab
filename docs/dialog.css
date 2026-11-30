@@ -54,9 +54,10 @@ dialog.console-dialog :is([role=status], .ast-status, .cycle-status, .il-status,
   background-repeat: no-repeat; background-position: 0 100%, 0 100%; background-size: calc(var(--n, 0) * 100%) 2px, 100% 2px;
   font: 500 var(--F)/var(--H) var(--f); letter-spacing: 0.03em; text-transform: uppercase; text-overflow: ellipsis;
 }
-:is(dialog.console-dialog, .pop) :is(select, textarea, input):hover:not(:disabled) { background-color: var(--r3); }
+:is(dialog.console-dialog, .pop) :is(select, textarea, input):hover:not(:disabled, [aria-disabled=true]) { background-color: var(--r3); }
 :is(dialog.console-dialog, .pop) :is(select, textarea, input, button):focus-visible { outline: 1px solid var(--am); outline-offset: -1px; }
-:is(dialog.console-dialog, .pop) :is(select, textarea, input):disabled { color: var(--t3); background-image: linear-gradient(var(--ln2), var(--ln2)); background-size: 100% 2px; cursor: default; }
+/* A field out of use looks the same whether the browser or the console (aria-disabled, which keeps the pointer) holds it. */
+:is(dialog.console-dialog, .pop) :is(select, textarea, input):is(:disabled, [aria-disabled=true]) { color: var(--t3); background-image: linear-gradient(var(--ln2), var(--ln2)); background-size: 100% 2px; cursor: default; }
 :is(dialog.console-dialog, .pop) ::placeholder { color: var(--t3); opacity: 1; text-transform: uppercase; }
 :is(dialog.console-dialog, .pop) :is(select, input).dr { --bar: var(--am); color: var(--am); background-color: var(--r3); }
 /* a field an editor refused: red, and the strip says what it needs */
@@ -80,7 +81,7 @@ dialog.console-dialog label > input:is([data-num], [type=number]) { width: 100%;
   background-image: conic-gradient(from -45deg at 50% 100%, var(--t2) 0 90deg, transparent 0), linear-gradient(var(--ln3), var(--ln3));
   background-position: calc(100% - 0.6em) 52%, 0 100%; background-size: 0.62em 0.31em, 100% 2px;
 }
-:is(dialog.console-dialog, .pop) select:not([size]):disabled { background-image: conic-gradient(from -45deg at 50% 100%, var(--ln3) 0 90deg, transparent 0), linear-gradient(var(--ln2), var(--ln2)); background-position: calc(100% - 0.6em) 52%, 0 100%; background-size: 0.62em 0.31em, 100% 2px; }
+:is(dialog.console-dialog, .pop) select:not([size]):is(:disabled, [aria-disabled=true]) { background-image: conic-gradient(from -45deg at 50% 100%, var(--ln3) 0 90deg, transparent 0), linear-gradient(var(--ln2), var(--ln2)); background-position: calc(100% - 0.6em) 52%, 0 100%; background-size: 0.62em 0.31em, 100% 2px; }
 /* rows to pick from: the amber row is the one the editor is pointed at */
 dialog.console-dialog select[size] { height: auto; padding: 0; overflow: hidden; background-image: none; box-shadow: inset 0 0 0 1px var(--ln2); background-color: var(--r0); line-height: 1.5; cursor: default; }
 dialog.console-dialog select[size] option { padding: 0.18em 0.55em; color: var(--t2); }
@@ -106,7 +107,7 @@ dialog.console-dialog option { background: var(--r0); color: var(--t1); }
 }
 :is(dialog.console-dialog, .pop) input[type=checkbox]:hover { border-color: var(--t1); }
 :is(dialog.console-dialog, .pop) input[type=checkbox]:checked { border-color: var(--t1); background: var(--t1); box-shadow: inset 0 0 0 2px var(--pn); }
-:is(dialog.console-dialog, .pop) input[type=checkbox]:disabled { border-color: var(--ln2); cursor: default; }
+:is(dialog.console-dialog, .pop) input[type=checkbox]:is(:disabled, [aria-disabled=true]) { border-color: var(--ln2); cursor: default; }
 dialog.console-dialog label:has(> input[type=checkbox]) { display: inline-flex; align-items: center; gap: 0.55em; min-height: var(--H); color: var(--t2); font-size: var(--F); letter-spacing: 0.03em; cursor: pointer; }
 dialog.console-dialog label:has(> input[type=checkbox]:checked) { color: var(--t1); }
 

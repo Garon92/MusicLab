@@ -325,9 +325,11 @@
     const o=h("select",{"aria-label":name},options.map(([value,label])=>h("option",{value,text:label})));
     o.value=String(v);o.onchange=()=>accept(o.value);return field(name,o);
   }
-  function action(label,tip,fn,disabled=false,cls="") {
-    const b=btn(label,tip,fn,cls);b.disabled=!!disabled;return b;
+  // `off` is false while the button can act, else the reason it says (in the strip under the pointer, and on a press).
+  function action(label,tip,fn,off=false,cls="") {
+    const b=btn(label,tip,fn,cls);b.disabled=!!off;if(off)b.dataset.why=typeof off==="string"?off:BUSY;return b;
   }
+  const BUSY="WHILE A RECORDING OR A RENDER RUNS · WAIT OR STOP IT", WORKING="WORKING ON THE SAMPLE · A MOMENT";
   const trackOptions=()=>App.P.tracks.map((t,i)=>[i,App.pad2(i+1)+" "+t.name]);
   const projectSteps=()=>Math.max(App.spb(App.P)*2,durationSteps(App.P),App.P.song ? (App.Conductor.layout(App.P,App.P.chain).at(-1)?.end||0):App.patSteps(App.P,App.P.sel.p));
   function bounds(cv) {
@@ -456,27 +458,27 @@
     const sourceCtl=select("Record source",[["mic","MIC / LINE"],["track","TRACK INSTRUMENT"],...(view==="timeline"?[["mix","MASTER OUTPUT"]]:[])],src,v=>{src=v;render();});
     const delayCtl=src==="mic" ? number("Input delay · ms",inputDelay(),0,500,1,v=>{setInputDelay(v);render();}) : null;
     if(delayCtl) Object.assign(delayCtl.querySelector("input").dataset,{reset:Math.min(500,reported()),tip:"A MIC TAKE MOVES THIS MUCH EARLIER · RIGHT-CLICK = WHAT THE BROWSER REPORTS · CLAP ON THE CLICK AND TRIM UNTIL IT SITS"});
-    if(delayCtl) delayCtl.querySelector("input").disabled=!idle;
+    if(delayCtl) App.UI.able(delayCtl.querySelector("input"),idle,BUSY);
     if(view==="timeline"){
-      body.append(h("div.ast-toolbar",null,action("Resample…","RENDER A TRACK OR BUS RANGE INTO A REGION OR SAMPLER",openResample,!idle),
-        action("Import audio…","PLACE FILES CONSECUTIVELY AT THE CURSOR",()=>App.pickFile("audio/*",files=>importFiles(files,track,cursor)),!idle),
-        sourceCtl, delayCtl, action(capture?.mode==="region"?"Stop recording":"Record region","CAPTURE AUDIO INTO THE SELECTED LANE",()=>capture?finishCapture():record("region"),!!capture && capture.mode!=="region","rec"+(capture?.mode==="region"?".on":"")),
-        action("Record take","RECORD ONE ALTERNATE PASS OF THE SELECTED REGION",()=>record("take"),!idle || !r,"rec"),
-        action(App.Seq.playing?"Stop transport":"Play transport","PLAY TIMELINE WITH THE SONG OR CURRENT PATTERN",()=>{stopLoop();App.Seq.toggle();render();},!!capture && capture.src==="mic")));
+      body.append(h("div.ast-toolbar",null,action("Resample…","RENDER A TRACK OR BUS RANGE INTO A REGION OR SAMPLER",openResample,!idle && BUSY),
+        action("Import audio…","PLACE FILES CONSECUTIVELY AT THE CURSOR",()=>App.pickFile("audio/*",files=>importFiles(files,track,cursor)),!idle && BUSY),
+        sourceCtl, delayCtl, action(capture?.mode==="region"?"Stop recording":"Record region","CAPTURE AUDIO INTO THE SELECTED LANE",()=>capture?finishCapture():record("region"),!!capture && capture.mode!=="region" && "WHILE ANOTHER RECORDING RUNS","rec"+(capture?.mode==="region"?".on":"")),
+        action("Record take","RECORD ONE ALTERNATE PASS OF THE SELECTED REGION",()=>record("take"),!idle && BUSY || !r && "SELECT A REGION FIRST · A TAKE IS ANOTHER PASS OF IT","rec"),
+        action(App.Seq.playing?"Stop transport":"Play transport","PLAY TIMELINE WITH THE SONG OR CURRENT PATTERN",()=>{stopLoop();App.Seq.toggle();render();},!!capture && capture.src==="mic" && "WHILE THE MICROPHONE RECORDS")));
     } else {
       const group=layersAt(cursor,loopLength());
       body.append(h("div.ast-toolbar",null,sourceCtl,delayCtl,select("Loop bars",[[1,"1"],[2,"2"],[4,"4"],[8,"8"],[16,"16"]],loopBars,v=>{stopLoop();loopBars=+v;render();}),
-        action(loopClock?"Stop loop":"Play loop","AUDITION LAYERS AT THE CURSOR IN A CONTINUOUS LOOP",()=>startLoop(),!idle),
-        action("Overdub layer","CAPTURE ONE BAR-ALIGNED PASS AND KEEP PREVIOUS LAYERS",()=>record("loop"),!idle,"rec"),
-        action("Undo layer","REMOVE THE LAST OVERDUB AT THIS CURSOR AND LOOP LENGTH",()=>edit(()=>{pool().splice(pool().indexOf(group.at(-1)),1);selected="";}),!idle || !group.length),
+        action(loopClock?"Stop loop":"Play loop","AUDITION LAYERS AT THE CURSOR IN A CONTINUOUS LOOP",()=>startLoop(),!idle && BUSY),
+        action("Overdub layer","CAPTURE ONE BAR-ALIGNED PASS AND KEEP PREVIOUS LAYERS",()=>record("loop"),!idle && BUSY,"rec"),
+        action("Undo layer","REMOVE THE LAST OVERDUB AT THIS CURSOR AND LOOP LENGTH",()=>edit(()=>{pool().splice(pool().indexOf(group.at(-1)),1);selected="";}),!idle && BUSY || !group.length && "NO LAYER AT THIS CURSOR AND LOOP LENGTH"),
         h("small",{text:group.length+" LAYERS"})));
     }
     const opts=pool().map((x,i)=>[x.id,(i+1)+" · "+App.pad2(x.track+1)+" "+x.name]);
     body.append(h("div.ast-inspect",null,select("Region",[["","SELECT REGION"],...opts],r?.id || "",v=>{selected=v;const x=find();if(x){track=x.track;cursor=x.at;}render();}),
       r? select("Take",r.takes.map((t,i)=>[i,(i+1)+" · "+(App.samples.get(t.sample)?.name || "MISSING")]),r.take,v=>edit(()=>r.take=+v)):null,
       r?action("Audition","PLAY SELECTED TAKE THROUGH ITS OUTPUT STRIP",()=>{const E=App.audio();if(E)voice(E,{...r,mute:false},E.ctx.currentTime+.02);}):null,
-      r?action("Spectrum…","EDIT A TIME AND FREQUENCY SELECTION IN THIS TAKE",()=>App.SignalWorkshop.openSpectral(r),!idle):null,
-      r?action("Transcribe…","CONVERT THIS SINGLE-NOTE MELODY TO EDITABLE NOTES",openTranscription,!idle):null));
+      r?action("Spectrum…","EDIT A TIME AND FREQUENCY SELECTION IN THIS TAKE",()=>App.SignalWorkshop.openSpectral(r),!idle && BUSY):null,
+      r?action("Transcribe…","CONVERT THIS SINGLE-NOTE MELODY TO EDITABLE NOTES",openTranscription,!idle && BUSY):null));
     if(r) {
       const source=r.takes[r.take],end=source.offset+r.len;
       body.append(h("div.ast-toolbar.ast-params",null,number("Start · step",r.at,0,MAX,.001,v=>edit(()=>r.at=v)),
@@ -495,10 +497,10 @@
     }
     body.append(h("output.ast-status",{role:"status",text:notice || (r ? r.name+" · "+r.len.toFixed(3)+" S · "+r.takes.length+" TAKE"+(r.takes.length===1?"":"S") : "DROP AUDIO ON A LANE · CLICK TO SET CURSOR · DRAG A REGION TO MOVE")}));
     if(capture)for(const el of body.querySelectorAll("input,select,button")){
-      if(el.textContent!=="Stop recording")el.disabled=true;
+      if(el.textContent!=="Stop recording")App.UI.able(el,false,"WHILE RECORDING · STOP RECORDING FIRST");
     }
     studio.replaceChildren(body);
-    const next=[...body.querySelectorAll("button,select,input")].find(el=>el.tagName===tag && !el.disabled && (el.getAttribute("aria-label") || el.textContent)===label);
+    const next=[...body.querySelectorAll("button,select,input")].find(el=>el.tagName===tag && !el.disabled && !App.UI.off(el) && (el.getAttribute("aria-label") || el.textContent)===label);
     (next || studio).focus({preventScroll:true});draw();
   }
   function open() {
@@ -572,10 +574,10 @@
         h("div.ast-toolbar",null,action("Detect transients","PLACE UP TO 16 SLICES AT THE STRONGEST ATTACKS IN THE TRIMMED RANGE",()=>{
           const [a,b]=bounds(), ms=App.AudioDSP.transients(S.buffer,a,b,16);
           if(!ms.length){text="NO DISTINCT ATTACKS FOUND";renderSample();return;}text=ms.length+" TRANSIENTS";update(()=>writeMarkers(ms));
-        },busy),action("Equal slices","DISTRIBUTE THE CURRENT BOUNDARIES EVENLY",()=>update(()=>{d.mode=1;d.markers=[];}),busy),
+        },busy && WORKING),action("Equal slices","DISTRIBUTE THE CURRENT BOUNDARIES EVENLY",()=>update(()=>{d.mode=1;d.markers=[];}),busy && WORKING),
         markerCtl, number("Position · %",(marks()[marker] ?? .5)*100,.001,99.999,"any",v=>adjust(v/100)),
-        action("+ Slice","SPLIT THE SEGMENT BEFORE THIS BOUNDARY",()=>{const ms=marks();ms.splice(marker,0,((ms[marker-1]||0)+ms[marker])/2);update(()=>writeMarkers(ms));},busy || d.slices>=16),
-        action("− Slice","REMOVE THE SELECTED BOUNDARY",()=>{const ms=marks();ms.splice(marker,1);update(()=>writeMarkers(ms));},busy || d.slices<=2)));
+        action("+ Slice","SPLIT THE SEGMENT BEFORE THIS BOUNDARY",()=>{const ms=marks();ms.splice(marker,0,((ms[marker-1]||0)+ms[marker])/2);update(()=>writeMarkers(ms));},busy && WORKING || d.slices>=16 && "16 SLICES IS THE MOST"),
+        action("− Slice","REMOVE THE SELECTED BOUNDARY",()=>{const ms=marks();ms.splice(marker,1);update(()=>writeMarkers(ms));},busy && WORKING || d.slices<=2 && "TWO SLICES IS THE LEAST")));
       const setAnchor=(axis,v)=>{
         const a=anchors[anchor],p=anchors[anchor-1] || [0,0],n=anchors[anchor+1] || [1,1];
         if(v/100<=p[axis] || v/100>=n[axis]){text="WARP ANCHORS MUST REMAIN IN ORDER";}else a[axis]=v/100;
@@ -584,16 +586,16 @@
       const warpCv=h("canvas.ast-warp",{"aria-label":"Original to destination warp anchor map",role:"img"});
       body.append(h("div.ast-subhead",null,h("h3",{text:"Warp / time stretch"}),h("small",{text:original.name+" · "+(original.buffer.duration*from/to).toFixed(3)+" S TARGET"})),
         warpCv,h("div.ast-toolbar",null,number("Source BPM",from,20,400,.01,v=>{from=v;renderSample();}),
-          number("Target BPM",to,20,400,.01,v=>{to=v;renderSample();}),action("Project tempo","USE TRANSPORT BPM AS DESTINATION",()=>{to=P.bpm;renderSample();},busy),
+          number("Target BPM",to,20,400,.01,v=>{to=v;renderSample();}),action("Project tempo","USE TRANSPORT BPM AS DESTINATION",()=>{to=P.bpm;renderSample();},busy && WORKING),
           action("+ Anchor","WARP A LOCAL EVENT BY MAPPING SOURCE TO DESTINATION POSITION",()=>{
             const all=[[0,0],...anchors,[1,1]];let at=0;
             for(let i=1;i<all.length-1;i++)if(all[i+1][0]-all[i][0]>all[at+1][0]-all[at][0])at=i;
             anchors.splice(at,0,[(all[at][0]+all[at+1][0])/2,(all[at][1]+all[at+1][1])/2]);anchor=at;renderSample();
-          },busy || anchors.length>=32)),
+          },busy && WORKING || anchors.length>=32 && "32 ANCHORS IS THE MOST")),
         anchors.length?h("div.ast-toolbar",null,select("Anchor",anchors.map((_,i)=>[i,String(i+1)]),anchor,v=>{anchor=+v;renderSample();}),
           number("Source · %",anchors[anchor][0]*100,.001,99.999,"any",v=>setAnchor(0,v)),
           number("Destination · %",anchors[anchor][1]*100,.001,99.999,"any",v=>setAnchor(1,v)),
-          action("Remove anchor","DELETE THIS LOCAL TIME MAPPING",()=>{anchors.splice(anchor,1);anchor=Math.max(0,anchor-1);renderSample();},busy)):null);
+          action("Remove anchor","DELETE THIS LOCAL TIME MAPPING",()=>{anchors.splice(anchor,1);anchor=Math.max(0,anchor-1);renderSample();},busy && WORKING)):null);
       const apply=async()=>{
         busy=true;text="STRETCHING ORIGINAL AUDIO";renderSample();
         const sourceId=d.warpSource || d.id, oldId=d.id, spec={from,to,anchors:anchors.map(a=>[...a])};
@@ -605,12 +607,12 @@
           text="STRETCH APPLIED · ORIGINAL RETAINED";
         }catch(e){text=e.message;}finally{busy=false;renderSample();}
       };
-      body.append(h("div.ast-toolbar",null,action("Apply stretch","RENDER PITCH-PRESERVING STRETCH FROM THE ORIGINAL SAMPLE",apply,busy,"confirm-action"),
-        action("Restore original","PUT ORIGINAL AUDIO BACK IN THE SAMPLER",()=>{text="ORIGINAL RESTORED";from=to=P.bpm;anchors=[];update(()=>Object.assign(d,retimeMarkers(d,[]),{id:d.warpSource,warpSource:"",warpSpec:null}));},busy || !d.warpSource),
-        action("Audition","PLAY THE CURRENT SAMPLE",()=>{const E=App.audio();if(E){const r=reg({takes:[{sample:d.id}],track:ti,len:S.buffer.duration,at:0});voice(E,r,E.ctx.currentTime+.03);}},busy)),
+      body.append(h("div.ast-toolbar",null,action("Apply stretch","RENDER PITCH-PRESERVING STRETCH FROM THE ORIGINAL SAMPLE",apply,busy && WORKING,"confirm-action"),
+        action("Restore original","PUT ORIGINAL AUDIO BACK IN THE SAMPLER",()=>{text="ORIGINAL RESTORED";from=to=P.bpm;anchors=[];update(()=>Object.assign(d,retimeMarkers(d,[]),{id:d.warpSource,warpSource:"",warpSpec:null}));},busy && WORKING || !d.warpSource && "THE SAMPLE IS ITS ORIGINAL · NOTHING WAS STRETCHED"),
+        action("Audition","PLAY THE CURRENT SAMPLE",()=>{const E=App.audio();if(E){const r=reg({takes:[{sample:d.id}],track:ti,len:S.buffer.duration,at:0});voice(E,r,E.ctx.currentTime+.03);}},busy && WORKING)),
         h("output.ast-status",{role:"status",text:text || "SELECT A BOUNDARY ON THE WAVEFORM · DRAG TO REPOSITION"}));
       dlg.replaceChildren(body);
-      for(const el of body.querySelectorAll("input,select"))el.disabled=busy;
+      for(const el of body.querySelectorAll("input,select"))App.UI.able(el,!busy,WORKING);
       const drawWave=()=>{
         const scale=App.UI.fit(cv),w=cv.clientWidth,hh=cv.clientHeight,c=cv.getContext("2d"),pk=S.peaks,n=pk.length/2,C=App.C;
         c.setTransform(scale,0,0,scale,0,0);c.fillStyle=C.r0;c.fillRect(0,0,w,hh);

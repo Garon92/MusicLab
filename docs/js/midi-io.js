@@ -49,6 +49,7 @@
     const v=Math.round(value*10000)/10000, old=lane.points.find(p=>p.s===s);
     if (old) old.v=v;
     else { lane.points.push({s,v}); lane.points.sort((a,b)=>a.s-b.s); }
+    App.recWrote?.(ti,pos.pat,"points"); // the take said when the transport stops counts these too
     App.Mx.draw(); App.Automation?.sync();
   }
   function checkpoint() { clearTimeout(timer); timer=setTimeout(()=>{timer=null; App.commit();},300); }

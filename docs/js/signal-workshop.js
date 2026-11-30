@@ -117,7 +117,9 @@
     const destination=options(tracks,empty<0?ti:empty);
     let busy=false;
     const sync=()=>{
-      point.disabled=source.value==="master";wet.disabled=point.disabled || point.value==="pre";
+      const master=source.value==="master";
+      App.UI.able(point,!master,"THE MASTER IS TAKEN AFTER ITS EFFECTS");
+      App.UI.able(wet,!master && point.value!=="pre",master?"THE MASTER ALREADY HOLDS THE SHARED SENDS":"BEFORE FX TAKES THE TRACK WITHOUT ITS SENDS");
       status.textContent=target.value==="sampler"?"The rendered audio becomes the destination instrument. Undo restores its previous settings.":
         "Places a new region at the selection start and keeps the source material.";
     };
@@ -129,7 +131,7 @@
       if(!sampler && (P.audio.regions.length>=2048 || a>8192)){status.textContent="TIMELINE LIMIT REACHED";return;}
       const id=source.value,index=id==="master"?0:+id.slice(1), name=(source.selectedOptions[0].text+" PRINT").slice(0,40);
       busy=true;const controls=body.querySelectorAll("input,select,button:not(:first-child)");
-      for(const n of controls)n.disabled=true;
+      for(const n of controls)App.UI.able(n,false,"RENDERING · A MOMENT");
       status.textContent="RENDERING RANGE…";
       try{
         const buffer=await resample(P,{type:id==="master"?"master":id[0]==="g"?"group":"track",index,point:point.value,from:a,to:b,tail:z,returns:wet.checked});
@@ -140,7 +142,7 @@
         else {
           App.AudioStudio.addRegion(sample,dest,a);App.select(dest,P.sel.p);App.commit();App.AudioStudio.refreshPlayback();App.AudioStudio.open();
         }
-      }catch(e){if(dlg.open){for(const n of controls)n.disabled=false;sync();status.textContent=e.message||"RENDER FAILED";}}
+      }catch(e){if(dlg.open){for(const n of controls)App.UI.able(n,true);sync();status.textContent=e.message||"RENDER FAILED";}}
       finally{busy=false;}
     },"confirm-action");
     body.append(toolbar(field("Source",source),field("Tap",point),h("label.sw-check",null,wet,"Include shared sends")),
@@ -191,7 +193,8 @@
       if(!values.every(Number.isFinite) || values[0]<0 || values[1]>seconds+.00001 || values[1]<=values[0] || values[2]<0 || values[3]>top || values[3]<=values[2])return false;
       box={from:values[0],to:Math.min(seconds,values[1]),low:values[2],high:values[3]};return true;
     }
-    for(const ctl of controls)ctl.onchange=()=>{read();invalidate();db.disabled=mode.value==="isolate";};
+    const gainFor=()=>App.UI.able(db,mode.value!=="isolate","ISOLATE KEEPS THE SELECTION AS IT IS · CHANGE GAIN SETS A LEVEL");
+    for(const ctl of controls)ctl.onchange=()=>{read();invalidate();gainFor();};
     let previewRequest=0;
     let anchor=null;
     const locate=e=>{const rect=canvas.getBoundingClientRect();
@@ -212,7 +215,7 @@
       stop();busy=true;
       const request=++previewRequest,revision=change,check=()=>valid() && revision===change;
       const controls=body.querySelectorAll("select,input,button");
-      for(const n of controls)if(n.textContent!=="Stop")n.disabled=true;
+      for(const n of controls)if(n.textContent!=="Stop")App.UI.able(n,false,"PROCESSING · A MOMENT");
       status.textContent="PROCESSING SPECTRUM…";
       try{
         if(action!=="original" && !cache)cache=await App.AudioDSP.spectralEdit(source,take.offset,seconds,box,mode.value,db.valueAsNumber,check);
@@ -248,7 +251,7 @@
           status.textContent="AUDITION · "+action.toUpperCase();
         }
       }catch(e){if(valid())status.textContent=e.message||"SPECTRAL EDIT FAILED";}
-      finally{busy=false;for(const n of controls)n.disabled=false;db.disabled=mode.value==="isolate";}
+      finally{busy=false;for(const n of controls)App.UI.able(n,true);gainFor();}
     }
     const apply=btn("Apply as take","WRITE AN EDITED TAKE OR ASSIGN THE RESULT TO THE CHOSEN SAMPLER",()=>perform("apply"),"confirm-action");
     function output(){

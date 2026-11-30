@@ -83,6 +83,7 @@
       const text = (first + 1) + "–" + end + " / " + rows.length;
       if (pager._label.textContent !== text) pager._label.textContent = text;
       pager._prev.disabled = state.page === 0; pager._next.disabled = state.page === count - 1;
+      pager._prev.dataset.why = "THESE ARE THE FIRST ROWS"; pager._next.dataset.why = "THESE ARE THE LAST ROWS";
     });
   }
   // Keep a dialog's pages and its status strip in step with whatever its editor renders into it.

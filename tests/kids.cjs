@@ -176,6 +176,15 @@ async function checkCrowdedTaps(page,key,cell,item) {
       await touch("touchEnd",[b]);await touch("touchEnd",[]);await settle();
       assert.deepEqual([await pressed(4,1),await pressed(5,6)],[on,on],"two beats tapped at once both count");
     }
+    // A hand resting on a card while the other hand taps a beat is no tap when it lifts: the card is not chosen.
+    const part=await page.evaluate(()=>App.KidsMusic.part(App.P)),palm=await centre(item("track",5),5);
+    const beat=await centre(cell(4,2),6); // a touchEnd lists the finger that lifts: the beat first, the palm 1.4 s on
+    await touch("touchStart",[palm]);await page.waitForTimeout(150);
+    await touch("touchStart",[palm,beat]);await page.waitForTimeout(80);await touch("touchEnd",[beat]);
+    await page.waitForTimeout(1200);await touch("touchEnd",[]);await settle();
+    assert.equal(await pressed(4,2),"true","the beat counts");
+    assert.equal(await page.evaluate(()=>App.KidsMusic.part(App.P)),part,"a hand resting on a card is no tap when it lifts");
+    await besideRest(cell(4,2));
     assert.equal(await grid(),empty);
   }finally{
     await page.evaluate(()=>{App.KidsMusic.audition=window.crowdedHear;});await cdp.detach();
@@ -184,18 +193,18 @@ async function checkCrowdedTaps(page,key,cell,item) {
 }
 
 // Captions a parent reads are 13px or more at every size, and the song strip's name stands clear of its frame.
-async function checkReadable(page) {
-  const issues=await page.evaluate(()=>{
-    const out=[],desk=document.querySelector("#kids-band .kv-shell"),walk=document.createTreeWalker(desk,NodeFilter.SHOW_TEXT);
+async function checkReadable(page,menu="") {
+  const issues=await page.evaluate(menu=>{
+    const out=[],desk=document.querySelector(menu||"#kids-band .kv-shell"),walk=document.createTreeWalker(desk,NodeFilter.SHOW_TEXT);
     while(walk.nextNode()){
       const text=walk.currentNode,el=text.parentElement;
-      if(!text.textContent.trim() || el.closest("[hidden],.kv-menu-tray") || !el.getClientRects().length)continue;
+      if(!text.textContent.trim() || el.closest("[hidden]") || !menu && el.closest(".kv-menu-tray") || !el.getClientRects().length)continue;
       const size=parseFloat(getComputedStyle(el).fontSize);if(size<12.95)out.push(text.textContent.trim()+" "+size+"px");
     }
     const strip=document.querySelector(".kv-arrange"),name=strip.querySelector(".kv-chain-name");
-    if(name.getBoundingClientRect().left-strip.getBoundingClientRect().left<8)out.push("Pořadí dílků touches its frame");
+    if(!menu && name.getBoundingClientRect().left-strip.getBoundingClientRect().left<8)out.push("Pořadí dílků touches its frame");
     return out;
-  });
+  },menu);
   assert.deepEqual(issues,[],"readable captions at "+page.viewportSize().width+"×"+page.viewportSize().height);
 }
 
@@ -212,6 +221,39 @@ async function checkMarks(page,item) {
   assert.ok(!long.round && long.w>=.7 && long.h<=.16,"a long note is a bar along the foot "+JSON.stringify(long));
   await page.evaluate(()=>{App.Kids.dispatch("note",0,0);App.Kids.dispatch("note",0,1);});
   await item("pattern",0).tap();
+}
+
+// The open song's name stands on one line on the top edge of the strip's frame: whole, inside the frame, clear of the
+// board above it, at 13px, and costing the strip no place.
+async function checkSongName(page) {
+  await page.evaluate(()=>App.Kids.dispatch("rename","Sklenička a kráva"));
+  for(const [width,height] of [[1100,620],[1366,768],[1024,768]]){
+    await page.setViewportSize({width,height});
+    const tag=await page.evaluate(()=>{
+      const t=document.querySelector("#kids-band .kv-open-song"),r=t.getBoundingClientRect(),strip=document.querySelector(".kv-arrange").getBoundingClientRect();
+      const board=document.querySelector(".kv-board").getBoundingClientRect(),place=document.querySelector(".kv-chain-print i").getBoundingClientRect();
+      return {text:t.textContent,height:r.height,whole:t.scrollWidth<=t.clientWidth+1,inside:r.left>=strip.left && r.right<=strip.right,
+        clear:r.top>=board.bottom,edge:r.top<strip.top && r.bottom>strip.top,free:r.bottom<=place.top+1,size:parseFloat(getComputedStyle(t).fontSize)};
+    });
+    assert.ok(/SKLENIČKA A KRÁVA/.test(tag.text) && tag.height<=24 && tag.whole && tag.inside && tag.clear && tag.edge && tag.free && tag.size>=13,
+      "the song's name on one line on the strip's edge at "+width+"×"+height+" "+JSON.stringify(tag));
+  }
+  await page.setViewportSize({width:1100,height:620});
+  await page.evaluate(()=>App.Kids.dispatch("undo"));
+}
+
+// A collection whose sounds are still on their way: its pads and beats wait faded on the board, as its card does, and
+// hop when the sounds are in.
+async function checkArriving(page,item) {
+  await page.evaluate(()=>{const real=window.realLoaded=App.KidsWorld.loaded;App.KidsWorld.loaded=g=>g!==5 && real(g);});
+  await item("track",9).tap();await page.waitForTimeout(450);
+  assert.deepEqual(await page.evaluate(()=>[document.querySelector(".kv-board").classList.contains("kv-arriving"),+getComputedStyle(document.querySelector(".kv-row-pad")).opacity,
+    +getComputedStyle(document.querySelector(".kv-step-keys")).opacity]),[true,.38,.38],"a board whose sounds are on their way waits faded");
+  await page.evaluate(()=>{App.KidsWorld.loaded=window.realLoaded;App.Kids.dispatch("pattern",App.P.sel.p);});
+  await page.waitForTimeout(100); // the first pad's hop starts on the next task and lasts at least 140 ms
+  assert.deepEqual(await page.evaluate(()=>[document.querySelector(".kv-board").classList.contains("kv-arriving"),
+    [...document.querySelectorAll(".kv-row-picture")].slice(0,1).every(p=>p.getAnimations().some(a=>a.id==="kv-bop"))]),[false,true],"and comes alive when they are in");
+  await item("track",4).tap();
 }
 
 // A song of 32 places at the smallest size: each place a key wide and tall on its page of the strip.
@@ -237,10 +279,26 @@ async function checkTablets(page,key) {
   for(const [width,height] of [[1024,700],[1024,768],[1080,810],[1180,820]]){
     await page.setViewportSize({width,height});
     await checkPanel(page,"Tablet desk");await checkReadable(page);
+    const fx=await page.evaluate(()=>{
+      const pad=document.querySelector("#kids-inline-sound .ks-pad").getBoundingClientRect(),panel=document.querySelector("#kids-inline-sound .ks-shell").getBoundingClientRect();
+      const ends=[...document.querySelectorAll("#kids-inline-sound .ks-end")].map(e=>e.getBoundingClientRect()),apart=(a,b)=>a.right<=b.left||b.right<=a.left||a.bottom<=b.top||b.bottom<=a.top;
+      return {width:pad.width,inside:ends.every(e=>e.left>=panel.left+3 && e.right<=panel.right-3),clear:ends.every(e=>apart(e,pad)),apart:ends.every((a,i)=>ends.every((b,j)=>i===j||apart(a,b)))};
+    });
+    assert.ok(fx.width>=190 && fx.inside && fx.clear && fx.apart,"the effect pad takes the panel's width, its names clear of the frame and of each other "+JSON.stringify(fx));
     await key("stage").tap();assert.ok(await page.locator("#kids-band .kv-member").count()>=6);await checkPanel(page,"Tablet stage");await key("stage").tap();
     await key("scopes").tap();await checkPanel(page,"Tablet screens");await key("scopes").tap();
     await key("shelf").tap();await checkPanel(page,"Tablet shelf");await key("back").tap();
     await key("sound").tap();await page.locator("#kids-sound [data-sound=pad]").waitFor();await checkPanel(page,"Tablet effect room");
+    assert.deepEqual(await page.locator("#kids-sound").evaluate((root=>{
+      const out=[];
+      for(const key of root.querySelectorAll(".ks-echo-controls:not([hidden]) .ks-key")){
+        const name=key.querySelector(".ks-key-name"),range=document.createRange();range.selectNodeContents(name);
+        const text=range.getBoundingClientRect(),b=key.getBoundingClientRect(),dot=getComputedStyle(key,"::after");
+        const top=b.top+parseFloat(dot.top),left=b.right-parseFloat(dot.right)-parseFloat(dot.width);
+        if(text.top<top+parseFloat(dot.height)+14 && text.right>left)out.push("Echo level dots cover "+name.textContent);
+      }
+      return out;
+      })),[],"the echo level dots stand clear of their names at "+width+"×"+height);
     await page.keyboard.press("Escape");await page.locator("#kids-inline-sound [data-sound=pad]").waitFor();
   }
   await page.setViewportSize({width:1100,height:620});
@@ -362,13 +420,14 @@ module.exports = async function kidsUI(reference) {
     for(const [width,height] of sizes){
       await page.setViewportSize({width,height});await checkPanel(page,"Band");await checkReadable(page);
       await key("song").tap();await checkPanel(page,"Playback choices",".kv-play-menu[open]");
-      await key("rhythmTools").tap();await checkPanel(page,"Rhythm choices",".kv-rhythm-tools[open]");
+      await key("rhythmTools").tap();await checkPanel(page,"Rhythm choices",".kv-rhythm-tools[open]");await checkReadable(page,".kv-rhythm-tools[open] .kv-menu-tray");
       assert.equal(await key("songAll").count(),0);
-      await key("eraser").tap();await checkPanel(page,"Eraser targets",".kv-eraser-tools[open]");
+      await key("eraser").tap();await checkPanel(page,"Eraser targets",".kv-eraser-tools[open]");await checkReadable(page,".kv-eraser-tools[open] .kv-menu-tray");
       assert.ok(await key("erasePiece").isDisabled());assert.ok(await key("eraseSourceInBand").isDisabled());await key("eraser").tap();
     }
     await checkLongSong(page,key);
     await checkTablets(page,key);
+    await checkSongName(page);
     // Below 1100 × 620 the console says so in English along the bottom; that note is not the band's to wear.
     await page.setViewportSize({width:1024,height:768});
     assert.equal(await page.evaluate(()=>getComputedStyle(document.body,"::after").content),"none","the console's size note never covers the band");
@@ -387,6 +446,7 @@ module.exports = async function kidsUI(reference) {
     await checkEraser(page,key);
     await checkCrowdedTaps(page,key,cell,item);
     await checkMarks(page,item);
+    await checkArriving(page,item);
     // The source, its six row pads, its steps and its effects stay on this desk.
     // Compose two different collections, then verify that switching keeps the
     // previous rhythm visible in its eight-beat miniature on the source card.
@@ -530,9 +590,15 @@ module.exports = async function kidsUI(reference) {
     url.search="?kids";await page.goto(url.href);await visibleKids();
     await key("shelf").tap();
     const confirm=page.getByRole("dialog",{name:"Open band song?"});
-    await held(item("slot",0),()=>confirm.waitFor());
+    // The cover held for two seconds asks the parents' sum before the console's own question.
+    const coverToConsole=async()=>{
+      await held(item("slot",0),()=>page.waitForSelector("#kids-root .kv-sheet-gate:not([hidden]) .kv-gate-question"));
+      const sum=await page.evaluate(()=>document.querySelector(".kv-gate-question").textContent.match(/(\d+) \+ (\d+)/).slice(1).reduce((a,b)=>+a+ +b,0));
+      await key("gateAnswer",'[data-index="'+sum+'"]').tap();await confirm.waitFor();
+    };
+    await coverToConsole();
     await confirm.getByRole("button",{name:"Cancel",exact:true}).click();await visibleKids();
-    await key("shelf").tap();await held(item("slot",0),()=>confirm.waitFor());
+    await key("shelf").tap();await coverToConsole();
     await confirm.getByRole("button",{name:"Open in console",exact:true}).click();
     await page.waitForFunction(id=>!App.Kids.active && App.P.tracks[6].smp.id===id && App.samples.has(id),voice.id);
     const imported=await page.evaluate(async()=>{

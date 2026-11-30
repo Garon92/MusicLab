@@ -46,9 +46,11 @@
      the song plays and the one on the board are in; the others then load one after another, a collection a child
      picks goes first, and each card shows until then that its sounds are still on the way. */
   const loaded=g=>groups[g].sounds.every(s=>App.samples.has(s.sampleId));
-  const loading=new Map();
+  // A collection whose sounds could not be fetched (no connection, a blocked file) is missing until a later try brings
+  // it in: the band names it, and a tap on its card tries again (hurry). A failed try is not kept, so the next one fetches.
+  const loading=new Map(),missing=new Set();
   function load(g){
-    if(!loading.has(g))loading.set(g,Promise.all(groups[g].sounds.map(s=>App.restoreSample(s.sampleId))).catch(error=>{loading.delete(g);throw error;}));
+    if(!loading.has(g))loading.set(g,Promise.all(groups[g].sounds.map(s=>App.restoreSample(s.sampleId))).then(done=>{missing.delete(g);return done;},error=>{loading.delete(g);missing.add(g);throw error;}));
     return loading.get(g);
   }
   function needed(P){
@@ -61,13 +63,13 @@
   function prefetch(onEach){
     queue=groups.map((_,g)=>g).filter(g=>!loaded(g));
     running??=(async()=>{
-      let failed=null;
-      const next=async()=>{while(queue.length){const g=queue.shift();try{await load(g);}catch(error){failed=error;}onEach?.(g);}};
+      const failed=[];
+      const next=async()=>{while(queue.length){const g=queue.shift();try{await load(g);}catch{failed.push(g);}onEach?.(g);}};
       await Promise.all([next(),next()]); // two collections at a time: sooner done, and the one a child picks still comes next
-      running=null;if(failed)throw failed;
+      running=null;if(failed.length)throw Object.assign(Error("Sounds that did not come"),{groups:failed});
     })();
     return running;
   }
   const hurry=g=>{if(!loaded(g)){queue=queue.filter(x=>x!==g);return load(g);}return Promise.resolve();};
-  App.KidsWorld={groups,install,padIndex,ready,loaded,load,needed,prefetch,hurry};
+  App.KidsWorld={groups,install,padIndex,ready,loaded,missing:g=>missing.has(g),load,needed,prefetch,hurry};
 })();

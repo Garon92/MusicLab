@@ -663,11 +663,18 @@ html.face-kids body:has(>#kids-root[hidden])::before{content:"";position:fixed;l
 .kv-away-band{display:flex;justify-content:center;gap:clamp(6px,1.2vw,18px)}
 .kv-away-band>span{display:block;width:clamp(80px,18vh,170px);height:clamp(80px,18vh,170px)}
 .kv-away h1{margin:0;font:750 clamp(22px,3.8vh,42px)/1.15 system-ui,sans-serif}
-.kv-away p{margin:0;font:600 clamp(15px,2.2vh,22px)/1.3 system-ui,sans-serif;color:#41564c}
+.kv-away-main p{margin:0;font:600 clamp(15px,2.2vh,22px)/1.3 system-ui,sans-serif;color:#41564c}
 .kv-away .kv-away-here{display:flex;gap:12px;width:auto;height:auto;min-height:clamp(72px,11vh,110px);padding:0 clamp(26px,3vw,46px);border-radius:24px;background:#9dc7aa;font:750 clamp(20px,3.2vh,32px)/1 system-ui,sans-serif}
 .kv-away .kv-away-here>svg{width:clamp(30px,5vh,48px);height:clamp(30px,5vh,48px)}
 .kv-away-back{appearance:none;border:0;padding:8px;background:none;color:var(--kid-ink);font:650 15px/1 system-ui,sans-serif;text-decoration:underline;cursor:pointer}
 .kv-away-back:focus-visible{outline:3px dashed var(--kid-focus);outline-offset:2px}
+/* The parents' sum on that screen, in place of the band, as Rodiče asks it on the desk; and what the gate says when the
+   window is too small for the studio. */
+.kv-away-main,.kv-away-gate{display:flex;flex-direction:column;align-items:center;gap:clamp(12px,2.4vh,28px)}
+.kv-away-main[hidden],.kv-away-gate[hidden]{display:none}
+.kv-away-gate h2{margin:0;font:750 clamp(18px,2.8vh,28px)/1.15 system-ui,sans-serif}
+.kv-away-gate .kv-gate-choices{width:min(88vw,560px)}
+.kv-gate-note{margin:0;text-align:center;font:600 clamp(15px,2.2vh,20px)/1.3 system-ui,sans-serif;color:#41564c}
 
 /* The sound up close. The header's screens are one button: a tap swaps the notes for eight screens in the same grey
    frame, each named under its glass, and the screens stay pressed while they are open. Noty in the footer, Escape or
@@ -789,4 +796,44 @@ html.face-kids body::after,body.band-open::after{content:none}
   .kv-musician[data-index="2"]{grid-area:8/1}.kv-musician[data-index="3"]{grid-area:8/2}
   .kv-header .kv-play{width:82px}.kv-play-scope{width:78px}.kv-tempo{width:84px}
   .kv-header .kv-mic{width:84px}.kv-header .kv-shelf{width:80px}.kv-header .kv-lock{width:64px}
+}
+
+/* The song strip keeps the rows the whole song takes (kids-view.js stripLayout sets --strip-rows) on every page, so
+   the board does not jump as its pages turn; the arrows stay at its ends. */
+.kv-sequence{min-height:calc(var(--strip-rows,1) * (var(--kv-key) + 4px) - 4px)}
+.kv-chain-turn[data-k="chainNext"]{margin-left:auto}
+
+/* The open song's name: one line, as a tag on the top edge of the strip's frame, so it costs the strip no place. The
+   frame keeps room under the tag's lower half, and the gap above the footer takes its upper half. */
+.kv-arrange{position:relative;padding-top:9px}
+.kv-chain-name>.kv-open-song{position:absolute;z-index:1;left:clamp(10px,1vw,18px);top:0;transform:translateY(-50%);
+  max-width:calc(100% - 2 * clamp(10px,1vw,18px));display:block;padding:1px 9px;border:1.5px solid var(--kid-ink);border-radius:10px;
+  background:#fff1c9;font:750 13px/15px system-ui,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  -webkit-line-clamp:none;overflow-wrap:normal;hyphens:manual;-webkit-hyphens:manual;pointer-events:none}
+@media(max-height:690px){.kv-bottom{margin-top:5px}}
+
+/* While the collection on the board is still on its way, its pads and beats wait faded, as its card does; they come
+   back with a small hop (kids-view.js render). */
+.kv-board .kv-row-pad,.kv-board .kv-step-keys{transition:opacity .3s,filter .3s}
+.kv-board.kv-arriving .kv-row-pad,.kv-board.kv-arriving .kv-step-keys{opacity:.38;filter:saturate(.3)}
+
+/* In the larger room the echo keys' level dots stand in a column in the top right corner, clear of a name that wraps
+   onto two lines. */
+.ks-room .ks-echo-controls .ks-key{padding-bottom:4px}
+.ks-room .ks-echo-controls .ks-key::after{left:auto;right:8px;top:8px;bottom:auto;width:5px;height:5px;transform:none;box-shadow:none}
+.ks-room .ks-echo-controls .ks-key[data-level="2"]::after{box-shadow:0 7px #334250}
+.ks-room .ks-echo-controls .ks-key[data-level="3"]::after{box-shadow:0 7px #334250,0 14px #334250}
+
+/* The descriptions in the Rytmus and Guma menus read at 13px, as every caption on the desk does. */
+.kv-eraser-tools .kv-caption small,.kv-arm .kv-caption small{font-size:13px}
+
+/* On a tablet the effect pad takes the panel's whole width and the height under the keys: the upper and lower ends of
+   its scene stand above and below it, the left and right ends under it, each name on one line. */
+@media(max-width:1099px){
+  .ks-inline .ks-stage .ks-instrument{width:100%;height:100%;grid-template:"ytop" auto "pad" minmax(0,1fr) "ybot" auto "x" auto / minmax(0,1fr);gap:2px}
+  .ks-inline .ks-axis-y{display:contents}
+  .ks-inline .ks-axis-y .ks-ruler{display:none}
+  .ks-inline .ks-axis-y .ks-end{flex-direction:row;justify-content:flex-start;gap:5px;padding-inline:3px}
+  .ks-inline .ks-axis-y .ks-end[data-end="3"]{grid-area:ytop}
+  .ks-inline .ks-axis-y .ks-end[data-end="2"]{grid-area:ybot}
 }

@@ -66,6 +66,17 @@
     };
     const p = diff(a, b, []);
     if (!p || !p.length) return "";
+    // An edit of notes or curves on several clips at once (a pattern cleared or copied, a batch) is named as a whole: its
+    // first clip alone named only one track of it.
+    if (p[0] === "tracks" && (p[2] === "clips" || p[2] === "automation")) {
+      const part = p[2], touched = [];
+      a.tracks.forEach((T, t) => T[part].forEach((c, q) => { if (JSON.stringify(c) !== JSON.stringify(b.tracks[t]?.[part]?.[q])) touched.push([t, q]); }));
+      const ts = [...new Set(touched.map(x => x[0]))], ps = [...new Set(touched.map(x => x[1]))], word = part === "clips" ? "NOTES" : "AUTOMATION";
+      if (ts.length > 1 || ps.length > 1)
+        return " · " + word + (ps.length === 1 ? " OF PATTERN " + App.PATS[ps[0]] + " · " + ts.length + " TRACKS"
+          : ts.length === 1 ? " OF " + pad2(ts[0] + 1) + " " + (b.tracks[ts[0]] || a.tracks[ts[0]]).name + " · " + ps.length + " PATTERNS"
+          : " · " + ts.length + " TRACKS IN " + ps.length + " PATTERNS");
+    }
     const [top, i, part, q] = p, T = top === "tracks" ? b.tracks[i] || a.tracks[i] : null, tn = T ? pad2(+i + 1) + " " + T.name : "";
     const names = { bpm: "TEMPO", swing: "SWING", sig: "SIGNATURE", key: "KEY", scale: "SCALE", click: "CLICK", fx: "MASTER EFFECTS", rack: "ROUTING, MODULATION OR EQ", harmony: "CHORDS", audio: "AUDIO TIMELINE",
       scenes: "SCENES", performance: "LIVE", tuning: "TUNING", name: "PROJECT NAME", groove: "GROOVE", rules: "NOTE RULES", songCurves: "SONG AUTOMATION", chain: "SONG", song: "SONG MODE", arrangement: "ARRANGEMENT", impulse: "REVERB IMPULSE" };
@@ -671,6 +682,7 @@
     const offset = App.Groove.recordOffset(c);
     if (offset) nt.off = offset;
     clip.push(nt);
+    App.recWrote(ti, c.pat, "notes");
     // Snapped forward, the playhead reaches this note in a moment: it was just heard, so skip that one trigger.
     if (near > c.step) Seq.skip.set(nt, App.E.ctx.currentTime + c.sd);
     App.Ed.draw(); App.Mx.draw();
@@ -679,7 +691,17 @@
   // A pass of recording is one undo step, however many notes it holds: it is closed when the playing pauses,
   // when the transport stops and before an undo.
   let recOpen = false, recT = 0;
-  const recClose = (App.recClose = () => { clearTimeout(recT); if (recOpen) { recOpen = false; App.commit(); } });
+  const recClose = (App.recClose = () => { clearTimeout(recT); if (recOpen) { recOpen = false; App.commit(); if (written) written.passes++; } });
+  // What one run of the transport with REC armed wrote, said when it stops: the line said "RECORDING INTO …" till then.
+  // Notes from here, controller points from midi-io.js.
+  let written = null;
+  App.recWrote = (ti, pat, kind) => { (written ||= { notes: 0, points: 0, clips: new Set(), passes: 0 })[kind]++; written.clips.add(pad2(ti + 1) + "/" + App.PATS[pat]); };
+  const taken = () => {
+    const t = written; written = null;
+    if (!t) return "NOTHING RECORDED · REC STAYS ARMED";
+    const what = [t.notes && t.notes + (t.notes === 1 ? " NOTE" : " NOTES"), t.points && t.points + (t.points === 1 ? " CONTROLLER POINT" : " CONTROLLER POINTS")].filter(Boolean).join(" AND ");
+    return "TAKE · " + what + " INTO " + [...t.clips].join(", ") + (t.passes > 1 ? " IN " + t.passes + " PASSES · UNDO TAKES BACK ONE PASS AT A TIME" : " · UNDO REVERTS");
+  };
   App.noteOn = (note, vel, id) => {
     const E = App.audio();
     if (held.has(id)) return;
@@ -715,7 +737,7 @@
     }
   };
 
-  App.silence = () => { releaseAll(); App.recClose(); Seq.stop(); App.Live.rest(); App.E?.panic(true); UI.msg("TRANSPORT STOPPED · ALL SOUND OFF"); };
+  App.silence = () => { const was = App.recArm && Seq.playing; releaseAll(); App.recClose(); Seq.stop(); App.Live.rest(); App.E?.panic(true); UI.msg("TRANSPORT STOPPED · ALL SOUND OFF" + (was ? " · " + taken() : "")); };
   App.playToggle = () => {
     if (!Seq.playing) {
       const P = App.P, bank = Seq.songOn() ? App.songPatterns(P) : [P.sel.p];
@@ -724,8 +746,12 @@
       // The launcher and a recorded take replace the song as what PLAY plays. Say so, since nothing else on the console does.
       else if (P.performance.source === "take") UI.msg("PLAYING THE RECORDED TAKE · CLICK TAKE IN THE SONG ROW TO PLAY PATTERNS AGAIN");
     }
+    const recording = Seq.playing && App.recArm;
     if (Seq.playing) App.recClose(); // stopping closes the recording pass
-    if (Seq.toggle() === "rested") UI.msg("LIVE ENDED · PLAY IS " + (Seq.songOn() ? "THE SONG" : "PATTERN " + App.PATS[App.P.sel.p]) + " AGAIN");
+    if (!Seq.playing) written = null; // a new run with REC armed counts afresh
+    const now = Seq.toggle();
+    if (now === "rested") UI.msg("LIVE ENDED · PLAY IS " + (Seq.songOn() ? "THE SONG" : "PATTERN " + App.PATS[App.P.sel.p]) + " AGAIN");
+    else if (recording) UI.msg(taken());
   };
   window.addEventListener("keydown", (e) => {
     if(App.Kids?.entering)return;

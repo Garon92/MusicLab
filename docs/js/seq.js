@@ -289,6 +289,25 @@
     output = eventQueue(App.E, App.P);
     sceneSession = App.Scenes?.session?.(App.P);
   };
+  // Where the scheduler stands: the place in the song and the step within it that it schedules next (a little ahead
+  // of what is heard). With seek, a change of the song's order under the running transport goes on with no stop: the
+  // scheduler reads the order afresh on every step, so only its cursor has to move to where that place now stands.
+  Seq.ahead = () => {
+    if (!Seq.playing) return null;
+    const layout = plan(App.P, pat);
+    if (!layout.chain || !layout.total) return null;
+    const at = cursor % layout.total, slot = Math.max(0, layout.ends.findIndex(end => at < end));
+    return { slot, step: at - (slot ? layout.ends[slot - 1] : 0) };
+  };
+  // place(old) gives the new place of an old one: the steps already scheduled (and the one heard) are renamed with it.
+  Seq.seek = (absoluteStep, place) => {
+    if (!Seq.playing) return;
+    const layout = plan(App.P, pat);
+    if (!layout.total) return;
+    cursor = ((Math.floor(absoluteStep) % layout.total) + layout.total) % layout.total;
+    if (layout.chain) pat = layout.list[layout.ends.findIndex(end => cursor < end)] ?? layout.list[0];
+    if (place) for (const f of [...q, Seq.pos]) if (f && Number.isInteger(f.si)) f.si = place(f.si);
+  };
   Seq.toggle = () => { if (Seq.playing) { Seq.stop(); return App.Live?.rest?.() ? "rested" : "stopped"; } Seq.play(); return "playing"; };
   // In pattern mode a new selection takes over at the next loop boundary.
   Seq.cue = (p) => { if (Seq.playing && App.P.performance?.source==="arrangement" && !songOn(App.P)) queued = p === pat ? null : p; };

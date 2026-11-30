@@ -126,20 +126,20 @@
     const src=select("Groove capture source",[["keys","Pad / keys / MIDI"],["mic","Microphone claps"]],"keys");
     const rec=btn("Capture groove","Capture timing and accents from the chosen input",async()=>{
       if(taps){
-        const data=taps;closeCapture();src.disabled=false;
+        const data=taps;closeCapture();App.UI.able(src,true);
         store(data.hits,data.source==="mic"?"Microphone claps":"Played groove",data.steps);sync();return;
       }
       const E=App.audio();if(!E){status.textContent="Audio input unavailable";return;}
       const c=taps={start:null,steps:+length.value,hits:[],source:src.value};
-      src.disabled=true;sync();
+      App.UI.able(src,false,"WHILE CAPTURING · PRESS CAPTURE GROOVE AGAIN TO FINISH");sync();
       if(c.source==="mic"){
         c.E=E;status.textContent="Opening microphone";
         try {await connectMic(c);if(taps===c)status.textContent="Listening for claps";}
-        catch {if(taps===c){closeCapture();src.disabled=false;status.textContent="Microphone unavailable";sync();}}
+        catch {if(taps===c){closeCapture();App.UI.able(src,true);status.textContent="Microphone unavailable";sync();}}
       }else status.textContent="Tap, play MIDI or use A–K";
     });
     const pad=btn("Tap","Capture a timing sample from the pad",()=>{tap();sync();});
-    src.onchange=()=>{pad.disabled=src.value==="mic";};
+    src.onchange=()=>{pad.disabled=src.value==="mic";pad.dataset.why="THE MICROPHONE HEARS THE CLAPS · TAP IS FOR KEYS AND PADS";};
     node.addEventListener("keydown",e=>{
       if(taps?.source==="keys" && !e.repeat && /^[asdefghjk]$/i.test(e.key) && !e.target.matches("input,select")){e.preventDefault();tap();sync();}
     });

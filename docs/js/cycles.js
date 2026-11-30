@@ -101,6 +101,7 @@
       for(const [strip,line] of indicators){const idx=laneIndex(line,playhead);Array.from(strip.children).forEach((cell,i)=>cell.classList.toggle("current",i===idx));}
       read.textContent="Step "+Math.floor(playhead)+" · "+(App.Conductor.position(P,Math.floor(playhead)).bar+1)+" bar";
       recent.disabled=!dest.options.length || playhead<first+Number(len.value);
+      recent.dataset.why=!dest.options.length?"NO EMPTY CLIP ON THIS TRACK":"AUDITION A WHOLE LENGTH FIRST · CAPTURE LAST WRITES WHAT WAS HEARD";
     }
     function stop(){
       if(timer==null)return;
@@ -128,6 +129,8 @@
     const written=btn("Print range","Write the chosen start and length as ordinary editable notes",()=>print(false));
     const recent=btn("Capture last","Write the actual recently auditioned events including live control changes",()=>print(true));
     written.disabled=!targets.length;recent.disabled=true;
+    written.dataset.why="NO EMPTY CLIP ON THIS TRACK · CLEAR ONE FIRST";
+    recent.dataset.why=!targets.length?written.dataset.why:"AUDITION A WHOLE LENGTH FIRST · CAPTURE LAST WRITES WHAT WAS HEARD";
     body.append(h("h2",{text:"Cycle sequencer · "+T.name}),col,h("div.arr-row",null,field("Start step",from),play,read),
       h("div.arr-row",null,field("Length · steps",len),field("Empty clip",dest),written,recent),
       status,h("p.dlg-tip",{text:"PITCH, ACCENT AND GATE LOOP ON CLOCKS OF THEIR OWN · PRINT WRITES THE NOTES"}));

@@ -99,7 +99,7 @@
     const tracks=h("div.pf-follow");
     P.tracks.forEach((T,i)=>{
       const sel=select("Harmony for "+T.name,[["off","Original notes"],["root","Chord root"],["chord","Voice-led chord"]],follow[i],v=>follow[i]=v);
-      if(T.kind==="kit" || (T.kind==="smp"&&T.smp.mode===1))sel.disabled=true;
+      if(T.kind==="kit" || (T.kind==="smp"&&T.smp.mode===1))App.UI.able(sel,false,T.kind==="kit"?"DRUMS PLAY PADS, NOT PITCHES · THEY FOLLOW NO CHORD":"SLICES PLAY AT THEIR OWN PITCH · THEY FOLLOW NO CHORD");
       tracks.append(field(App.pad2(i+1)+" "+T.name,sel));
     });
     body.append(h("h2",{text:"Chord timeline"}),h("div.pf-line",null,h("b",{text:"PROGRESSION"}),total),list,

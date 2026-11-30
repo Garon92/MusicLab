@@ -24,6 +24,7 @@ const states = [
 
 // What breaks a rule in the dialog on top, as short sentences; an empty list is a dialog that fits the console.
 const audit = () => {
+  const unexplained = (root) => window.__unexplained(root);
   const d = [...document.querySelectorAll("dialog[open]")].pop();
   if (!d) return null;
   const shown = e => e.getClientRects().length > 0 && getComputedStyle(e).visibility !== "hidden";
@@ -57,12 +58,30 @@ const audit = () => {
   pen.font = s.fontWeight + " " + s.fontSize + " " + s.fontFamily;
   const room = d.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight);
   if (pen.measureText(rest).width + (parseFloat(s.letterSpacing) || 0) * rest.length > room + 1) bad.push("strip cut: “" + rest.slice(0, 40) + "…”");
+  bad.push(...unexplained(d));
   return [...new Set(bad)];
 };
+// A control that cannot be used keeps the pointer (aria-disabled, never the native attribute, which leaves it dead to
+// the pointer and silent) and says why in data-why; so does a choice a list holds out of use. Runs in the page.
+function unexplained(root = document.getElementById("app")) {
+  const shown = e => e.getClientRects().length > 0 && getComputedStyle(e).visibility !== "hidden";
+  const name = e => (e.tagName.toLowerCase() + " “" + (e.getAttribute("aria-label") || e.textContent.trim()).slice(0, 30) + "”");
+  const bad = [];
+  for (const e of root.querySelectorAll("button, input, select, textarea, [aria-disabled=true]")) {
+    if (!shown(e) || e.type === "file" || e.type === "hidden") continue;
+    if (e.matches(":disabled")) bad.push("dead to the pointer (natively disabled): " + name(e));
+    else if (e.getAttribute("aria-disabled") === "true" && !(e.dataset.why || "").trim()) bad.push("out of use without a reason: " + name(e));
+  }
+  for (const o of root.querySelectorAll("select option:disabled")) if (!(o.dataset.why || "").trim()) bad.push("a choice out of use without a reason: “" + o.textContent.trim().slice(0, 30) + "”");
+  return bad;
+}
 
 module.exports = async function consoleRules(page) {
   const close = () => page.evaluate(() => { document.querySelectorAll("dialog[open]").forEach(d => d.close()); App.UI.closeMenu(); App.Workspace.focus(""); });
   let audited = 0;
+  await close();
+  await page.evaluate(`window.__unexplained = ${unexplained}`); // the dialog audit below calls it in the page
+  assert.deepEqual(await page.evaluate(() => window.__unexplained()), [], "every control of the console that is out of use says why");
   for (const [width, height] of [[1100, 620], [1600, 900], [1920, 1080]]) {
     await page.setViewportSize({ width, height });
     for (const [label, opener, tab] of states) {

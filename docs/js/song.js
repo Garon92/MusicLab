@@ -129,7 +129,8 @@
     const shape=selector("Tempo transition",[["hold","Hold"],["ramp","Ramp to next point"]]);const signature=selector("Conductor meter",App.SIGS.map((v,i)=>[i,v.join("/")]));signature.value=D.sig;
     const tempoList=selector("Tempo points",[]),meterList=selector("Meter changes",[]);
     tempoList.size=4;meterList.size=4;
-    const button=(text,hint,fn,enabled=true)=>{const b=btn(text,hint,fn);b.disabled=!enabled;return b;};
+    // A button that cannot act now says why (data-why), in the strip under the pointer and on a press.
+    const button=(text,hint,fn,enabled=true,why="")=>{const b=btn(text,hint,fn);b.disabled=!enabled;if(!enabled)b.dataset.why=why;return b;};
     const select=(i,shift=false)=>{if(shift){first=Math.min(i,anchor);last=Math.max(i,anchor);}else first=last=anchor=i;render();};
     const current=()=>entries(D), where=()=>D.chain.length?(gap.value==="before"?first:last+1):0;
     function edit(order,a,b=a) {
@@ -197,7 +198,7 @@
       for(const b of tabs)b.setAttribute("aria-pressed",String(b.dataset.section===tab));
       const slots=ranges(D), end=slots.at(-1)?.end||0, n=D.chain.length, selection=n?last-first+1:0;
       const secs=Math.round(C.time(D,end));
-      summary.textContent=n+" / 32 slots · "+C.position(D,end).bar+" bars · "+Math.floor(secs/60)+":"+String(secs%60).padStart(2,"0");save.disabled=!dirty;
+      summary.textContent=n+" / 32 slots · "+C.position(D,end).bar+" bars · "+Math.floor(secs/60)+":"+String(secs%60).padStart(2,"0");save.disabled=!dirty;save.dataset.why=dirty?"":"NOTHING CHANGED YET · EDIT THE SONG ABOVE FIRST";
       center.replaceChildren();center.classList.remove("song-envelope-controls");
       if(tab==="song"){
         grid.replaceChildren();
@@ -210,34 +211,35 @@
         sections.replaceChildren(h("option",{value:"",text:"Select section"}),...A.sections.map((s,i)=>h("option",{value:i,text:s.name+" · "+pad(s.first)+"–"+pad(s.first+s.count-1)})));
         const selected=A.sections.findIndex(s=>s.first===first && s.count===selection);if(selected>=0)sections.value=selected;
         sections.onchange=()=>{const s=A.sections[+sections.value];if(sections.value!==""&&s){first=anchor=s.first;last=first+s.count-1;name.value=s.name;render();}};
-        const bank=h("div.arr-bank",{role:"group","aria-label":"Insert pattern"},...Array.from(App.PATS,(v,i)=>button(v,"Insert pattern "+v,()=>add(i),n<limit)));
+        const full="THE SONG HOLDS 32 SLOTS · REMOVE ONE FIRST", none=n?"":"THE SONG IS EMPTY · INSERT A PATTERN FIRST";
+        const bank=h("div.arr-bank",{role:"group","aria-label":"Insert pattern"},...Array.from(App.PATS,(v,i)=>button(v,"Insert pattern "+v,()=>add(i),n<limit,full)));
         const played=App.songPatterns(D);
         const unused=D.pats.findIndex((pat,i)=>pat.bars===1 && !played.includes(i) && !D.tracks.some(t=>t.clips[i].length||Object.keys(t.automation[i]).length));
         center.append(grid,row(gap,bank,label("Empty bars",blank),button("Insert space","Insert silent bars and shift all later material",()=>{
           if(blank.reportValidity()){const list=current(),i=where();list.splice(i,0,{p:0,rest:true,bars:+blank.value});edit(list,i);}
-        },n<limit)),row(h("b",{text:n?"Slot "+pad(first)+(last!==first?"–"+pad(last):""):"No slots"}),
-          button("Earlier","Move range and all timeline material earlier",()=>shift(-1),first>0),
-          button("Later","Move range and all timeline material later",()=>shift(1),last<n-1),
-          button("Remove","Remove selected section across all lanes",()=>{const list=current();list.splice(first,selection);edit(list,Math.max(0,Math.min(first,list.length-1)));},!!n),
+        },n<limit,full)),row(h("b",{text:n?"Slot "+pad(first)+(last!==first?"–"+pad(last):""):"No slots"}),
+          button("Earlier","Move range and all timeline material earlier",()=>shift(-1),first>0,none||"THE SELECTION IS AT THE START OF THE SONG"),
+          button("Later","Move range and all timeline material later",()=>shift(1),last<n-1,none||"THE SELECTION IS AT THE END OF THE SONG"),
+          button("Remove","Remove selected section across all lanes",()=>{const list=current();list.splice(first,selection);edit(list,Math.max(0,Math.min(first,list.length-1)));},!!n,none),
           button("Make variation","Copy this slot to an independent pattern bank",()=>{
             const src=D.chain[first];D.pats[unused]=copy(D.pats[src]);for(const t of D.tracks){t.clips[unused]=copy(t.clips[src]);t.automation[unused]=copy(t.automation[src]);}
             for(const loops of D.performance.loops)loops[unused]=loops[src];D.chain[first]=unused;dirty=true;render();
-          },selection===1 && !slots[first].rest && unused>=0),label("Copies",copies),button("Repeat range","Repeat all lanes in the selected slots",()=>{
+          },selection===1 && !slots[first].rest && unused>=0,none||(selection!==1?"SELECT ONE SLOT":slots[first].rest?"EMPTY BARS HAVE NO PATTERN TO COPY":"NO FREE PATTERN · EVERY ONE IS IN THE SONG OR HOLDS NOTES")),label("Copies",copies),button("Repeat range","Repeat all lanes in the selected slots",()=>{
             if(!copies.reportValidity())return;const list=current(),span=list.slice(first,last+1),extra=[];
             for(let k=0;k<+copies.value;k++)extra.push(...span);list.splice(last+1,0,...extra);edit(list,last+1,last+extra.length);
-          },selection>0 && n+selection*Number(copies.value)<=limit)),row(sectionPicker,label("Name",name),button("Name range","Name selected slots as one section",mark,!!selection),label("Split at bar",cut),
+          },selection>0 && n+selection*Number(copies.value)<=limit,none||"THE COPIES WOULD PASS 32 SLOTS")),row(sectionPicker,label("Name",name),button("Name range","Name selected slots as one section",mark,!!selection,none),label("Split at bar",cut),
           button("Split slot","Cut this pattern reference at an absolute bar to select part of it",()=>{
             const s=slots[first],mid=C.barStart(D,+cut.value-1),left=mid-s.from;
             if(!cut.reportValidity()||left<=0||mid>=s.end){status.textContent="Choose a bar inside the selected slot.";return;}
             const list=current();list.splice(first,1,{...list[first],len:left},{...list[first],skip:left,len:s.end-mid});edit(list,first);
-          },selection===1 && n<limit)));
+          },selection===1 && n<limit,none||(selection!==1?"SELECT ONE SLOT":full))));
       }else if(tab==="automation"){
-        App.SongCurves.editor(center,D,()=>{dirty=true;save.disabled=false;requestAnimationFrame(()=>chart(cv,D,first,last,select,dragRange));});
+        App.SongCurves.editor(center,D,()=>{dirty=true;save.disabled=false;save.dataset.why="";requestAnimationFrame(()=>chart(cv,D,first,last,select,dragRange));});
       }else{
         listCues("tempo",tempoList);listCues("meters",meterList);
         center.append(row(label("Bar",at),label("BPM",tempo),label("Transition",shape),button("Set tempo","Set BPM at bar; ramp connects to the next tempo point",()=>setCue("tempo")),label("Meter",signature),button("Set meter","Set time signature starting at bar",()=>setCue("meters"))),
-          h("div.arr-maps",null,h("div",null,label("Tempo points",tempoList),button("Delete tempo","Delete selected tempo change",()=>delCue("tempo",tempoList),!!A.tempo.length)),
-            h("div",null,label("Meter changes",meterList),button("Delete meter","Delete selected signature change",()=>delCue("meters",meterList),!!A.meters.length))));
+          h("div.arr-maps",null,h("div",null,label("Tempo points",tempoList),button("Delete tempo","Delete selected tempo change",()=>delCue("tempo",tempoList),!!A.tempo.length,"NO TEMPO CHANGE YET · SET ONE ABOVE")),
+            h("div",null,label("Meter changes",meterList),button("Delete meter","Delete selected signature change",()=>delCue("meters",meterList),!!A.meters.length,"NO METER CHANGE YET · SET ONE ABOVE"))));
       }
       requestAnimationFrame(()=>chart(cv,D,first,last,select,dragRange));
     }

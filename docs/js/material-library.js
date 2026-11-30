@@ -162,7 +162,7 @@
           const {dest,durable}=await insert(m,sound.checked);render();
           status.textContent=m.name+" inserted into "+App.PATS[dest.p]+(durable ? "" : " · save the project to keep embedded audio");
         }));
-        add.disabled=!destination(m);
+        add.disabled=!destination(m);add.dataset.why="NO FREE PLACE FOR IT · EVERY PATTERN OR TRACK IT NEEDS HOLDS NOTES";
         const remove=btn("Delete","Delete this saved entry",()=>{
           const yes=btn("Confirm delete","Delete "+m.name,()=>action(async()=>{await write(m,null);rows=rows.filter(r=>r.id!==m.id);render();status.textContent="Removed "+m.name;}));
           remove.replaceWith(yes);yes.focus();

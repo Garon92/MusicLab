@@ -21,6 +21,8 @@
   }
   // A button on the console, by the panel it is in and what it says.
   const press=(panel,text)=>[...document.querySelectorAll("#"+panel+" button")].find(b=>b.textContent.trim().toUpperCase().startsWith(text))?.click();
+  // A transport switch by its whole label: the project name, a button too, may begin with the same word.
+  const flip=(re)=>[...document.querySelectorAll("#top .bt.tog")].find(b=>re.test(b.textContent.trim().toUpperCase()))?.click();
   function sampler(open){
     const P=App.P;
     const i=P.tracks[P.sel.t].kind==="smp" ? P.sel.t :
@@ -79,15 +81,16 @@
     note("Studio","Tap a place in the song to edit its piece","TAP","kids arrangement song order strip piece select pořadí dílků");
     note("Studio","Choose one piece or the whole song beside Play","CLICK / ARROWS","kids loop playback menu keyboard dílek píseň Enter Escape");
     note("Studio","Save, open, delete or restore a song","PÍSNIČKY","kids shelf saved songs trash restore deletion moje písničky smazat vrátit smazání uložení");
-    note("Studio","Open a shelf song in console","HOLD","kids import parent");
+    note("Studio","Open a shelf song in console: hold its cover, then answer the sum","HOLD","kids import parent gate sum rodiče kolik je");
     note("Studio","Return through the lock: hold it, then answer the sum","HOLD 2 SEC","kids exit parent parents gate sum question rodiče kolik je");
     note("Studio","Bring the band to this tab when another one plays it","HRÁT TADY","kids one tab another tab take over jiná karta hrát tady");
     note("Studio","Taps count with a second finger or a resting hand","TOUCH","kids multi touch two fingers palm resting hand tap beats");
     add("Tap tempo","Transport / Tap","tap bpm tempo by hand vyťukat",()=>press("top","TAP"));
-    add("Record notes","Transport / Rec","arm overdub nahrávat noty",()=>{App.recArm=!App.recArm;App.Top.sync();});
+    // Switches go through their own buttons, so they say what they did as the buttons do.
+    add("Record notes","Transport / Rec","arm overdub nahrávat noty",()=>flip(/^REC( FREE)?$/));
     add("Tape the output","Transport / Tape","record master bounce live nahrát zvuk",()=>App.tape());
     add("Capture recent notes","Transport / Capture","retrospective recover playing zapomenuté nahrávání zpětně",()=>App.Retrospective.open());
-    add("Metronome","Transport / Click","click count metronom",()=>{P.click^=1;App.commit();App.Top.sync();});
+    add("Metronome","Transport / Click","click count metronom",()=>flip(/^CLICK$/));
     add("MIDI connections & learn","Transport / MIDI","hardware clock sync controller CC learn zařízení",()=>App.MidiIO.open());
     add("Undo","Transport","back zpět",()=>App.doUndo(-1),"CTRL/CMD Z");
     add("Redo","Transport","again znovu",()=>App.doUndo(1),"CTRL/CMD SHIFT Z");
@@ -115,6 +118,7 @@
     add("Spectral editor","Song / Audio","spectrogram selection isolate attenuate delta frequency spektrum",()=>App.AudioStudio.openSpectral());
 
     add("Draw notes","Edit / Draw","pencil tool kreslit",()=>press("ed","DRAW"));
+    add("Transpose / move","Edit / Move","transpose octave semitone pitch up down higher lower shift move clip notes wrap transponovat oktáva posunout výš níž",()=>{App.Workspace.focus("ed");focusControl(document.querySelector('#ed [aria-label="Move one row up"]'));},"MOVE");
     add("Select notes","Edit / Select","box marquee tool výběr",()=>press("ed","SELECT"));
     add("Clip automation","Edit / Automation","curve envelope fade automatizace křivka",()=>{App.Workspace.focus("ed");App.Automation.open();});
     add("Euclidean rhythm","Edit / Euclid","spread hits evenly generator rytmus",()=>press("ed","EUCLID"));

@@ -132,7 +132,7 @@
         const source = select("Route "+(j+1)+" source",src,r.source,v => {write("source",v); draw();});
         const dest = select("Route "+(j+1)+" destination",options(targets),r.target,v => write("target",v));
         if (App.P.tracks[ti].kind === "kit") for (const opt of dest.options) {
-          if (["cutoff","release"].includes(opt.value)) { opt.disabled = true; opt.textContent += " · SYN/SMP"; }
+          if (["cutoff","release"].includes(opt.value)) { opt.disabled = true; opt.textContent += " · SYN/SMP"; opt.dataset.why = "A DRUM KIT HAS NO SHARED FILTER OR RELEASE · ITS PADS HAVE THEIR OWN"; }
         }
         list.append(h("div.rack-route",null,source,dest,
           number("Route "+(j+1)+" start",Math.round(r.low*100),-100,100,1,v => write("low",v/100),0),
@@ -141,7 +141,7 @@
       });
       const add = btn("Add route","Connect another source to an instrument, insert or mixer parameter",() => {
         s.routes.push({source:"macro1",target:App.P.tracks[ti].kind === "kit" ? "rev" : "cutoff",low:0,high:1}); change(); draw();
-      }); add.disabled = s.routes.length >= 16;
+      }); add.disabled = s.routes.length >= 16; add.dataset.why = "16 ROUTES IS THE MOST · REMOVE ONE FIRST";
       const help = h("p.dlg-tip",{text:s.routes.some(r => r.source === "mic")
         ? "MIC = LIVE INPUT · OPEN IN IN SIGNAL · OFFLINE RENDERS HEAR SILENCE"
         : "START AND END ARE OFFSETS FROM THE CONTROL · SWAP THEM TO INVERT A ROUTE"});
@@ -154,7 +154,7 @@
     chain.forEach((f,j) => {
       const move = d => { [chain[j+d],chain[j]] = [f,chain[j+d]]; change(); draw(); };
       const up = btn("↑","Move insert earlier",() => move(-1)), down = btn("↓","Move insert later",() => move(1));
-      up.disabled = j === 0; down.disabled = j === chain.length-1;
+      up.disabled = j === 0; down.disabled = j === chain.length-1; up.dataset.why = "THE FIRST INSERT"; down.dataset.why = "THE LAST INSERT";
       const enabled = btn(f.on ? "On" : "Bypass","Toggle insert "+(j+1),() => {f.on=!f.on; change(); draw();});
       enabled.setAttribute("aria-pressed",String(f.on));
       const filter = ["lowpass","highpass"].includes(f.type), shelf = f.type.endsWith("shelf");
@@ -170,7 +170,7 @@
     const type = select(branch ? "New branch effect" : "New insert effect",options(types),"lowpass",() => {});
     const add = btn(branch ? "Add branch effect" : "Add insert","Append the selected processor to this path",() => {
       chain.push({type:type.value,value:.5,on:true}); change(); draw();
-    }); add.disabled=chain.length>=8;
+    }); add.disabled=chain.length>=8; add.dataset.why="EIGHT INSERTS IS THE MOST";
     return [inserts,h("div.rack-row",null,type,add,extra)];
   }
   function mixer(track = App.P.sel.t) {
@@ -288,8 +288,9 @@
       const list=h("div.rack-stems"), status=h("p.rack-note",{role:"status"});
       const exportBtn = btn("Export WAVs · ZIP","Render selected stereo WAVs in one shared pass",async () => {
         if (busy || !selected.size) return;
-        busy=true; modePick.disabled=true; exportBtn.disabled=true;
-        list.querySelectorAll("input").forEach(el => el.disabled=true);
+        busy=true; const rendering="RENDERING THE STEMS · A MOMENT";
+        App.UI.able(modePick,false,rendering); App.UI.able(exportBtn,false,rendering);
+        list.querySelectorAll("input").forEach(el => App.UI.able(el,false,rendering));
         const name=App.P.name, requested=all.filter(s => selected.has(s.key));
         status.textContent="Rendering "+requested.length+" stems…";
         try {
@@ -303,10 +304,11 @@
           dialog.querySelector('[role="status"]').textContent=msg;
         } finally { busy=false; }
       },"confirm-action");
-      exportBtn.disabled=!selected.size;
+      const none="TICK ONE STEM OR MORE BELOW";
+      exportBtn.disabled=!selected.size; exportBtn.dataset.why=none;
       all.forEach(s => {
         const cb=h("input",{type:"checkbox","aria-label":s.name}); cb.checked=selected.has(s.key);
-        cb.onchange=() => { if(cb.checked) selected.add(s.key); else selected.delete(s.key); exportBtn.disabled=!selected.size; };
+        cb.onchange=() => { if(cb.checked) selected.add(s.key); else selected.delete(s.key); exportBtn.disabled=!selected.size; exportBtn.dataset.why=none; };
         list.append(h("label",null,cb,h("span",{text:s.name})));
       });
       return [field("Render outputs",modePick),section("Stereo WAV · 24 bit",list),

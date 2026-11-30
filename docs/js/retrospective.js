@@ -104,6 +104,8 @@
       clearPreview();const ti=+track.value;data=phrase(ti,range.value,align.value==="bar");
       const old=target.value;target.replaceChildren(...App.ClipWrite.targets(ti).map(([p,l])=>h("option",{value:p,text:l})));if([...target.options].some(o=>o.value===old))target.value=old;
       play.disabled=!data;insert.disabled=!data || !target.options.length;
+      play.dataset.why="NOTHING PLAYED RECENTLY ON THIS TRACK · PLAY THE KEYS OR MIDI FIRST";
+      insert.dataset.why=!data?play.dataset.why:"ALL EIGHT CLIPS ON THIS TRACK HOLD NOTES · CLEAR ONE FIRST";
       summary.textContent=data?data.notes.length+" notes · "+data.steps+" steps · "+data.seconds.toFixed(1)+" s":"No recent notes on this track";
       status.textContent=data && !target.options.length?"All eight clips on this track are occupied":"";
       const d=App.UI.fit(graphic),ctx=graphic.getContext("2d"),width=graphic.clientWidth,height=graphic.clientHeight;

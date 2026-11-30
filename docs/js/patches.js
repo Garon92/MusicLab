@@ -82,7 +82,7 @@
       const entry = entries[Number(list.value)];
       caption.textContent = entry.text;
       forget.hidden = !entry.saved;
-      save.disabled = !name.value.trim();
+      save.disabled = !name.value.trim(); save.dataset.why = "TYPE A NAME FOR THE SOUND FIRST";
     }
     const save = btn("Save current sound", "Save the active device settings to this browser", () => {
       const label = name.value.trim();
