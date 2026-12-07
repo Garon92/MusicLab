@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The band's paper and the console's black, as the page's theme-color names them. -->
+    <color name="paper">#EAD3AE</color>
+    <color name="console">#020403</color>
+</resources>

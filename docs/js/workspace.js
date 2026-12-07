@@ -8,8 +8,11 @@
 
   function focus(id = "") {
     if (id && !Object.hasOwn(views, id)) return;
+    // On a phone (pocket.js) one panel always fills the screen: the full console is its first panel, the clip matrix.
+    if (!id && App.Pocket?.on()) id = "mx";
     focused = id;
     const app = document.getElementById("app");
+    delete app.dataset.pocket;
     if (id) app.dataset.focus = id;
     else delete app.dataset.focus;
     Object.keys(views).forEach(key => {
@@ -23,7 +26,25 @@
       }
     });
     requestAnimationFrame(() => { App.Mx.draw(); App.Ed.draw(); App.Dv.paint(); App.Sg.resize(); });
+    App.Pocket?.focused(id);
   }
+
+  // The way back, for Android's back gesture (native.js) and anything else that asks: the top-most open thing closes,
+  // as Escape would close it. True when something closed; false when the console was already at its start.
+  function back() {
+    if (App.Kids?.active) return !!App.Kids.back?.();
+    const typing = document.querySelector("input.ed");
+    if (typing) { typing.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); return true; }
+    if (document.body.classList.contains("dragging")) { dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })); return true; }
+    if (App.UI.menuOpen() || document.querySelector(".mn, .pop")) { App.UI.closeMenu(true); return true; }
+    const top = [...document.querySelectorAll("dialog[open]")].pop();
+    if (top) { if (top.leave) top.leave(); else top.close(); return true; }
+    if (App.Automation.active()) { App.Automation.close(); App.Ed.sync(); return true; }
+    if (App.Pocket?.on()) return App.Pocket.home();
+    if (focused) { focus(""); return true; }
+    return false;
+  }
+  App.back = back;
 
   function addToggle(id) {
     const header = document.querySelector("#" + id + " > .hd");
@@ -181,7 +202,10 @@
     node.showModal = () => {
       show();
       if (document.activeElement !== close) return;
-      (node.querySelector(".dlg-body :is(button, select, input, textarea, canvas[tabindex]):not([disabled], [tabindex='-1'], [type=hidden])") || node).focus({ preventScroll: true });
+      const first = node.querySelector(".dlg-body :is(button, select, input, textarea, canvas[tabindex]):not([disabled], [tabindex='-1'], [type=hidden])");
+      // After a finger's tap a text field waits for a tap of its own: with the focus it would raise the keyboard.
+      const typed = App.UI.touch && first?.matches("textarea, input:not([type=checkbox], [type=radio], [type=range])");
+      (typed ? node : first || node).focus({ preventScroll: true });
     };
     return node;
   }

@@ -323,6 +323,16 @@
     setTimeout(() => URL.revokeObjectURL(url), 30000);
   };
   App.download = download;
+  /* A link to pass on: the system's share sheet where the browser has one, else the clipboard, else the caller shows the
+     link to copy by hand. Resolves "shared", "copied" or "shown". Every file saved goes through App.download and every
+     link shared through App.share, so an app around the page can put its own in their place. */
+  App.share = async ({ title, text, url }) => {
+    const data = { title, text, url };
+    if (navigator.share && (!navigator.canShare || navigator.canShare(data))) {
+      try { await navigator.share(data); return "shared"; } catch { /* refused or dismissed: the clipboard next */ }
+    }
+    try { await navigator.clipboard.writeText(url); return "copied"; } catch { return "shown"; }
+  };
   App.saveTake = () => { if (App.take) { download(App.wav(App.take), App.P.name + " TAKE " + clock() + ".wav"); App.takeKept = true; UI.msg("TAKE SAVED AS WAV"); } };
   App.swapTake = () => { if (!App.takeBefore) return; [App.take, App.takeBefore] = [App.takeBefore, App.take]; App.takeKept = false; App.Top.sync(); UI.msg("THE TAKE BEFORE IS BACK · RIGHT-CLICK AGAIN SWAPS THEM"); };
   App.dropTake = (tg) => {

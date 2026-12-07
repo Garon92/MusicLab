@@ -266,17 +266,17 @@ canvas { display: block; }
 body.dragging, body.dragging * { cursor: grabbing !important; }
 noscript { position: fixed; inset: 0; display: grid; place-items: center; background: #000; color: var(--am); }
 
-/* Below this size the type is too small to read. Say so in fixed-size text; the miniature stays visible. The notice
-   covers the KIDS entry, so one large button above it leads back to the kids' band, which fits a smaller window. */
+/* Below this size, held sideways, the console takes its pocket layout (pocket.js, pocket.css). Held upright it is too
+   narrow for any: it asks to be turned, in fixed-size text over the whole screen. The notice covers the KIDS entry, so
+   one large button under it leads to the kids' band, which plays upright. */
 #kids-way { display: none; }
-@media (max-width: 1039px), (max-height: 584px) {
+@media (orientation: portrait) and (max-width: 1039.98px), (orientation: portrait) and (max-height: 584.98px) {
   body::after {
-    content: "BUILT FOR A WINDOW OF 1100 × 620 OR LARGER"; position: fixed; left: 0; right: 0; bottom: 0; z-index: 90;
-    padding: 9px 12px; border-top: 1px solid var(--am); background: #000; color: var(--am);
-    font-size: 11px; line-height: 1.5; letter-spacing: 0.08em; text-align: center;
+    content: "TURN TO LANDSCAPE"; position: fixed; inset: 0; z-index: 90; display: flex; align-items: center; justify-content: center;
+    padding: 0 24px 26vh; background: #010201; color: var(--am); font-size: 15px; letter-spacing: 0.18em; text-align: center;
   }
   #kids-way {
-    display: block; position: fixed; left: 50%; bottom: 52px; z-index: 91; transform: translateX(-50%); height: 52px; padding: 0 30px;
+    display: block; position: fixed; left: 50%; bottom: 18vh; z-index: 91; transform: translateX(-50%); height: 52px; padding: 0 30px; white-space: nowrap;
     border: 1px solid var(--am); border-radius: 0; background: #000; color: var(--am); font: inherit; font-size: 15px; letter-spacing: 0.1em; cursor: pointer;
   }
   #kids-way:focus-visible { outline: 2px solid var(--am); outline-offset: 3px; }

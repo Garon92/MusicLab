@@ -81,14 +81,17 @@
     note("Studio","Paint a row: swipe from an empty beat","SWIPE","kids paint swipe drag row beats notes malovat tahem");
     note("Studio","Turn the pages of a long song strip","ARROWS / HOLD","kids song strip pages arrows long song pořadí dílků další předchozí");
     note("Studio","Play the song from a place: hold it on the strip","HOLD","kids song strip place play from start here seek pořadí dílků přehrát odsud");
-    note("Studio","Turn the tablet when the band is covered","OTOČ TABLET","kids tablet portrait upright small window rotate landscape otoč tablet na šířku");
+    note("Studio","Turn the band on its side when it is covered","OTOČ NA ŠÍŘKU","kids tablet phone portrait upright small window rotate landscape otoč na šířku");
+    note("Studio","The band on a phone: Více, Pořadí and Efekty open as drawers","VÍCE / POŘADÍ / EFEKTY","kids phone mobile android landscape drawer více pořadí efekty telefon hlasitost guma rodiče");
+    note("Studio","Close what is open on the band","BACK / ESC","kids android back gesture escape close drawer sheet menu stage screens zavřít");
     note("Studio","Tap a place in the song to edit its piece","TAP","kids arrangement song order strip piece select pořadí dílků");
     note("Studio","Choose one piece or the whole song beside Play","CLICK / ARROWS","kids loop playback menu keyboard dílek píseň Enter Escape");
     note("Studio","Save, open, delete or restore a song","PÍSNIČKY","kids shelf saved songs trash restore deletion moje písničky smazat vrátit smazání uložení");
-    note("Studio","Back up every saved song to a file, or bring songs back from one (parents)","ZÁLOHA","kids backup restore file export import parents gate sum záloha obnovit ze zálohy");
-    note("Studio","Open a shelf song in console: hold its cover, then answer the sum","HOLD","kids import parent gate sum rodiče kolik je");
-    note("Studio","Return through the lock: hold it, then answer the sum","HOLD 2 SEC","kids exit parent parents gate sum question rodiče kolik je");
+    note("Studio","Back up every saved song to a file, or bring songs back from one (parents)","HOLD ZÁLOHA","kids backup restore file export import parents hold záloha obnovit ze zálohy");
+    note("Studio","Open a shelf song in console: hold its cover","HOLD 2 SEC","kids import parent hold cover rodiče open in console");
+    note("Studio","Return through the lock: hold it","HOLD 2 SEC","kids exit parent parents hold lock rodiče console studio");
     note("Studio","Bring the band to this tab when another one plays it","HRÁT TADY","kids one tab another tab take over jiná karta hrát tady");
+    note("Studio","This tab's console while another tab plays the band","HOLD 2 SEC","kids another tab console studio parents jiná karta zpátky do studia");
     note("Studio","Taps count with a second finger or a resting hand","TOUCH","kids multi touch two fingers palm resting hand tap beats");
     add("Tap tempo","Transport / Tap","tap bpm tempo by hand vyťukat",()=>press("top","TAP"));
     // Switches go through their own buttons, so they say what they did as the buttons do.
@@ -174,10 +177,10 @@
     note("Gestures","Any value","DRAG · WHEEL","knob slider parameter adjust hodnota");
     note("Gestures","Fine adjustment","SHIFT","precise slow jemně");
     note("Gestures","Type a value","CLICK IT","enter exact number zadat");
-    note("Gestures","Reset a value","RIGHT-CLICK","default výchozí");
+    note("Gestures","Reset a value","RIGHT-CLICK","default hold long press touch finger výchozí podržet");
     note("Gestures","Reset a module","RIGHT-CLICK NAME","default init whole module device strip výchozí modul right-click its name");
     note("Gestures","Any list","CLICK · WHEEL","dropdown menu options seznam");
-    note("Gestures","Object menu","RIGHT-CLICK","context menu clip pattern track slot pad nabídka");
+    note("Gestures","Object menu","RIGHT-CLICK · HOLD","context menu clip pattern track slot pad long press touch finger phone podržet nabídka");
     note("Gestures","Copy or move","DRAG THE GRIP","drag drop clip pattern slot pad track přetáhnout");
     note("Gestures","Rename","DOUBLE-CLICK","name track pad přejmenovat");
     note("Gestures","Mute / solo alone","ALT-CLICK","exclusive only sólo mute solo ztlumit");
@@ -229,7 +232,8 @@
         const frame=node.getBoundingClientRect(), strip=parseFloat(getComputedStyle(node,"::after").height)||0, pad=parseFloat(getComputedStyle(body).paddingBottom)||0;
         return map.getBoundingClientRect().bottom>frame.bottom-strip-pad+1;
       };
-      while(over() && shown>16){shown=Math.floor(shown*.85);paint(all.slice(0,shown),query);}
+      // On a phone (pocket.js) the map scrolls instead: every match stays.
+      while(over() && shown>16 && !App.Pocket?.on()){shown=Math.floor(shown*.85);paint(all.slice(0,shown),query);}
       if(shown<all.length)map.append(h("div.find-more",{text:"+ "+(all.length-shown)+" weaker matches · keep typing"}));
       index=Math.max(0,order.findIndex(o=>o.r===best));highlight();
     }
@@ -303,7 +307,9 @@
     const tip=h("p.dlg-tip");
     input._tip=()=>tip.textContent; // the strip describes where Enter goes, not the search field
     body.append(h("div.find-bar",null,input,count),map,tip);
-    node.append(body);document.body.append(node);node.showModal();render();input.focus();App.Workspace.attend(node);
+    node.append(body);document.body.append(node);node.showModal();render();
+    // After a finger's tap the field waits for a tap of its own: with the focus it would raise the keyboard over the map.
+    (App.UI.touch ? node : input).focus({preventScroll:true});App.Workspace.attend(node);
     let pressed=null;
     node.onpointerdown=e=>{pressed=e.target;};
     node.onclick=e=>{if(e.target===node && pressed===node)node.close();pressed=null;};

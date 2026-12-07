@@ -1315,8 +1315,6 @@ module.exports = async function regressions(page) {
     const cover = await p.locator('.kv-slot[data-index="0"] .kv-song-info>strong').innerText();
     const r = await key("slot", '[data-index="0"]').boundingBox();
     await p.mouse.move(r.x + r.width / 2, r.y + r.height / 2); await p.mouse.down(); await p.waitForTimeout(2200); await p.mouse.up();
-    await p.waitForSelector("#kids-root .kv-sheet-gate:not([hidden]) .kv-gate-question"); // the parents' sum comes first
-    await key("gateAnswer", '[data-index="' + await p.evaluate(() => { const [, x, y] = document.querySelector(".kv-gate-question").textContent.match(/(\d+) \+ (\d+)/); return +x + +y; }) + '"]').click();
     await p.waitForFunction(() => document.querySelector("dialog[open]"));
     assert.ok((await p.locator("dialog[open]").innerText()).toLowerCase().includes(cover.replace(/^1 · /, "").toLowerCase()), "the console asks about the song by its cover's name: " + cover);
     await p.keyboard.press("Escape");
@@ -1353,7 +1351,8 @@ module.exports = async function regressions(page) {
       await p.keyboard.press("Escape");
       assert.deepEqual([inside, ...fit], [true, true, true], width + "x" + height + ": Vrátit smazání inside with every word whole, the status line in view with the rename row open, the long name whole");
     }
-    await p.evaluate(() => { navigator.clipboard.writeText = async () => { throw Error("no clipboard here"); }; });
+    // Neither a share sheet (WebKit's would stay open, headless) nor a clipboard: the link is shown to copy by hand.
+    await p.evaluate(() => { Object.defineProperty(navigator, "share", { value: undefined, configurable: true }); navigator.clipboard.writeText = async () => { throw Error("no clipboard here"); }; });
     await key("share").click();
     await p.waitForFunction(() => document.querySelector(".kv-share-link"));
     await p.evaluate(() => { App.Kids.dispatch("track", 1); App.Kids.dispatch("track", 0); }); // repaints
@@ -1437,35 +1436,24 @@ module.exports = async function regressions(page) {
     assert.deepEqual(held, ["musiclab.kids.band:exclusive", "musiclab.tabs:shared", "musiclab.tabs:shared"], "the band's lock is one tab's, the console's own is both tabs'");
   } finally { await twoTabs.close(); }
 
-  // A child could leave for the console by holding Rodiče for two seconds. The hold now asks a sum that a parent reads
-  // at once and a small child cannot: the right number goes to the console, another closes the question, Escape too.
-  const gatePage = await page.context().browser().newPage({ viewport: { width: 1100, height: 620 } });
+  // Holding Rodiče for two seconds asked a sum before the console; the owner found the sum pointless. The hold alone
+  // goes to the console now: a tap only shakes the lock, a hold let go early stays in the band, and nothing is asked.
+  const lockPage = await page.context().browser().newPage({ viewport: { width: 1100, height: 620 } });
   try {
     const at = new URL(page.url()); at.search = "?kids"; at.hash = "";
-    const key = (k, more = "") => gatePage.locator('#kids-root [data-k="' + k + '"]' + more).filter({ visible: true });
-    await gatePage.goto(at.href);
-    await gatePage.waitForFunction(() => App.Kids.active && document.querySelector("#kids-root .kv-cell"));
-    const ask = async () => {
+    const key = (k, more = "") => lockPage.locator('#kids-root [data-k="' + k + '"]' + more).filter({ visible: true });
+    await lockPage.goto(at.href);
+    await lockPage.waitForFunction(() => App.Kids.active && document.querySelector("#kids-root .kv-cell"));
+    const press = async ms => {
       const r = await key("lock").boundingBox();
-      await gatePage.mouse.move(r.x + r.width / 2, r.y + r.height / 2); await gatePage.mouse.down(); await gatePage.waitForTimeout(2200); await gatePage.mouse.up();
-      await gatePage.waitForSelector("#kids-root .kv-sheet-gate:not([hidden]) .kv-gate-question");
-      return gatePage.evaluate(() => {
-        const [, x, y] = document.querySelector(".kv-gate-question").textContent.match(/^Kolik je (\d+) \+ (\d+)\?$/);
-        return { sum: +x + +y, question: x + "+" + y, choices: [...document.querySelectorAll('[data-k="gateAnswer"]')].map(b => +b.dataset.index) };
-      });
+      await lockPage.mouse.move(r.x + r.width / 2, r.y + r.height / 2); await lockPage.mouse.down(); await lockPage.waitForTimeout(ms); await lockPage.mouse.up();
     };
-    const first = await ask();
-    assert.ok(first.choices.length === 4 && first.choices.includes(first.sum) && new Set(first.choices).size === 4 && first.sum > 10, JSON.stringify(first));
-    await gatePage.keyboard.press("Escape");
-    assert.equal(await gatePage.locator("#kids-root .kv-sheet-gate:not([hidden])").count(), 0, "Escape closes the question");
-    const second = await ask();
-    assert.notEqual(second.question, first.question, "each time a new sum");
-    await key("gateAnswer", '[data-index="' + second.choices.find(n => n !== second.sum) + '"]').click();
-    assert.deepEqual(await gatePage.evaluate(() => [App.Kids.active, !!document.querySelector(".kv-sheet-gate:not([hidden])")]), [true, false], "a wrong number closes the question");
-    const third = await ask();
-    await key("gateAnswer", '[data-index="' + third.sum + '"]').click();
-    await gatePage.waitForFunction(() => !App.Kids.active && getComputedStyle(document.getElementById("app")).visibility === "visible", null, { timeout: 4000 });
-  } finally { await gatePage.close(); }
+    await key("lock").click(); await press(1200);
+    assert.deepEqual(await lockPage.evaluate(() => [App.Kids.active, !!document.querySelector("#kids-root .kv-sheet:not([hidden])")]), [true, false], "a tap or a short hold stays in the band and asks nothing");
+    await press(2200);
+    await lockPage.waitForFunction(() => !App.Kids.active && getComputedStyle(document.getElementById("app")).visibility === "visible", null, { timeout: 4000 });
+    assert.equal(await lockPage.evaluate(() => document.documentElement.classList.contains("face-kids") || new URL(location.href).searchParams.has("kids")), false, "the hold alone reaches the console");
+  } finally { await lockPage.close(); }
 
   // A walk found that Hrát na obrázky from a stopped band began at once, with no time to find the beat. It now counts in
   // one bar of the drummer's ticks with the beat numbers lit, then starts the loop on beat 1 and writes taps from there;
@@ -1581,13 +1569,12 @@ module.exports = async function regressions(page) {
     await orderPage.locator('#kids-root [data-k="play"]').click();
   } finally { await orderPage.close(); }
 
-  // A walk found two ways past the parents' gate: a two-second hold on a filled shelf cover left the band for the console
-  // with no sum, and the screen of a tab whose band played elsewhere had no way to its console at all. Both ask the sum
-  // now, and a wrong number or Zpátky stays in the band.
+  // A walk found that the screen of a tab whose band played elsewhere had no way to its console at all. With the sum gone,
+  // a filled shelf cover held for two seconds goes straight to the console's question, and that screen's Zpátky do studia
+  // is a two-second hold to this tab's console, as Rodiče is: a tap only shakes it.
   const bandAt = () => { const at = new URL(page.url()); at.search = "?kids"; at.hash = ""; return at.href; };
   const bandKey = (p, k, more = "") => p.locator('#kids-root [data-k="' + k + '"]' + more).filter({ visible: true });
   const pressFor = async (p, target, ms) => { const r = await target.boundingBox(); await p.mouse.move(r.x + r.width / 2, r.y + r.height / 2); await p.mouse.down(); await p.waitForTimeout(ms); await p.mouse.up(); };
-  const theSum = p => p.evaluate(() => { const [, x, y] = document.querySelector(".kv-gate-question").textContent.match(/(\d+) \+ (\d+)/); return +x + +y; });
   const onDesk = p => p.waitForFunction(() => App.Kids.active && document.querySelector("#kids-root .kv-cell"));
   const holes = await page.context().browser().newContext({ viewport: { width: 1100, height: 620 } });
   try {
@@ -1596,39 +1583,33 @@ module.exports = async function regressions(page) {
     await bandKey(a, "note", '[data-row="0"][data-col="0"]').click();
     await bandKey(a, "shelf").click(); await bandKey(a, "save").click();
     await pressFor(a, bandKey(a, "slot", '[data-index="0"]'), 2200);
-    await a.waitForSelector("#kids-root .kv-sheet-gate:not([hidden]) .kv-gate-question");
-    const right = await theSum(a), wrong = await a.evaluate(s => [...document.querySelectorAll('[data-k="gateAnswer"]')].map(b => +b.dataset.index).find(n => n !== s), right);
-    await bandKey(a, "gateAnswer", '[data-index="' + wrong + '"]').click();
-    assert.deepEqual(await a.evaluate(() => [App.Kids.active, !!document.querySelector("dialog[open]")]), [true, false], "a cover held for two seconds asks the sum; a wrong number stays in the band");
-    await bandKey(a, "shelf").click(); await pressFor(a, bandKey(a, "slot", '[data-index="0"]'), 2200);
-    await a.waitForSelector("#kids-root .kv-sheet-gate:not([hidden]) .kv-gate-question");
-    await bandKey(a, "gateAnswer", '[data-index="' + await theSum(a) + '"]').click();
     await a.waitForFunction(() => !App.Kids.active && document.querySelector("dialog[open]")?.textContent.includes("Open band song?"), null, { timeout: 5000 });
     await a.keyboard.press("Escape"); await onDesk(a); // the console's question declined: back in the band
     const b = await holes.newPage();
     await b.goto(bandAt()); await b.waitForFunction(() => document.querySelector(".kv-away:not([hidden])"));
-    await b.locator('.kv-away [data-k="awayBack"]').click();
-    await b.locator('.kv-away .kv-sheet-gate [data-k="back"]').click();
-    assert.ok(await b.locator('.kv-away [data-k="here"]').isVisible(), "Zpátky returns to the band's screen");
-    await b.locator('.kv-away [data-k="awayBack"]').click();
-    await b.locator('.kv-away .kv-sheet-gate [data-k="gateAnswer"][data-index="' + await theSum(b) + '"]').click();
+    const back = b.locator('.kv-away [data-k="awayBack"]');
+    await back.click(); await pressFor(b, back, 1200);
+    assert.deepEqual(await b.evaluate(() => [App.Kids.active, !!document.querySelector(".kv-away:not([hidden])"), document.getElementById("app").hidden]), [false, true, true], "a tap or a short hold stays on the band's screen");
+    await pressFor(b, back, 2200);
     await b.waitForFunction(() => !App.Kids.active && !document.getElementById("app").hidden && getComputedStyle(document.getElementById("app")).visibility === "visible");
   } finally { await holes.close(); }
 
-  // At 1024 × 768 the right sum led to a console under its "BUILT FOR A WINDOW OF 1100 × 620 OR LARGER" notice, which also
-  // covered the KIDS entry: a dead end, after a reload too. Below the console's size the gate says the studio needs a larger
-  // window and stays in the band, and the console's notice carries one large way back to the band.
+  // At 1024 × 768 the band left for a console under its "BUILT FOR A WINDOW OF 1100 × 620 OR LARGER" notice, which also
+  // covered the KIDS entry: a dead end, after a reload too. Rodiče held goes to the console at any size now: sideways below
+  // the console's size that is the pocket layout (pocket.js), KIDS in its transport row; upright the console asks to be
+  // turned, and its notice carries one large way back to the band.
   const small = await page.context().browser().newPage({ viewport: { width: 1024, height: 768 } });
   try {
     await small.goto(bandAt()); await onDesk(small);
     await pressFor(small, bandKey(small, "lock"), 2200);
-    await small.waitForSelector("#kids-root .kv-sheet-gate:not([hidden]) .kv-gate-question");
-    assert.deepEqual(await small.evaluate(() => [document.querySelector(".kv-gate-question").textContent, document.querySelectorAll('[data-k="gateAnswer"]').length, App.Kids.active]),
-      ["Studio potřebuje větší okno.", 0, true], "below the console's size the gate says so and stays in the band");
-    await small.keyboard.press("Escape");
-    await small.evaluate(() => App.Kids.leave()); // a console reached some other way
+    await small.waitForFunction(() => !App.Kids.active && !document.getElementById("app").hidden, null, { timeout: 4000 });
+    const kids = small.locator("#top #kids-entry");
+    assert.ok(await small.evaluate(() => document.documentElement.classList.contains("pocket")) && await kids.isVisible(), "the pocket console keeps the way to the band");
+    await kids.click(); await onDesk(small);
+    await small.evaluate(() => App.Kids.leave());
+    await small.setViewportSize({ width: 768, height: 1024 });
     const way = small.locator("#kids-way");
-    assert.ok(await way.isVisible(), "the console's size notice offers the band");
+    assert.ok(await way.isVisible(), "upright, the console's notice offers the band");
     await way.click(); await onDesk(small);
     assert.equal(await way.isVisible(), false, "and the offer goes once the band is open");
   } finally { await small.close(); }
@@ -1698,28 +1679,24 @@ module.exports = async function regressions(page) {
   } finally { await lost.close(); }
 
   // A walk found that a waiting tab that took the band by itself made the band the browser's face again: a parent who had
-  // answered the sum in another tab found that tab back on "hraje v jiné kartě" after a reload. The waiting tab's way to
-  // the studio was a small underlined word, also where the studio does not fit. The takeover now leaves the remembered
-  // face alone, and the way is the desk's own gate sheet, offered only where the studio fits.
+  // left for the studio in another tab found that tab back on "hraje v jiné kartě" after a reload. The waiting tab's way to
+  // the studio was a small underlined word. The takeover now leaves the remembered face alone, and the way is a key dressed
+  // as Rodiče and held as it is, at every size.
   const faces = await page.context().browser().newContext({ viewport: { width: 1100, height: 620 } });
   try {
     const a = await faces.newPage(), b = await faces.newPage();
     await a.goto(bandAt()); await onDesk(a);
     await b.goto(bandAt()); await b.waitForFunction(() => document.querySelector(".kv-away:not([hidden])"));
-    await b.locator('.kv-away [data-k="awayBack"]').click();
-    assert.deepEqual(await b.evaluate(() => { const s = document.querySelector(".kv-away .kv-sheet-gate"); return [s?.querySelector(".kv-sheet-title").textContent, s?.querySelectorAll('[data-k="gateAnswer"]').length, !!s?.querySelector('[data-k="back"]')]; }),
-      ["Pro rodiče", 4, true], "the waiting tab asks on the desk's own gate sheet");
-    await b.keyboard.press("Escape");
+    assert.deepEqual(await b.evaluate(() => { const k = document.querySelector('.kv-away [data-k="awayBack"]'); return [k.classList.contains("kv-button"), k.querySelector(".kv-caption").textContent, k.querySelector(".kv-lock-time").textContent, !!k.querySelector(".kv-hold"), k.getBoundingClientRect().height >= 64]; }),
+      [true, "Zpátky do studia", "2 s", true, true], "the waiting tab's way to the studio is a key held as Rodiče is");
     await pressFor(a, bandKey(a, "lock"), 2200);
-    await a.waitForSelector("#kids-root .kv-sheet-gate:not([hidden]) .kv-gate-question");
-    await bandKey(a, "gateAnswer", '[data-index="' + await theSum(a) + '"]').click();
     await b.waitForFunction(() => App.Kids.active && document.querySelector("#kids-root .kv-cell"), null, { timeout: 6000 });
     await a.reload();
     await a.waitForFunction(() => window.App?.P && document.getElementById("kids-entry") && !App.Kids.active && !document.documentElement.classList.contains("face-kids"), null, { timeout: 8000 });
     const c = await faces.newPage();
     await c.setViewportSize({ width: 1024, height: 768 });
     await c.goto(bandAt()); await c.waitForFunction(() => document.querySelector(".kv-away:not([hidden])"));
-    assert.equal(await c.locator('.kv-away [data-k="awayBack"]').isVisible(), false, "no way to a studio that does not fit the window");
+    assert.equal(await c.locator('.kv-away [data-k="awayBack"]').isVisible(), true, "the way to the studio is there at every size");
   } finally { await faces.close(); }
 
   // A walk found work that did not stay consistent: a step back over the rename of a saved song left the strip and the
@@ -1776,15 +1753,13 @@ module.exports = async function regressions(page) {
     assert.equal(await notes(b), 3, "and in the tab that takes the band over");
   } finally { await steps.close(); }
 
-  // There was no way to keep the shelf anywhere but in the browser. Záloha, behind the sum, saves every song and its
+  // There was no way to keep the shelf anywhere but in the browser. Záloha, held for two seconds, saves every song and its
   // recorded voice in one project file; Obnovit ze zálohy puts them back onto free places and asks when the shelf is full.
   const backups = await page.context().browser().newContext({ viewport: { width: 1100, height: 620 }, acceptDownloads: true });
   try {
     const p = await backups.newPage();
     const backupPage = async q => {
-      await bandKey(q, "shelf").click(); await bandKey(q, "backupGate").click();
-      await q.waitForSelector("#kids-root .kv-sheet-gate:not([hidden]) .kv-gate-question");
-      await bandKey(q, "gateAnswer", '[data-index="' + await theSum(q) + '"]').click();
+      await bandKey(q, "shelf").click(); await pressFor(q, bandKey(q, "backup"), 2200);
       await q.waitForSelector("#kids-root .kv-sheet-backup:not([hidden])");
     };
     await p.goto(bandAt()); await onDesk(p);
@@ -1811,6 +1786,58 @@ module.exports = async function regressions(page) {
       assert.ok(await q.evaluate(async () => { const id = App.KidsStore.read(7).tracks[App.KidsMusic.tracks[3]].smp.id; await App.restoreSample(id); return !!id && App.samples.has(id); }), "the recorded voice comes back with its song");
     } finally { await q.context().close(); }
   } finally { await backups.close(); }
+
+  // The band saved its files and shared its links in ways of its own. Every file now goes through App.download and every
+  // link through App.share, so an app around the page can put its own in their place: the song's WAV and the shelf's
+  // backup keep their names, and a link goes to the system's share sheet, else the clipboard, else stands on the shelf.
+  const ways = await page.context().browser().newContext({ viewport: { width: 1100, height: 620 }, acceptDownloads: true });
+  try {
+    const p = await ways.newPage();
+    await p.goto(bandAt()); await onDesk(p);
+    await p.evaluate(() => {
+      const d = App.Kids.dispatch; d("track", 4); d("stamp", 0, 0); d("save");
+      const real = App.download; window.saved = []; App.download = (blob, name) => { window.saved.push(name); return real(blob, name); };
+    });
+    const title = await p.evaluate(() => App.KidsView.songTitle(App.KidsStore.describe(App.P)));
+    await bandKey(p, "shelf").click();
+    const [wav] = await Promise.all([p.waitForEvent("download", { timeout: 30000 }), bandKey(p, "download").click()]);
+    await pressFor(p, bandKey(p, "backup"), 2200);
+    await p.waitForSelector("#kids-root .kv-sheet-backup:not([hidden])");
+    const [kept] = await Promise.all([p.waitForEvent("download", { timeout: 30000 }), bandKey(p, "saveBackup").click()]);
+    const saved = await p.evaluate(() => window.saved);
+    assert.deepEqual([saved.length, saved[0], wav.suggestedFilename().normalize("NFC")], [2, title + ".wav", title + ".wav"], "the song's WAV goes through App.download under its name");
+    assert.ok(/^Pocket Band – záloha \d{4}-\d\d-\d\d\.json$/.test(saved[1]) && kept.suggestedFilename().normalize("NFC") === saved[1], "and so does the backup: " + saved[1]);
+    // The order of the ways, with the system's sheet and the clipboard stood in for on the navigator itself.
+    const order = await p.evaluate(async () => {
+      const nav = navigator, clip = nav.clipboard, calls = [], results = [], link = { title: "Kos", text: "Kos · písnička z Pocket Band", url: location.origin + "/#sAAA" };
+      const set = (share, canShare, writeText) => {
+        Object.defineProperty(nav, "share", { configurable: true, value: share });
+        Object.defineProperty(nav, "canShare", { configurable: true, value: canShare });
+        Object.defineProperty(clip, "writeText", { configurable: true, value: writeText });
+      };
+      const copy = async text => { calls.push("copy " + text.slice(-5)); };
+      set(async data => { calls.push("share " + data.title); }, () => true, copy); results.push(await App.share(link));
+      set(async () => { calls.push("dismissed"); throw new DOMException("Share canceled", "AbortError"); }, () => true, copy); results.push(await App.share(link));
+      set(async () => { calls.push("asked anyway"); }, () => false, copy); results.push(await App.share(link));
+      set(undefined, undefined, async () => { calls.push("refused"); throw new DOMException("Write permission denied", "NotAllowedError"); }); results.push(await App.share(link));
+      delete nav.share; delete nav.canShare; delete clip.writeText;
+      return { results, calls };
+    });
+    assert.deepEqual(order, { results: ["shared", "copied", "copied", "shown"], calls: ["share Kos", "dismissed", "copy #sAAA", "copy #sAAA", "refused"] },
+      "the share sheet, then the clipboard, then the link shown");
+    // Sdílet on the shelf says which way the link went.
+    await p.locator("#kids-root .kv-sheet-backup [data-k=\"back\"]").click();
+    await bandKey(p, "shelf").click();
+    await p.evaluate(() => { window.sent = null; Object.defineProperty(navigator, "share", { configurable: true, value: async data => { window.sent = data; } }); });
+    await bandKey(p, "share").click();
+    await p.waitForFunction(() => window.sent && /nasdílený/.test(document.querySelector(".kv-song-status").textContent));
+    const sent = await p.evaluate(() => window.sent);
+    assert.ok(sent.title === title && sent.text === title + " · písnička z Pocket Band" && /\/#s[AB][\w-]+$/.test(sent.url), "the sheet gets the song's name and its link: " + JSON.stringify(sent));
+    // Not delete: WebKit's own share sheet would come back from the prototype, and headless it never closes.
+    await p.evaluate(() => { Object.defineProperty(navigator, "share", { configurable: true, value: undefined }); Object.defineProperty(navigator.clipboard, "writeText", { configurable: true, value: async () => { throw new DOMException("Write permission denied", "NotAllowedError"); } }); });
+    await bandKey(p, "share").click();
+    await p.waitForFunction(url => document.querySelector(".kv-song-status .kv-share-link")?.value === url && /Zkopíruj si odkaz/.test(document.querySelector(".kv-song-status").textContent), sent.url);
+  } finally { await ways.close(); }
 
   await reset();
   console.log("Regressions · arrow-key moves, untouched values, view outside undo, scheduled notes kept, modular patch finite, mix aligned with stems, last zone, MIDI rests, pieced project files, sample store cleared, input delay, note values, launcher hands the transport back, lists in popups, wheel grid, console number fields, long audio in a sampler, first recording on its frame, transport after a dialog, editor keys from anywhere, reasons on unavailable buttons, typed time unit, idle and lit controls, undo while playing, draft guard, duplicate on the beat, folded rows, song start slot, module wiring, loop export, page turn on drag, pad row menu, no console under a reload into the kids' face, kids' slow tap, unsaved song kept, piece name, replaced kids' sounds reach a browser that kept the old ones, kids' master volume, a recorded voice sings to its next note, console menus that change nothing, a loop kept by Add to song, the TYPE list on a click, every edit reported, reasons on disabled items, undo named after what it undoes, notes in view at 1100 × 620, list marks in their cells, dialog tips, one undo per tap run, PITCH on its octave, the kids' desk before all its sounds, its address and tab, a link pasted into an open tab, still screens rest, a full stage, links with a stray character, work never thrown away, downloads at full level, a shelf that fits, undo under a running loop, a pulse to play along to, a track menu that changes nothing, a manifest per face, offline with the worker and fresh after a deploy, one band per browser, a parents' gate, a count-in, the open song named, a change of order with nothing cut, Zpět of an order, a tick on every beat, the gate on every way out, a way back from a small window, a waiting tab that takes the band, a rename kept, a deletion kept, one copy of a link, sounds that did not come, reasons on every control out of use, SONG CLICK and takes reported, undo of several tracks named, transpose found, the remembered face kept by a takeover, the gate sheet on the waiting screen, a rename undone on the shelf too, a deleted song that says it went, a badge for sounds that did not come, Zpět across a reload, a shelf backup, no silent track jump, a deletion reported, FIND on one Escape, each track's own sound as its reset, copy and paste of notes, a tape that says it rolls, a WAV without its silent tail");

@@ -28,6 +28,9 @@
     back:'<path d="m23 8-12 12 12 12M12 20h22"/>',
     next:'<path d="m15 9 11 11-11 11"/>',
     chair:'<path d="M12 5v17h17m-17 0-2 13m19-13 2 13M12 14h15"/><path d="M27 22v-4" stroke-width="2.4"/>',
+    more:'<path d="M8 12h24M8 20h24M8 28h24"/>',
+    close:'<path d="M11 11 29 29M29 11 11 29"/>',
+    fx:'<path d="m7 33 19-19"/><path d="m27 4 2.2 4.8L34 11l-4.8 2.2L27 18l-2.2-4.8L20 11l4.8-2.2Z" fill="currentColor"/><path d="m33 21 1.2 2.6 2.8 1.4-2.8 1.2L33 29l-1.2-2.8L29 25l2.8-1.4Z" fill="currentColor"/>',
     copy:'<rect x="5" y="12" width="19" height="23" rx="4"/><path d="M15 12V8a3 3 0 0 1 3-3h14a3 3 0 0 1 3 3v17a3 3 0 0 1-3 3h-8"/>',
     prev:'<path d="M25 9 14 20l11 11"/>',
     plus:'<path d="M20 7v26M7 20h26"/>',
@@ -107,10 +110,16 @@
   }
   let partButtons=[],pads=[],cells=[],patternButtons=[],lights=[],chainSlots=[],pageKind="",pageTrack=0,chainPage=0,chainIndex=-1,dialogSignature="",lastFocus=null,lastStep=-1,lastPlayPattern=-1,lastFeedback,toastTimer;
   let mainButtons={},lastFrame={},lockJobs=new Set();
-  // A window smaller than the band's smallest (1100 × 620 on a computer, 1024 × 700 on a tablet), or a tablet held
-  // upright: a picture of a tablet turning asks to turn it (kids.css shows it on this query). The band plays on under
-  // it, out of reach, and is there as it was when the tablet is turned back.
-  const TURN="(orientation: portrait), (max-width: 1023px), (max-height: 619px), (max-width: 1099px) and (max-height: 699px)";
+  // A phone, or a short tablet, on its side, below the desk's 1024 × 700 (1100 × 620 on a computer): the same band in
+  // the phone's face (kv-phone in kids.css). The board stands in the middle as on the desk, the sources in a column at
+  // the left, A–D with Pořadí, Efekty and Kapela at the right, and Pořadí, Efekty and Více open as drawers over the
+  // beats. The controls that do not fit the thin header move into Více while the face lasts, and back after it.
+  const PHONE="(orientation: landscape) and (max-width: 1023px), (orientation: landscape) and (max-height: 619px), (orientation: landscape) and (max-width: 1099px) and (max-height: 699px)";
+  let phoneQuery=null,phoneOn=false,moves=[],drawers={},drawerOpen="";
+  const homes=new Map();
+  // Held upright, or a window smaller than the phone's face: a picture of a phone turning asks to turn it on its side
+  // (kids.css shows it on this query). The band plays on under it, out of reach, and is there as it was.
+  const TURN="(orientation: portrait), (max-width: 599px), (max-height: 319px)";
   let turn=null,turnQuery=null;
   function turned(){const covered=!!turnQuery?.matches;if(host)host.inert=covered;const room=document.getElementById("kids-sound");if(room)room.inert=covered;}
   // The song strip keeps every place as wide and as tall as a key: as many places as fit stand on it, in more rows while
@@ -130,7 +139,11 @@
     let rows=Math.max(1,parseInt(chainPreview.style.getPropertyValue("--strip-rows"))||1);
     const room=seq.clientWidth-(mainButtons.append.hidden?0:unit+gap),fit=w=>Math.max(1,Math.floor((w+gap)/(unit+gap)));
     const beat=cell?.getBoundingClientRect().height;
-    if(beat){
+    if(phoneOn){
+      // In the phone's Pořadí drawer the places fill as many rows as its height gives; a longer song turns in pages.
+      rows=Math.max(1,Math.floor((seq.clientHeight+gap)/step));
+      chainPreview.style.setProperty("--strip-rows",rows);
+    }else if(beat){
       // The strip's rows follow the whole song, never the page shown: as many as all its places need beside the +
       // (counted with the + even in a full song, so the 32nd place takes no row away), while the board's six rows keep
       // 64 px each above them. The strip keeps that height on every page, so the board changes only when a place that
@@ -200,6 +213,7 @@
     const was=stageOn?"stage":scopesOn?"scopes":"";
     if(!model||next===was)return;
     if(next&&model.armed)call("disarm");
+    if(next)closeDrawer();
     stageOn=next==="stage";scopesOn=next==="scopes";lastResting="";
     const main=host.querySelector(".kv-main");main.classList.toggle("kv-show-stage",stageOn);main.classList.toggle("kv-show-scopes",scopesOn);
     stage.hidden=!stageOn;scopes.hidden=!scopesOn;
@@ -207,6 +221,53 @@
     (stageOn?stage.querySelector(".kv-member,[data-k=stageBack]"):was==="stage"&&!next?mainButtons.stage:null)?.focus({preventScroll:true});
   }
   const toggleStage=on=>showView(on?"stage":"");
+  // The phone's face: the desk, or the phone's (on PHONE). Each control that does not fit the phone's thin header, and
+  // the song strip and the effects, move into a drawer, a marker keeping their place on the desk to come back to.
+  function face(){
+    const phone=!!phoneQuery?.matches;
+    if(!host || phone===phoneOn)return;
+    phoneOn=phone;closeDrawer();host.classList.toggle("kv-phone",phone);
+    if(mainButtons.sources){delete mainButtons.sources.dataset.shown;mainButtons.sources.scrollTop=0;}
+    for(const [el,place] of moves){
+      if(phone){let mark=homes.get(el);if(!mark){mark=document.createComment("");homes.set(el,mark);}el.before(mark);place.append(el);}
+      else homes.get(el)?.replaceWith(el);
+    }
+    if(model)render(model);
+  }
+  // A drawer opens over the beats, beside the sources and the pads, so a piece carried from A–D lands in Pořadí and a
+  // sound carried from its pad lands in Efekty. One is open at a time; its button stays pressed while it is.
+  const openers={more:"more",order:"orderOpen",effects:"effectsOpen"};
+  function drawer(name,title,graphic){
+    const d=element("section","kv-drawer kv-drawer-"+name,deck);d.hidden=true;d.dataset.drawer=name;d.setAttribute("role","region");label(d,title);
+    const head=element("div","kv-drawer-head",d);
+    element("span","kv-drawer-sign",head).innerHTML=icon(graphic);
+    element("h2","kv-drawer-title",head).textContent=title;
+    caption(button(head,"Zavřít: "+title,"drawerClose",icon("close"),()=>closeDrawer(true),"kv-drawer-close"),"Zavřít");
+    return {el:d,body:element("div","kv-drawer-body",d)};
+  }
+  function openDrawer(name){
+    if(!phoneOn || !drawers[name] || !model)return;
+    closeDrawer();showView("");drawerOpen=name;drawers[name].el.hidden=false;pressed(mainButtons[openers[name]],true);
+    if(name==="order")stripLayout();
+  }
+  function closeDrawer(focus=false){
+    if(!drawerOpen)return;
+    const name=drawerOpen;drawerOpen="";drawers[name].el.hidden=true;pressed(mainButtons[openers[name]],false);
+    if(name==="effects")App.KidsSound?.release();
+    if(focus)mainButtons[openers[name]]?.focus({preventScroll:true});
+  }
+  const toggleDrawer=name=>drawerOpen===name?closeDrawer(true):openDrawer(name);
+  // Android's back gesture and Escape (kids.js back): the top-most thing open on the face closes, and says so with true.
+  function back(){
+    if(!host || !model)return false;
+    if(pageKind){closePanel();return true;}
+    const menu=deck.querySelector(".kv-header-menu[open]");
+    if(menu){menu.open=false;menu.querySelector("summary")?.focus({preventScroll:true});return true;}
+    if(drawerOpen){closeDrawer(true);return true;}
+    if(stageOn||scopesOn){showView("");return true;}
+    if(model.armed){call("disarm");return true;}
+    return false;
+  }
   function renderStage(state){
     const b=mainButtons.stage,away=stageOn||scopesOn,goal=away?"notes":"stage";
     if(b.dataset.goal!==goal){
@@ -369,7 +430,7 @@
   function show(kind,trigger){
     if(!model)return;
     if(model.armed)call("disarm");
-    clearSuggestion();
+    closeDrawer();clearSuggestion();
     App.KidsSound.release();lastFocus=trigger||document.activeElement;pageKind=kind;dialogSignature="";chainIndex=-1;
     stops();deck.inert=true;modal.hidden=false;renderPanel();
     modal.querySelector('[data-k="back"]')?.focus({preventScroll:true});
@@ -458,17 +519,20 @@
       // The file is made in kids.js, which says when it is ready: the shelf may be closed meanwhile.
       const down=songAction(actions,"Stáhnout","download","download",()=>{shelfNote=null;void call("download");},"kv-download-song");
       down.disabled=!!model.downloading;label(down,"Stáhnout písničku jako zvuk");
+      // The link goes where the device sends things, else onto the clipboard, else it stands here to be copied by hand.
       const share=songAction(actions,"Sdílet","share","share",async()=>{
         const got=await call("share");if(!got)return;
-        if(got.copied)note("Odkaz je zkopírovaný. Kdo ho otevře, uslyší tuhle písničku (bez nahraného hlasu).");
+        if(got.how==="shared")note("Odkaz je nasdílený. Kdo ho otevře, uslyší tuhle písničku (bez nahraného hlasu).");
+        else if(got.how==="copied")note("Odkaz je zkopírovaný. Kdo ho otevře, uslyší tuhle písničku (bez nahraného hlasu).");
         else note("Zkopíruj si odkaz:",got.link);
       },"kv-share-song");
       label(share,"Sdílet písničku odkazem");
-      // For parents, in the sheet's corner as Rodiče is on the desk: every song on the shelf and its recorded voice in one
-      // file, and back from it; behind the sum.
+      // For parents, in the sheet's corner as Rodiče is on the desk and held for two seconds as it is: every song on the
+      // shelf and its recorded voice in one file, and back from it.
       const head=modal.querySelector(".kv-sheet-head");head.querySelector(".kv-slots")?.remove();
-      const keepAll=caption(button(head,"Záloha písniček pro rodiče","backupGate",icon("lock"),null,"kv-backup-song"),"Záloha");
-      keepAll.addEventListener("click",()=>askParent(keepAll,()=>show("backup")));
+      const keepAll=caption(button(head,"Záloha písniček pro rodiče · podržet dvě sekundy","backup",icon("lock"),null,"kv-backup-song"),"Záloha");
+      element("span","kv-lock-time",keepAll).textContent="2 s";
+      hold(keepAll,2000,()=>{nudge(keepAll);note("Podrž Záloha, až se kruh zaplní.");},()=>show("backup",mainButtons.shelf));
       if(model.lastRemoval>=0){
         const index=model.lastRemoval;
         const restore=songAction(actions,"Vrátit smazání","restoreSlot","undo",()=>{
@@ -495,7 +559,7 @@
       element("span","",info).textContent=opening?"Otevře se":replace?"Vybrat":model.slot===i?"Otevřít znovu":"Otevřít";
       if(replace){b.onclick=()=>{replaceAt=i;replaceTarget=item;renderPanel();modal.querySelector('[data-k="confirmReplace"]')?.focus();};}
       else{
-        hold(b,2000,()=>{if(call("load",i))closePanel();},()=>askParent(b,()=>call("import",i))); // the console only behind the sum
+        hold(b,2000,()=>{if(call("load",i))closePanel();},()=>{closePanel();call("import",i);}); // held: the console's question
         const trash=songAction(card,"Smazat","removeSlot","trash",null,"kv-remove-song");
         hold(trash,1200,()=>{nudge(trash);note("Podrž Smazat, až se kruh zaplní.");},()=>{
           if(call("removeSlot",i,item))modal.querySelector('[data-k="restoreSlot"]')?.focus();
@@ -544,54 +608,10 @@
     }
     const down=modal.querySelector('[data-k="download"]');if(down)down.disabled=!!model.downloading;
   }
-  // The parents' gate. Every way from the band to the console (holding Rodiče, holding a filled cover) asks a sum that a
-  // parent reads at once and a small child cannot: the right number does what was asked, any other answer, Zpátky or
-  // Escape stay in the band, and each time brings a new sum. Below the size the console needs there is no studio to go
-  // to, so the gate says that instead. The screen of a tab whose band plays elsewhere asks the same (kids.js).
-  let gate=null;
-  // The console says below 1040 × 585 that its window is too small (style.css); it is built for 1100 × 620.
-  const consoleFits=()=>!matchMedia("(max-width: 1039px), (max-height: 584px)").matches;
-  function parentSum(previous){
-    let a,b;
-    do{a=3+Math.floor(Math.random()*7);b=3+Math.floor(Math.random()*7);}while(a+b<11 || (previous && previous.a===a && previous.b===b));
-    const sum=a+b,near=[sum-2,sum-1,sum+1,sum+2,sum+10].sort(()=>Math.random()-.5).slice(0,3);
-    return {a,b,sum,choices:[sum,...near].sort(()=>Math.random()-.5)};
-  }
-  function askParent(trigger,pass=()=>call("exit")){
-    gate={...parentSum(gate),pass};
-    show("gate",trigger);
-  }
-  function gateBody(inner,choose){
-    if(!consoleFits()){
-      element("p","kv-gate-question",inner).textContent="Studio potřebuje větší okno.";
-      element("p","kv-gate-note",inner).textContent="Aspoň 1100 × 620 bodů. Kapela zatím hraje dál.";
-      return;
-    }
-    element("p","kv-gate-question",inner).textContent="Kolik je "+gate.a+" + "+gate.b+"?";
-    const list=element("div","kv-gate-choices",inner);list.setAttribute("role","group");label(list,"Odpovědi");
-    for(const n of gate.choices)button(list,String(n),"gateAnswer",'<span>'+n+'</span>',()=>choose(n),"kv-gate-choice").dataset.index=n;
-  }
-  function gatePanel(){
-    gateBody(makeHeader("Pro rodiče","lock"),n=>{const right=n===gate.sum,pass=gate.pass;closePanel();if(right)pass();});
-  }
-  // The same gate as a sheet of its own, for the screen of a tab whose band plays elsewhere (kids.js), which has no desk:
-  // the right number calls pass; Zpátky, Escape (the caller's) or any other number call cancel.
-  function gateSheet(host,{pass,cancel}){
-    gate={...parentSum(gate),pass};
-    const sheet=element("section","kv-sheet kv-sheet-gate",host);sheet.setAttribute("role","region");label(sheet,"Pro rodiče");
-    const top=element("div","kv-sheet-head",sheet);
-    caption(button(top,"Zpátky","back",icon("back"),()=>cancel(),"kv-dark"),"Zpátky");
-    element("div","kv-sign",top).innerHTML=icon("lock");
-    element("h2","kv-sheet-title",top).textContent="Pro rodiče";
-    element("span","kv-slots",top).setAttribute("aria-hidden","true");
-    gateBody(element("div","kv-sheet-body",sheet),n=>{if(n===gate.sum)pass();else cancel();});
-    sheet.querySelector('[data-k="gateAnswer"],[data-k="back"]')?.focus({preventScroll:true});
-    return sheet;
-  }
-  // The backup page, reached through the sum: save every song in one file, or bring songs back from one.
+  // The backup page, reached by holding Záloha: save every song in one file, or bring songs back from one.
   function backupPanel(){
     const inner=makeHeader("Záloha písniček","lock");
-    element("p","kv-gate-note",inner).textContent="Všechny písničky z poličky i nahrané hlasy v jednom souboru.";
+    element("p","kv-backup-note",inner).textContent="Všechny písničky z poličky i nahrané hlasy v jednom souboru.";
     const actions=element("div","kv-song-actions kv-backup-actions",inner),status=element("div","kv-song-status",inner);status.setAttribute("role","status");
     const say=text=>{if(status.isConnected)status.textContent=text||"";};
     songAction(actions,"Uložit zálohu","saveBackup","download",()=>{say("Připravuji zálohu…");Promise.resolve(call("backup")).then(say);},"kv-download-song");
@@ -612,15 +632,13 @@
     const onShelf=pageKind==="shelf"||pageKind==="replace";
     let signature=pageKind;
     if(pageKind==="wardrobe")signature+=pageTrack+"."+model.costumes?.[pageTrack];
-    if(pageKind==="gate")signature+=gate.a+"+"+gate.b+consoleFits();
     if(onShelf)signature+=[shelf.map(item=>item?.revision||0).join(","),model.slot,model.lastRemoval,replaceAt,replaceTarget?.revision].join(".");
     if(dialogSignature===signature){
       if(onShelf)updateShelfStatus(modal.querySelector(".kv-song-status"));
       return;
     }
     dialogSignature=signature;chainSlots=[];
-    if(pageKind==="gate")gatePanel();
-    else if(pageKind==="backup")backupPanel();
+    if(pageKind==="backup")backupPanel();
     else if(pageKind==="wardrobe"){
       const inner=makeHeader("Zvuky nástroje · "+App.KidsView.partLabel(pageTrack),"spark"),list=element("div","kv-costumes",inner);
       // The wardrobe stays open and each costume plays as it is tapped, so all four can be heard side by side;
@@ -799,7 +817,9 @@
     mainButtons.syncHistory=historyPair(group);
     mainButtons.shelf=caption(button(group,"Moje písničky","shelf",icon("shelf"),e=>show("shelf",e.currentTarget),"kv-shelf"),"Písničky");
     const lock=caption(button(group,"Pro rodiče: podržet dvě sekundy pro návrat do studia","lock",icon("lock"),null,"kv-lock"),"Rodiče");
-    element("span","kv-lock-time",lock).textContent="2 s";hold(lock,2000,()=>nudge(lock),()=>askParent(lock));
+    element("span","kv-lock-time",lock).textContent="2 s";hold(lock,2000,()=>nudge(lock),()=>call("exit"));
+    // The phone's face opens Více from the header, where Hotovo stands while pictures are played in.
+    mainButtons.more=caption(button(header,"Více: hlasitost, hlas, rytmus, guma, písničky a rodiče","more",icon("more"),()=>toggleDrawer("more"),"kv-more"),"Více");
     const main=element("main","kv-main",deck),sources=element("div","kv-sources",main);
     sources.setAttribute("role","group");label(sources,"Výběr sady zvuků nebo hudebníka");
     for(const heading of ["Sady","Hudebníci"])element("span","kv-sources-title",sources).textContent=heading;
@@ -882,9 +902,25 @@
     stripSize.observe(chainPreview);stripSize.observe(board); // a window that only grows taller still gives the strip rows
     // A tap on a place in the song brings that piece onto the board.
     chainPreview.addEventListener("click",e=>{const t=e.target.closest(".kv-chain-print i");if(t)call("pattern",+t.dataset.pattern);});
+    // The phone's face keeps the song strip and the effects in drawers, opened beside A–D.
+    mainButtons.orderOpen=caption(button(foot,"Pořadí dílků v písničce","orderOpen",icon("chain"),()=>toggleDrawer("order"),"kv-rail-key"),"Pořadí");
+    mainButtons.effectsOpen=caption(button(foot,"Efekty pro celou kapelu","effectsOpen",icon("fx"),()=>toggleDrawer("effects"),"kv-rail-key"),"Efekty");
     // The band: beside the pieces and the song it plays, and still there while the stage is shown.
     mainButtons.stage=button(foot,"Kapela","stage","",()=>showView(stageOn||scopesOn?"":"stage"),"kv-captioned kv-stage-toggle");
     element("span","kv-caption",mainButtons.stage);
+    for(const k of ["more","orderOpen","effectsOpen"])pressed(mainButtons[k],false);
+    const take=k=>deck.querySelector('[data-k="'+k+'"]'); // what the phone's face moves, found where the desk built it
+    mainButtons.sources=sources;mainButtons.eraserMenu=deck.querySelector(".kv-eraser-tools");mainButtons.random=take("random");
+    drawers={more:drawer("more","Více","more"),order:drawer("order","Pořadí dílků","chain"),effects:drawer("effects","Efekty","fx")};
+    // Více: the volume, the voice, the shelf and the parents' lock, playing pictures in and a rhythm by chance at the left;
+    // the eraser's four choices at the right, under its name.
+    const moreBody=drawers.more.body,moreVolume=element("div","kv-more-row kv-more-volume",moreBody),moreKeys=element("div","kv-more-row kv-more-keys",moreBody);
+    const moreRhythm=element("div","kv-more-row kv-more-rhythm",moreBody),moreErase=element("div","kv-more-erase",moreBody);
+    element("strong","kv-more-label",moreErase).innerHTML=icon("erase")+"<span>Guma</span>";
+    moves=[[volumeBox,moreVolume],[recordButton,moreKeys],[mainButtons.shelf,moreKeys],[take("lock"),moreKeys],[armButton,moreRhythm],[mainButtons.random,moreRhythm],
+      ...["eraseRow","erase","erasePiece","eraseSourceInBand"].map(k=>[mainButtons[k],moreErase]),[effects,drawers.effects.body],[song,drawers.order.body]];
+    // What a tap in Více starts is seen on the board: the drawer gives it back (the shelf closes it as a sheet).
+    for(const b of [armButton,mainButtons.random,mainButtons.eraseRow,mainButtons.erase,mainButtons.erasePiece,mainButtons.eraseSourceInBand])b.addEventListener("click",()=>{if(drawerOpen==="more")closeDrawer();});
     modal=element("section","kv-sheet",host);modal.hidden=true;modal.setAttribute("role","region");
     toast=element("div","kv-flash",host);
     turn=element("div","kv-turn",host.parentElement||host);turn.setAttribute("role","status");
@@ -892,16 +928,20 @@
       '<rect x="36" y="28" width="32" height="54" rx="3" fill="#cfe9dc" stroke-width="2"/><circle cx="44" cy="40" r="4" fill="#ef9980" stroke="none"/>'+
       '<circle cx="55" cy="54" r="4" fill="#eac565" stroke="none"/><circle cx="48" cy="68" r="4" fill="#8bceb7" stroke="none"/></g>'+
       '<path class="kv-turn-arrow" d="M96 40a40 40 0 0 1-8 46m4-9-4 9-9-3" stroke-width="4"/>',"0 0 120 110")+'</span>'+
-      '<strong class="kv-turn-title">Otoč tablet</strong><small class="kv-turn-note"><span>Na šířku se kapela vejde celá.</span><span>Na počítači stačí okno aspoň 1024 × 700.</span></small>';
+      '<strong class="kv-turn-title"><span class="kv-turn-upright">Otoč na šířku</span><span class="kv-turn-small">Zvětši okno</span></strong>'+
+      '<small class="kv-turn-note"><span class="kv-turn-upright">Kapela hraje na šířku, na telefonu i na tabletu.</span><span class="kv-turn-upright">Na počítači stačí okno širší než vyšší.</span>'+
+      '<span class="kv-turn-small">Kapela se vejde do okna aspoň 600 × 320.</span></small>';
     turnQuery=matchMedia(TURN);turnQuery.addEventListener("change",turned);turned();toast.setAttribute("role","status");
+    phoneQuery=matchMedia(PHONE);phoneQuery.addEventListener("change",face);face();
     host.addEventListener("keydown",keys);host.addEventListener("pointerdown",dismissTools,true);window.addEventListener("blur",stops);window.addEventListener("keydown",historyKey);
     return host;
   }
   function historyKey(e){
-    // Escape leaves the stage wherever the focus is, as long as nothing else on the page takes the key first.
+    // Escape closes the top-most thing open on the face wherever the focus is, as Android's back gesture does
+    // (App.Kids.back), as long as nothing else on the page takes the key first.
     if(model && e.key==="Escape" && !e.defaultPrevented && !document.querySelector("dialog[open]")){
-      if(pageKind){e.preventDefault();closePanel();return;}
-      if(stageOn||scopesOn){e.preventDefault();showView("");return;}
+      if((App.Kids?.back||back)())e.preventDefault();
+      return;
     }
     if(!model || e.defaultPrevented || e.isComposing || e.altKey || !(e.ctrlKey || e.metaKey))return;
     if(e.target.closest?.('textarea,input:not([type="range"]),[contenteditable="true"]'))return;
@@ -911,10 +951,9 @@
     if(!e.repeat && !pageKind)call(key==="y"||e.shiftKey?"redo":"undo");
   }
   function keys(e){
-    if(!host?.contains(e.target))return;
-    if(e.key==="Escape"&&pageKind){e.preventDefault();e.stopPropagation();closePanel();}
-    else if(e.key==="Escape"&&(stageOn||scopesOn)){e.preventDefault();e.stopPropagation();showView("");}
-    else if(e.key==="Escape"&&model?.armed){e.preventDefault();e.stopPropagation();call("disarm");mainButtons.rhythm.focus({preventScroll:true});}
+    // Escape ends playing pictures in with the focus where it was: on the rhythm menu (back does the rest, historyKey).
+    if(!host?.contains(e.target) || e.key!=="Escape" || pageKind || stageOn || scopesOn || drawerOpen || !model?.armed || deck.querySelector(".kv-header-menu[open]"))return;
+    e.preventDefault();e.stopPropagation();call("disarm");(phoneOn?mainButtons.more:mainButtons.rhythm).focus({preventScroll:true});
   }
   function render(state){
     if(!host||!state)return;
@@ -980,7 +1019,13 @@
     label(armButton,"Hrát na obrázky vlevo. Tóny se zapíšou do dílku "+letter(state.pattern)+".");
     const away=stageOn||scopesOn; // the board is not shown, so neither are the tools that write on it
     mainButtons.rhythm.parentElement.hidden=!!state.armed||away;mainButtons.finish.hidden=!state.armed||away;
-    mainButtons.eraseRow.closest("details").hidden=away;
+    mainButtons.more.hidden=!!state.armed; // the phone's Hotovo stands in its place while pictures are played in
+    if(phoneOn && mainButtons.sources.dataset.shown!==String(frameTrack)){
+      // The column of sources a finger swipes brings the chosen one into sight.
+      const rail=mainButtons.sources,card=partButtons[frameTrack].getBoundingClientRect(),box=rail.getBoundingClientRect();rail.dataset.shown=frameTrack;
+      if(card.top<box.top)rail.scrollTop-=box.top-card.top+4;else if(card.bottom>box.bottom)rail.scrollTop+=card.bottom-box.bottom+4;
+    }
+    mainButtons.eraserMenu.hidden=away; // its choices stand in Více on the phone's face
     board.classList.toggle("kv-live-input",!!state.armed);
     const row=state.row??0,rowName=rowLabel(frameTrack,row);
     mainButtons.eraseScope.textContent="Vymazat noty";
@@ -1094,7 +1139,8 @@
   }
   function unmount(){
     if(!host)return;
-    turnQuery?.removeEventListener("change",turned);turnQuery=null;turned();turn?.remove();turn=null;stops();clearSuggestion();clearTimeout(toastTimer);cancelAnimationFrame(stripFrame);stripFrame=0;
+    turnQuery?.removeEventListener("change",turned);turnQuery=null;turned();turn?.remove();turn=null;
+    phoneQuery?.removeEventListener("change",face);phoneQuery=null;phoneOn=false;moves=[];drawers={};drawerOpen="";homes.clear();host.classList.remove("kv-phone");stops();clearSuggestion();clearTimeout(toastTimer);cancelAnimationFrame(stripFrame);stripFrame=0;
     host.removeEventListener("keydown",keys);host.removeEventListener("pointerdown",dismissTools,true);window.removeEventListener("blur",stops);window.removeEventListener("keydown",historyKey);host.replaceChildren();host.classList.remove("kids-surface");
     host=null;send=null;model=null;pageKind="";lastFocus=null;lastStep=-1;lastPlayPattern=-1;lastFeedback=null;lastFrame={};
     if(stageFloor)stageSize.unobserve(stageFloor);
@@ -1102,5 +1148,5 @@
     stage=stageFloor=stageRiser=scopes=bandMeter=null;stageOn=scopesOn=false;stageMembers=new Map();stageKeys=[];stageList=[];lastBeat="";lastResting="";
     cells=[];partButtons=[];patternButtons=[];lights=[];chainSlots=[];pads=[];mainButtons={};
   }
-  App.KidsView={mount,render,frame,flash,nudge,unmount,keep,songTitle,parentSum,consoleFits,gateSheet,said,historyPair,icon,movePiece,insertPiece,removePiece,character,rowArt,rowName,partName:i=>parts[i],partColour:i=>colour[i],partLabel,rowLabel};
+  App.KidsView={mount,render,frame,flash,nudge,hold,unmount,back,keep,songTitle,said,historyPair,icon,movePiece,insertPiece,removePiece,character,rowArt,rowName,partName:i=>parts[i],partColour:i=>colour[i],partLabel,rowLabel};
 })();

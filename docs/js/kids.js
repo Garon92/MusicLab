@@ -32,7 +32,7 @@
   const shareable=()=>[...new Set(music.tracks)];
   const EFFECT_ROUTES=[["macro2","tone",-1],["macro1","drive",.85],["macro4","vibratoRate",1],["macro3","vibratoDepth",1]];
   async function shareLink(){
-    const url=new URL(location.pathname,location.origin);
+    const url=new URL(App.siteAddress||location.pathname,location.origin); // the app's own address is private (native.js)
     url.hash="s"+await App.KidsLink.encode(App.P);
     return url.href;
   }
@@ -89,17 +89,16 @@
     try{
       const P=App.sanitize(App.P);P.song=P.chain.length?1:0;P.fx.vol=1;
       await App.restoreSamples(P);
-      const {full,cut}=await App.Seq.renderSong({project:P}),a=document.createElement("a");
+      const {full,cut}=await App.Seq.renderSong({project:P});
       normalise(full,cut);
       const name=fileName(App.KidsView.songTitle(store.describe(P)));
-      a.href=URL.createObjectURL(App.wav(full,cut));a.download=name+".wav";document.body.append(a);a.click();a.remove();
-      setTimeout(()=>URL.revokeObjectURL(a.href),20000);
+      App.download(App.wav(full,cut),name+".wav");
       downloaded=name+".wav";downloadTimer=setTimeout(()=>{downloaded="";paint();},6000);
       return downloaded;
     }catch{flash("downloadFailed");return null;}
     finally{downloading=false;if(downloaded)flash("downloaded");else paint();}
   }
-  /* A shelf backup for parents, behind the sum: one project file holding every saved song and its recorded voice
+  /* A shelf backup for parents, behind a two-second hold: one project file holding every saved song and its recorded voice
      (ProjectFiles writes and reads it in pieces). Restoring puts each song onto a free place, as unsaved work goes there,
      skips one the shelf holds already, and asks, as for unsaved work, when no place is free. */
   const count=n=>n+" "+(n===1?"písnička":n>1&&n<5?"písničky":"písniček");
@@ -107,10 +106,9 @@
     const carrier=App.newProject();carrier.name="POCKET BAND – ZÁLOHA";carrier.bandShelf=[];
     for(let i=0;i<8;i++){const song=store.read(i);if(song)carrier.bandShelf.push({slot:i,project:song});}
     if(!carrier.bandShelf.length)return "Na poličce zatím není co zálohovat.";
-    const {blob}=await App.ProjectFiles.blob(carrier),a=document.createElement("a"),day=new Date();
+    const {blob}=await App.ProjectFiles.blob(carrier),day=new Date();
     const date=day.getFullYear()+"-"+String(day.getMonth()+1).padStart(2,"0")+"-"+String(day.getDate()).padStart(2,"0");
-    a.href=URL.createObjectURL(blob);a.download="Pocket Band – záloha "+date+".json";document.body.append(a);a.click();a.remove();
-    setTimeout(()=>URL.revokeObjectURL(a.href),20000);
+    App.download(blob,"Pocket Band – záloha "+date+".json");
     return "Záloha je stažená: "+count(carrier.bandShelf.length)+".";
   }
   let restoring=null; // a backup's songs still to be placed, and the places they took
@@ -312,9 +310,10 @@
     showAway();letBandGo();
   }
   // The screen of a tab whose band plays elsewhere: the band, where it is, one large button to bring it here, and a small
-  // way to this tab's console behind the parents' sum. It watches the band's lock, so when the tab that plays closes or
-  // leaves for its console, the band comes here by itself and the screen never says it plays elsewhere when it does not.
-  let watching=0,awayGate=null;
+  // way to this tab's console, held for two seconds as Rodiče is on the desk. It watches the band's lock, so when the tab
+  // that plays closes or leaves for its console, the band comes here by itself (not under a parent's hold) and the screen
+  // never says it plays elsewhere when it does not.
+  let watching=0;
   function showAway(){
     const consoleRoot=document.getElementById("app");consoleRoot.hidden=true;consoleRoot.inert=true;
     document.documentElement.classList.add("face-kids");root.hidden=false;surface.hidden=true;sound.hidden=true;
@@ -325,33 +324,22 @@
       const main=away.querySelector(".kv-away-main");
       const here=document.createElement("button");here.type="button";here.className="kv-button kv-away-here";here.dataset.k="here";
       here.innerHTML=App.KidsView.icon("play")+"<span>Hrát tady</span>";here.addEventListener("click",()=>void takeOver());
-      const home=document.createElement("button");home.type="button";home.className="kv-away-back";home.dataset.k="awayBack";
-      home.textContent="Zpátky do studia";home.addEventListener("click",askAway);
+      const home=document.createElement("button");home.type="button";home.className="kv-button kv-captioned kv-away-back";home.dataset.k="awayBack";
+      home.setAttribute("aria-label","Pro rodiče: podržet dvě sekundy pro návrat do studia");
+      home.innerHTML=App.KidsView.icon("lock")+'<span class="kv-caption">Zpátky do studia</span><span class="kv-lock-time">2 s</span>';
+      App.KidsView.hold(home,2000,()=>App.KidsView.nudge(home),()=>{if(awayShown && !switching)backToConsole();});
       main.append(here,home);root.append(away);
-      away.addEventListener("keydown",e=>{if(e.key==="Escape" && awayGate){e.preventDefault();closeAwayGate();}});
     }
-    closeAwayGate(false);fitAway();away.hidden=false;awayShown=true;document.title="Pocket Band";
+    away.hidden=false;awayShown=true;document.title="Pocket Band";
     away.querySelector('[data-k="here"]').focus({preventScroll:true});
     clearInterval(watching);
     if(navigator.locks?.query)watching=setInterval(async()=>{
-      if(!awayShown || switching || awayGate)return;
+      if(!awayShown || switching || away.querySelector(".holding"))return;
       try{const {held=[],pending=[]}=await navigator.locks.query();if([...held,...pending].some(l=>l.name===BAND))return;}catch{return;}
-      if(awayShown && !switching && !awayGate){clearInterval(watching);void enter(true,null,false);}
+      if(awayShown && !switching && !away.querySelector(".holding")){clearInterval(watching);void enter(true,null,false);}
     },1000);
   }
-  // There is a way to the studio only where the studio fits the window.
-  function fitAway(){const home=away?.querySelector('[data-k="awayBack"]');if(home)home.hidden=!App.KidsView.consoleFits();}
-  function hideAway(){if(away)away.hidden=true;awayShown=false;clearInterval(watching);closeAwayGate(false);}
-  // Zpátky do studia asks the parents' sum on the desk's own gate sheet; the right number opens this tab's console, and
-  // Zpátky, Escape or another number return to the band's screen.
-  function askAway(){
-    if(awayGate)return;
-    awayGate=App.KidsView.gateSheet(away,{pass:()=>{closeAwayGate(false);backToConsole();},cancel:()=>closeAwayGate()});
-  }
-  function closeAwayGate(focus=true){
-    awayGate?.remove();awayGate=null;
-    if(focus && away)away.querySelector('[data-k="here"]').focus({preventScroll:true});
-  }
+  function hideAway(){if(away)away.hidden=true;awayShown=false;clearInterval(watching);}
   // This tab's console, from the band's screen. The browser keeps the band as its face, for the tab that plays it.
   function backToConsole(){
     hideAway();root.hidden=true;const consoleRoot=document.getElementById("app");consoleRoot.hidden=false;consoleRoot.inert=false;
@@ -596,8 +584,10 @@
           // A refused microphone is the browser's setting, which a parent can change: say so, apart from a missing one.
           if(error)flash(error==="empty"?"quiet":error==="storage"?"error":error==="denied"?"micDenied":"micError");else paint();
         },()=>{if(store.active){music.select(P,3);commit();App.E?.syncTrack(6);music.audition(3,3);flash("recorded");}});return;
+      // The link goes where the device sends things, else onto the clipboard, else the shelf shows it (App.share).
       case "share":return shareLink().then(async link=>{
-        try{await navigator.clipboard.writeText(link);return {link,copied:true};}catch{return {link,copied:false};}
+        const title=openTitle();
+        return {link,how:await App.share({title:title||"Pocket Band",text:(title?title+" · ":"")+"písnička z Pocket Band",url:link})};
       });
       case "download":return downloadSong();
       case "rename":{
@@ -716,10 +706,10 @@
     });
     entry=document.getElementById("kids-entry");entry.addEventListener("click",()=>void enter());
     entry.addEventListener("contextmenu",e=>{e.preventDefault();App.UI.menu(entry,[{label:"Open kids studio",value:"open"}],()=>void enter());});
-    // Below the console's size its notice covers the KIDS entry, and an installed app has no address to type ?kids into:
-    // one large way back to the band stands above the notice (style.css shows it only there).
+    // Where the console asks to be turned or made larger, its notice covers the KIDS entry, and an installed app has no
+    // address to type ?kids into: one large way back to the band stands above the notice (style.css shows it only there).
     const way=document.createElement("button");way.type="button";way.id="kids-way";way.textContent="OPEN POCKET BAND";
-    way.dataset.tip="THE CONSOLE NEEDS A WINDOW OF 1100 × 620 · THE KIDS' BAND FITS THIS ONE";way.addEventListener("click",()=>void enter());
+    way.dataset.tip="THE CONSOLE WANTS A WINDOW ON ITS SIDE · THE KIDS' BAND IS ONE TAP AWAY";way.addEventListener("click",()=>void enter());
     document.body.append(way);
     // A sound that cannot play because its collection did not come says which collection, not that something failed.
     for(const event of ["kids-storage-error","kids-audio-error"])window.addEventListener(event,()=>{if(!store.active)return;if(event==="kids-audio-error" && unheard(part()))sayMissing([part()-4]);else flash("error");});
@@ -729,7 +719,6 @@
     // A song link pasted into a tab that is already open changes only the part after #, and the page is not loaded
     // again: the song opens all the same, in the kids' face if the console was showing.
     window.addEventListener("hashchange",()=>{const code=sharedCode();if(!code)return;if(store.active && ready)void openShared(code);else void enter(true);});
-    window.addEventListener("resize",()=>{if(awayShown)fitAway();});
     channel?.addEventListener("message",e=>{if(e.data==="take" && letGo && store.active && !switching)stepAside();}); // another tab's Hrát tady
     // A song link opens the kids' face. The paper the early script laid down for it never stays without it: whenever
     // the band does not open, the console shows, so the page cannot hang on the waiting dots.
@@ -745,4 +734,11 @@
     music.tick(E,t,meter.inside===0);
   }
   App.Kids={get active(){return store.active;},get entering(){return switching && !store.active || awayShown;},init,enter,leave,dispatch,frame,play,pulse,confirmImport};
+  // Android's back gesture (and Escape): the top-most thing open on the face closes, the larger effect room first, and
+  // true says so; false when nothing was open, so the app may leave.
+  App.Kids.back=()=>{
+    if(!store.active || switching)return false;
+    if(sound && !sound.hidden){soundPage(false,true);return true;}
+    return !!App.KidsView.back();
+  };
 })();

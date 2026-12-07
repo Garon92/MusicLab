@@ -26,10 +26,11 @@
          A song link is read as kids.js reads it: #s and a format letter (or #song= and z or j), then base64url. -->
     <script>try{if(new URLSearchParams(location.search).has("kids")||/^#s(?:[ABJ]|ong=[zj])[\w-]/.test(location.hash)||localStorage.getItem("musiclab.kids.v1.mode")==="kids"){document.documentElement.classList.add("face-kids");for(const e of document.querySelectorAll("[data-kids]")){const a=e.tagName==="LINK"?"href":"content";e.dataset.console=e.getAttribute(a);e.setAttribute(a,e.dataset.kids)}}}catch(e){}</script>
     <link rel="stylesheet" href="./assets/fonts/fonts.css?v=4e1bcf0d02" />
-    <link rel="stylesheet" href="./style.css?v=c15008ccbf" />
+    <link rel="stylesheet" href="./style.css?v=97757d32b7" />
     <link rel="stylesheet" href="./compact.css?v=5ccc4c3f65" />
     <link rel="stylesheet" href="./dialog.css?v=cc87a90eb6" />
-    <link rel="stylesheet" href="./kids.css?v=fb7a626501" />
+    <link rel="stylesheet" href="./pocket.css?v=8018d01807" />
+    <link rel="stylesheet" href="./kids.css?v=0c8d984bd5" />
   </head>
   <body>
     <div id="app">
@@ -46,19 +47,19 @@
     <noscript>MUSICLAB NEEDS JAVASCRIPT</noscript>
     <script src="./js/core.js?v=a412fe7a54"></script>
     <script src="./js/conductor.js?v=f39fdbfe49"></script>
-    <script src="./js/ui.js?v=83a88d3df2"></script>
+    <script src="./js/ui.js?v=68f6548f3b"></script>
     <script src="./js/instrument-lab.js?v=5de8147d73"></script>
     <script src="./js/instrument-design.js?v=78c81294a0"></script>
     <script src="./js/engine.js?v=32227b2d8a"></script>
     <script src="./js/seq.js?v=35328007fe"></script>
-    <script src="./js/panels.js?v=63e119c958"></script>
-    <script src="./js/editor.js?v=d1cdc13023"></script>
+    <script src="./js/panels.js?v=9514112b40"></script>
+    <script src="./js/editor.js?v=1d540431da"></script>
     <script src="./js/signal.js?v=6df35f6daf"></script>
-    <script src="./js/workspace.js?v=3400bdd25b"></script>
+    <script src="./js/workspace.js?v=504fb5ae9b"></script>
     <script src="./js/midi-import.js?v=3472eee633"></script>
     <script src="./js/song.js?v=0231819214"></script>
     <script src="./js/patches.js?v=98ad035ff2"></script>
-    <script src="./js/automation.js?v=e9f3439894"></script>
+    <script src="./js/automation.js?v=efcf052b3e"></script>
     <script src="./js/operations.js?v=6083479149"></script>
     <script src="./js/phrases.js?v=845acee25c"></script>
     <script src="./js/rack-dsp.js?v=f726f25cf9"></script>
@@ -81,19 +82,21 @@
     <script src="./js/retrospective.js?v=16d44f8dbe"></script>
     <script src="./js/cycles.js?v=21d6b7080b"></script>
     <script src="./js/song-curves.js?v=8bdb1e934f"></script>
-    <script src="./js/finder.js?v=a72a6fb52e"></script>
+    <script src="./js/finder.js?v=dbb23d4153"></script>
     <script src="./js/kids-store.js?v=6f89510e25"></script>
     <script src="./js/kids-world.js?v=15fd160141"></script>
     <script src="./js/kids-music.js?v=790ad70af1"></script>
     <script src="./js/kids-link.js?v=c2455273f7"></script>
     <script src="./js/kids-pictures.js?v=59075d4a43"></script>
     <script src="./js/kids-stage.js?v=8d0ddbb890"></script>
-    <script src="./js/kids-view.js?v=b4f4a23f9f"></script>
+    <script src="./js/kids-view.js?v=addbd09991"></script>
     <script src="./js/kids-scopes.js?v=5020da3105"></script>
     <script src="./js/kids-sound.js?v=b9e665aad2"></script>
-    <script src="./js/kids-stamp.js?v=9639c9b6f2"></script>
-    <script src="./js/kids.js?v=663be1d0ac"></script>
+    <script src="./js/kids-stamp.js?v=4a5c763f11"></script>
+    <script src="./js/kids.js?v=e2d1a14c73"></script>
     <script src="./js/kids-touch.js?v=5055f67f14"></script>
-    <script src="./js/main.js?v=2016338f5a"></script>
+    <script src="./js/native.js?v=f9c028118f"></script>
+    <script src="./js/main.js?v=9872192d99"></script>
+    <script src="./js/pocket.js?v=85070766a0"></script>
   </body>
 </html>

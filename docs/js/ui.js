@@ -70,10 +70,16 @@
     hintEl = document.querySelector(".st-h"); msgEl = document.querySelector(".st-m"); sysEl = document.querySelector(".st-s");
     UI.tip();
   };
+  // After a finger's press the hints speak of fingers: a right-click is a hold, a click a tap, and the wheel and SHIFT,
+  // which a phone does not have, are left out.
+  const IDLE_TOUCH = "TAP GRID = NOTE · DRAG A VALUE = ADJUST · HOLD ANYTHING = ITS MENU · DRAG A GRIP = COPY OR MOVE · FIND = MAP OF EVERYTHING";
+  const fingers = (t) => !UI.touch || !t ? t : t.replace(/RIGHT-CLICK/g, "HOLD").replace(/DOUBLE-CLICK/g, "DOUBLE-TAP")
+    .replace(/\bCLICK(?= = | TO | IT\b| A | ONE\b| THE | GRID| NOTES?\b| EMPTY| AGAIN| HERE)/g, "TAP")
+    .replace(/ \/ WHEEL( \/ ARROWS)?/g, "").replace(/\s*·\s*(SHIFT = FINE|WHEEL[^·]*)/g, "");
   UI.tip = () => {
     const el = UI.tipEl?.isConnected ? UI.tipEl : (UI.tipEl = null);
-    const text = fixed ?? (el ? UI.tipOf(el) : null);
-    if (hintEl) hintEl.textContent = text ?? IDLE;
+    const text = fingers(fixed ?? (el ? UI.tipOf(el) : null));
+    if (hintEl) hintEl.textContent = text ?? (UI.touch ? IDLE_TOUCH : IDLE);
     // An open dialog covers the status line, so it carries its own strip: the same hint, else what the dialog is for.
     const dlg = [...document.querySelectorAll("dialog.console-dialog[open]")].pop();
     if (!dlg) return;
@@ -110,7 +116,7 @@
     clearTimeout(msgT);
     msgT = setTimeout(() => (msgEl.textContent = ""), 6000);
   };
-  UI.sys = (t) => { if (sysEl && sysEl.textContent !== t) sysEl.textContent = t; };
+  UI.sys = (t) => { if (UI.touch) t = t.replace("FIRST CLICK OR KEY", "FIRST TAP"); if (sysEl && sysEl.textContent !== t) sysEl.textContent = t; };
   document.addEventListener("pointerover", (e) => {
     const el = tipTarget(e.target);
     if (el === UI.tipEl) return;
@@ -256,6 +262,50 @@
     inp.onblur = () => close(true);
   };
 
+  /* ── a finger's right-click ───────────────────────────────────── */
+  // A finger has no right button: a touch held still is a right-click, and opens what a right-click opens. Chrome for
+  // Android sends a contextmenu of its own for a long press, a WebView or another engine may not: this one comes after
+  // half a second, at what is under the finger then, and whichever of the two comes first is the only one. Neither is a
+  // tap when the finger lifts: UI.held says so to the controls that act on the release, and the click that a browser
+  // may still send is dropped. The kids' band has holds of its own.
+  const HOLD = 500, SLOP = 10;
+  let hold = null; // the touch held now: its pointer, where it went down, and whether it already opened a menu
+  const stopHold = () => { if (hold) clearTimeout(hold.timer); };
+  UI.held = (e) => !!hold && hold.fired && (e?.type === "contextmenu" || e?.pointerId == null || e.pointerId === hold.id);
+  UI.touch = matchMedia("(pointer: coarse)").matches; // the last press was a finger: the status line speaks of taps and holds
+  addEventListener("pointerdown", (e) => {
+    UI.touch = e.pointerType === "touch";
+    stopHold(); hold = null; // a new press, or a second finger: no hold goes on
+    if (e.pointerType !== "touch" || !e.isPrimary || App.Kids?.active) return;
+    const at = (hold = { id: e.pointerId, x: e.clientX, y: e.clientY, fired: false });
+    at.timer = setTimeout(() => {
+      if (hold !== at || at.fired) return;
+      const el = document.elementFromPoint(at.x, at.y);
+      if (!el) return;
+      at.fired = true;
+      el.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, composed: true, view: window, clientX: at.x, clientY: at.y, button: 2 }));
+    }, HOLD);
+  }, true);
+  addEventListener("pointermove", (e) => {
+    if (hold && e.pointerId === hold.id && !hold.fired && Math.hypot(e.clientX - hold.x, e.clientY - hold.y) > SLOP) { stopHold(); hold = null; }
+  }, true);
+  for (const type of ["pointerup", "pointercancel"]) addEventListener(type, (e) => {
+    if (!hold || e.pointerId !== hold.id) return;
+    stopHold();
+    if (hold.fired) hold.up = performance.now(); else hold = null;
+  }, true);
+  addEventListener("contextmenu", (e) => {
+    if (!hold || !e.isTrusted) return;
+    if (hold.fired) { e.preventDefault(); e.stopImmediatePropagation(); return; } // this hold already opened its menu
+    stopHold(); hold.fired = true; // the browser's own long press: it is the right-click
+  }, true);
+  addEventListener("click", (e) => {
+    if (!hold?.fired) return;
+    const late = hold.up != null && performance.now() - hold.up > 600;
+    hold = null;
+    if (!late) { e.preventDefault(); e.stopImmediatePropagation(); }
+  }, true);
+
   /* ── drag + drop between panels ───────────────────────────────── */
   // Targets carry el._drop = { type: handler }. A press that never travels 5px is a click.
   UI.drop = (el, handlers) => { el.dataset.drop = "1"; el._drop = handlers; return el; };
@@ -275,7 +325,7 @@
     let on = false, ghost = null, tgt = null;
     const move = (ev) => {
       if (!on) {
-        if (Math.hypot(ev.clientX - x0, ev.clientY - y0) < 5) return;
+        if (Math.hypot(ev.clientX - x0, ev.clientY - y0) < 5 || UI.held(ev)) return; // a held finger opened a menu instead
         on = true;
         o.start?.();
         ghost = h("div.gh", { text: o.label });
@@ -294,7 +344,7 @@
       window.removeEventListener("pointerup", up);
       window.removeEventListener("pointercancel", up);
       window.removeEventListener("keydown", esc, true);
-      if (!on) { o.click && ev.type === "pointerup" && o.click(ev); return; }
+      if (!on) { o.click && ev.type === "pointerup" && !UI.held(ev) && o.click(ev); return; }
       ghost.remove();
       document.body.classList.remove("dragging");
       reveal(null);
@@ -392,12 +442,12 @@
     el.addEventListener("pointerdown", (e) => {
       e.preventDefault(); // no focus from the mouse, either button: the keys stay with the transport and the editor
       if (e.button !== 0) return;
-      const x0 = e.clientX, y0 = e.clientY, v0 = get(), n0 = App.toN(d, v0);
+      const x0 = e.clientX, y0 = e.clientY, v0 = get(), n0 = App.toN(d, v0), slop = e.pointerType === "touch" ? 8 : 3; // a fingertip wavers
       let moved = false, changed = false;
       el.setPointerCapture(e.pointerId);
       const mv = (ev) => {
         const dist = ev.clientX - x0 - (ev.clientY - y0);
-        if (!moved && Math.abs(dist) < 3) return;
+        if (!moved && (Math.abs(dist) < slop || UI.held(ev))) return; // held still, the finger reset the value instead
         if (!moved) { moved = true; el.classList.add("dr"); }
         if (d.bool) return;
         const v = d.opts || (d.int && d.max - d.min <= 16)
@@ -411,7 +461,7 @@
         el.removeEventListener("pointercancel", up);
         el.classList.remove("dr");
         if (moved) { if (changed) done(); return; }
-        if (ev.type !== "pointercancel") activate(false);
+        if (ev.type !== "pointercancel" && !UI.held(ev)) activate(false);
       };
       el.addEventListener("pointermove", mv);
       el.addEventListener("pointerup", up);

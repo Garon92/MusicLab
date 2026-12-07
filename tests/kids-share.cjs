@@ -47,6 +47,9 @@ module.exports = async function kidsShare(reference) {
     const bytes = require("fs").readFileSync(await file.path());
     assert.ok(bytes.length > 100000 && bytes.toString("ascii", 0, 4) === "RIFF" && bytes.toString("ascii", 8, 12) === "WAVE", "a WAV file of " + bytes.length + " bytes");
     // A link, short enough to send, that opens the same song in a browser that never saw it.
+    // The clipboard's way: a browser with a share sheet of its own (WebKit has one) would open it, and headless nobody
+    // closes it. regressions.cjs covers the share sheet with a stand-in.
+    await page.evaluate(() => Object.defineProperty(navigator, "share", { value: undefined, configurable: true }));
     await key("share").click();
     await page.waitForFunction(() => window.copiedLink && /zkopírovaný/.test(document.querySelector(".kv-song-status").textContent));
     const link = await page.evaluate(() => window.copiedLink);

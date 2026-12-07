@@ -1,3 +1,11 @@
 .DS_Store
 /node_modules/
 /.claude/worktrees/
+/android/.gradle/
+/android/.kotlin/
+/android/.idea/
+/android/build/
+/android/app/build/
+/android/local.properties
+*.jks
+*.keystore

@@ -220,27 +220,29 @@ async function checkReadableViews(page,key) {
   await page.evaluate(()=>{App.Kids.dispatch("erasePiece");App.Kids.dispatch("pattern",0);App.Kids.dispatch("track",4);});
 }
 
-// Held upright, or in a window smaller than the band's smallest, the band is covered by a picture of a tablet turning
-// and "Otoč tablet". It plays on underneath, out of reach, and is there as it was when the tablet is turned back.
+// Held upright, or in a window smaller than a phone on its side, the band is covered by a picture of a tablet turning
+// and "Otoč na šířku". It plays on underneath, out of reach, and is there as it was when it is turned back.
 async function checkTurn(page,key) {
   await page.setViewportSize({width:1366,height:768});
   await page.evaluate(()=>{App.Kids.dispatch("pattern",2);App.Kids.dispatch("track",1);App.Kids.dispatch("note",2,3);});
   await key("play").tap();await page.waitForFunction(()=>App.Seq.playing);
   const look=()=>page.evaluate(()=>{
     const t=document.querySelector("#kids-root .kv-turn"),r=t.getBoundingClientRect(),play=document.querySelector('#kids-band [data-k="play"]').getBoundingClientRect();
-    const hit=document.elementFromPoint(play.x+play.width/2,play.y+play.height/2);
-    return {shown:getComputedStyle(t).display!=="none",whole:r.width>=innerWidth-.5 && r.height>=innerHeight-.5,covers:t.contains(hit),inert:document.getElementById("kids-band").inert,
-      title:t.querySelector(".kv-turn-title").textContent,captions:Math.min(...[...t.querySelectorAll(".kv-turn-title,.kv-turn-note span")].map(e=>parseFloat(getComputedStyle(e).fontSize))),
+    const hit=document.elementFromPoint(play.x+play.width/2,play.y+play.height/2),shown=e=>getComputedStyle(e).display!=="none";
+    return {shown:shown(t),whole:r.width>=innerWidth-.5 && r.height>=innerHeight-.5,covers:t.contains(hit),inert:document.getElementById("kids-band").inert,phone:document.getElementById("kids-band").classList.contains("kv-phone"),
+      title:[...t.querySelectorAll(".kv-turn-title span")].filter(shown).map(e=>e.textContent).join("|"),captions:Math.min(...[...t.querySelectorAll(".kv-turn-title span,.kv-turn-note span")].filter(shown).map(e=>parseFloat(getComputedStyle(e).fontSize))),
       playing:App.Seq.playing,part:App.P.sel.kidsPart,piece:App.P.sel.p};
   });
   const was=await look();
-  for(const [width,height] of [[768,1024],[600,960],[960,600],[1023,768],[1024,619],[1099,699]]){
+  // Upright, or smaller than a phone on its side, a picture covers the band; the band plays on under it.
+  for(const [width,height,title] of [[768,1024,"Otoč na šířku"],[600,960,"Otoč na šířku"],[390,844,"Otoč na šířku"],[560,300,"Zvětši okno"]]){
     await page.setViewportSize({width,height});const seen=await look();
-    assert.ok(seen.shown && seen.whole && seen.covers && seen.inert && seen.title==="Otoč tablet" && seen.captions>=13 && seen.playing,"a picture asks to turn the tablet at "+width+"×"+height+": "+JSON.stringify(seen));
+    assert.ok(seen.shown && seen.whole && seen.covers && seen.inert && seen.title===title && seen.captions>=13 && seen.playing,"a picture asks to turn the band on its side at "+width+"×"+height+": "+JSON.stringify(seen));
   }
-  for(const [width,height] of [[1024,700],[1100,620],[1366,768]]){
+  // On its side below the desk's 1024 × 700 the band is the phone's face (mobile-kids.cjs); from there it is the desk.
+  for(const [width,height,phone] of [[960,600,true],[1023,768,true],[1024,619,true],[1099,699,true],[1024,700,false],[1100,620,false],[1366,768,false]]){
     await page.setViewportSize({width,height});const seen=await look();
-    assert.ok(!seen.shown && !seen.inert && !seen.covers && seen.playing && seen.part===was.part && seen.piece===was.piece,"the band as it was at "+width+"×"+height+": "+JSON.stringify(seen));
+    assert.ok(!seen.shown && !seen.inert && !seen.covers && seen.phone===phone && seen.playing && seen.part===was.part && seen.piece===was.piece,"the band as it was at "+width+"×"+height+": "+JSON.stringify(seen));
   }
   await key("play").tap();await page.waitForFunction(()=>!App.Seq.playing);
   await page.evaluate(()=>{App.Kids.dispatch("erasePiece");App.Kids.dispatch("pattern",0);App.Kids.dispatch("track",4);});
@@ -362,12 +364,9 @@ module.exports = async function kidsUI(reference) {
     try{await until();}finally{await page.mouse.up();}
   }
   const visibleKids=()=>page.waitForFunction(()=>App.Kids.active && document.querySelector("#kids-root .kv-cell"));
-  // Rodiče held for two seconds asks a sum; its answer leads to the console.
+  // Rodiče held for two seconds leads to the console, with no question in between.
   async function parentsLeave(){
-    await held(key("lock"),()=>page.waitForSelector("#kids-root .kv-sheet-gate:not([hidden])"));
-    const sum=await page.evaluate(()=>document.querySelector(".kv-gate-question").textContent.match(/(\d+) \+ (\d+)/).slice(1).reduce((a,b)=>+a+ +b,0));
-    await key("gateAnswer",'[data-index="'+sum+'"]').tap();
-    await page.waitForFunction(()=>!App.Kids.active);
+    await held(key("lock"),()=>page.waitForFunction(()=>!App.Kids.active));
   }
   try {
     await page.goto(url.href);await page.waitForSelector("#ed canvas");
@@ -630,12 +629,8 @@ module.exports = async function kidsUI(reference) {
     url.search="?kids";await page.goto(url.href);await visibleKids();
     await key("shelf").tap();
     const confirm=page.getByRole("dialog",{name:"Open band song?"});
-    // The cover held for two seconds asks the parents' sum before the console's own question.
-    const coverToConsole=async()=>{
-      await held(item("slot",0),()=>page.waitForSelector("#kids-root .kv-sheet-gate:not([hidden]) .kv-gate-question"));
-      const sum=await page.evaluate(()=>document.querySelector(".kv-gate-question").textContent.match(/(\d+) \+ (\d+)/).slice(1).reduce((a,b)=>+a+ +b,0));
-      await key("gateAnswer",'[data-index="'+sum+'"]').tap();await confirm.waitFor();
-    };
+    // The cover held for two seconds leads straight to the console's own question.
+    const coverToConsole=()=>held(item("slot",0),()=>confirm.waitFor());
     await coverToConsole();
     await confirm.getByRole("button",{name:"Cancel",exact:true}).click();await visibleKids();
     await key("shelf").tap();await coverToConsole();
@@ -667,6 +662,6 @@ module.exports = async function kidsUI(reference) {
     await page.waitForFunction(()=>App.P.name==="DESK ORIGINAL");
     assert.deepEqual(await page.evaluate(()=>App.sanitize(App.P)),adult);
     assert.deepEqual(errors,[]);
-    console.log("Kids studio · touch targets and six viewports, inline picture rows and effects, independent kit rhythms, four audible characters, costumes, arrangement, shelf handoff and Undo, a picture to turn the tablet over a band that plays on, captions of 13 px on the stage, the screens, the shelf and in the effect room · virtual mic "+voice.seconds.toFixed(2)+" s · console bounce peak "+imported.peak.toFixed(4)+", RMS "+imported.rms.toFixed(4));
+    console.log("Kids studio · touch targets and six viewports, inline picture rows and effects, independent kit rhythms, four audible characters, costumes, arrangement, shelf handoff and Undo, a picture to turn the band on its side over a band that plays on, the phone's face below the desk's size, captions of 13 px on the stage, the screens, the shelf and in the effect room · virtual mic "+voice.seconds.toFixed(2)+" s · console bounce peak "+imported.peak.toFixed(4)+", RMS "+imported.rms.toFixed(4));
   }finally{await context.close();}
 };

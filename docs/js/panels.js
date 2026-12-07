@@ -139,16 +139,17 @@
         App.recArm = !App.recArm; sync();
         UI.msg(!App.recArm ? "REC OFF" : App.Seq.playing ? "RECORDING · PLAY THE KEYS · NOTES LAND IN THE PLAYING CLIP" : "REC ARMED · PRESS PLAY, THEN PLAY THE KEYS");
       }, "rec.tog");
-      tapeB = btn("TAPE", "RECORD WHAT YOU HEAR · CLICK = START · CLICK AGAIN = STOP AND KEEP THE TAKE · THE TRANSPORT'S STOP DOES NOT END IT", () => App.tape(), "rec.tog");
+      tapeB = btn("TAPE", "RECORD WHAT YOU HEAR · CLICK = START · CLICK AGAIN = STOP AND KEEP THE TAKE · THE TRANSPORT'S STOP DOES NOT END IT", () => App.tape(), "rec.tog.tape");
       posEl = h("div.tc.pos", { tip: "POSITION · PATTERN  BAR . BEAT . STEP" });
       const redraw = () => { App.Ed.sync(); App.Mx.sync(); };
       const tonal = { cls: "in", done: () => App.Dv.build() }; // note names (Eb or D#) follow key + scale everywhere
+      // Each value carries its name as a class: on a phone (pocket.js) the song's own settings move to the song's view.
       pms = [
-        UI.param(DEF.top.bpm, P, tempo, { cls: "in" }),
-        UI.param(DEF.top.swing, P, null, { cls: "in" }),
-        UI.param(DEF.top.sig, P, () => { redraw(); tempo(); }, { cls: "in" }),
-        UI.param(DEF.top.key, P, redraw, tonal),
-        UI.param(DEF.top.scale, P, () => { redraw(); pms[3].paint(); }, tonal),
+        UI.param(DEF.top.bpm, P, tempo, { cls: "in.bpm" }),
+        UI.param(DEF.top.swing, P, null, { cls: "in.swing" }),
+        UI.param(DEF.top.sig, P, () => { redraw(); tempo(); }, { cls: "in.sig" }),
+        UI.param(DEF.top.key, P, redraw, { ...tonal, cls: "in.key" }),
+        UI.param(DEF.top.scale, P, () => { redraw(); pms[3].paint(); }, { ...tonal, cls: "in.scale" }),
       ];
       clickB = btn("CLICK", "METRONOME · NOT RECORDED", () => { P().click ^= 1; App.commit(); sync(); UI.msg(P().click ? "CLICK ON · NOT RECORDED" : "CLICK OFF"); }, "tog");
       takeEl = h("div.tc.take.dg", { tip: "LAST TAPE TAKE · CLICK = SAVE WAV · DRAG ONTO A TRACK OR PAD = USE AS SAMPLE · RIGHT-CLICK = MENU" });
@@ -163,7 +164,7 @@
       sampEl = btn("", "RECORDING INTO A SAMPLER · CLICK = STOP AND KEEP WHAT WAS RECORDED", () => App.recStop(), "rec.on.samp");
       omL = h("i"); omR = h("i"); omT = h("span.omv", { text: "-INF" });
       om = h("div.tc.om", { tip: "OUTPUT PEAK dBFS · LEFT OVER RIGHT · RED = LIMITER IS HOLDING THE MIX DOWN, LOWER SOMETHING" }, h("span.l", { text: "OUT" }), h("span.omb", null, omL, omR), omT);
-      midiB = btn("MIDI…", "MIDI DEVICES · CONTROLLER LEARN · CLOCK", () => App.midi());
+      midiB = btn("MIDI…", "MIDI DEVICES · CONTROLLER LEARN · CLOCK", () => App.midi(), "midi");
       const fileB = btn("FILE", "OPEN, SAVE, IMPORT AND EXPORT · LIBRARY · TUNING · RESET", () =>
         UI.menu(fileB, [
           { label: "Open project…", value: "open", key: ".JSON" }, { label: "Save project", value: "save", key: "CTRL/CMD S" },
@@ -177,8 +178,8 @@
       redoB = btn("REDO", "REDO · CTRL SHIFT Z", () => App.doUndo(1));
       el.append(
         h("div.tc.logo", { text: "MUSICLAB" }), nameEl,
-        h("div.tc.grp", null, playB, recB, btn("CAPTURE…","RETRIEVE WHAT WAS JUST PLAYED ON THE KEYS OR MIDI · NO RECORDING NEEDED",()=>App.Retrospective.open()), tapeB), posEl,
-        pms[0], h("div.tc", null, btn("TAP", "TAP TEMPO", tap)), pms[1], pms[2], pms[3], pms[4], h("div.tc", null, clickB),
+        h("div.tc.grp", null, playB, recB, btn("CAPTURE…","RETRIEVE WHAT WAS JUST PLAYED ON THE KEYS OR MIDI · NO RECORDING NEEDED",()=>App.Retrospective.open(), "cap"), tapeB), posEl,
+        pms[0], h("div.tc.tapc", null, btn("TAP", "TAP TEMPO", tap)), pms[1], pms[2], pms[3], pms[4], h("div.tc.clk", null, clickB),
         h("div.sp"), sampEl, takeEl, om,
         h("div.tc.grp", null, midiB, undoB, redoB, fileB),
       );
@@ -340,9 +341,12 @@
           const c = h("div.cl", { tip: "CLIP " + pad2(t + 1) + "/" + PATS[p] + " · CLICK = EDIT · DRAG = COPY TO ANOTHER CELL · RIGHT-CLICK = MENU" });
           c.onpointerdown = (ev) => {
             if (ev.button !== 0) return;
+            c.touched = ev.pointerType === "touch";
             if (App.filled(t, p)) UI.drag(ev, { type: "clip", data: { t, p }, label: "CLIP " + pad2(t + 1) + "/" + PATS[p], hint: "DROP ON A CELL = COPY · ON A FILLED CELL = CHOOSE HOW TO COMBINE", click: () => App.select(t, p) });
-            else App.select(t, p);
+            else if (!c.touched) App.select(t, p);
           };
+          // A finger selects an empty cell when it lifts: one that went down to scroll the matrix selects nothing.
+          c.onclick = () => { if (c.touched && !App.filled(t, p)) App.select(t, p); };
           c.oncontextmenu = () => clipMenu(c, t, p);
           UI.drop(c, { clip: (src) => App.copyClip(src, { t, p }), ...drops, material:data=>App.Library.drop(data,{ti:t,p}) });
           row.cl.push(c); cells.push(c);
@@ -590,7 +594,7 @@
       ph.style.transform = `translate(${cell.offsetLeft + cell.offsetWidth * Math.min(f, 0.999)}px,${cells[0].offsetTop}px)`;
     }
 
-    return { build, sync, draw, frame, barsDef };
+    return { build, sync, draw, frame, barsDef, patMenu }; // a pattern's menu, wherever its letter stands (the pocket song view)
   })();
 
   /* ═════ DEVICE: the selected track's instrument ═════ */

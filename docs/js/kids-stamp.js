@@ -128,6 +128,8 @@
       }
       return;
     }
+    // On the phone's face a sound carried onto a closed Efekty and held there opens its drawer, to land on the pad.
+    turnWhenHeld(pointed?.closest('[data-k="effectsOpen"][aria-pressed="false"]')||null);
     const fx=pointed?.closest(effect);
     if(fx){target(fx);return;}
     // Crossing another row still stamps the picture the child picked up.
@@ -162,7 +164,8 @@
     if(letter && drag.letters.includes(letter)){turnWhenHeld(null);target(letter,Number(letter.dataset.index));return;}
     const list=drag.zone;
     if(!list){target();return;}
-    const arrow=pointed?.closest(".kv-page-key");
+    // A page arrow, or on the phone's face a closed Pořadí, held under a carried piece turns the page or opens the strip.
+    const arrow=pointed?.closest('.kv-page-key,[data-k="orderOpen"][aria-pressed="false"]');
     turnWhenHeld(arrow && !arrow.disabled?arrow:null);
     if(arrow && list.contains(arrow)){target();return;}
     if(!pointed || !list.contains(pointed)){target();return;}

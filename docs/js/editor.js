@@ -26,6 +26,8 @@
     };
     const CHORD = { k: "chord", l: "CHORD", name: "WHAT A CLICK IN THE GRID DRAWS · ONE NOTE, A TRIAD OR A SEVENTH CHORD OF THE SCALE", opts: ["OFF", "TRIAD", "SEVENTH"], min: 0, max: 2, def: 0 };
     const chordSize = () => [1, 3, 4][pen.chord];
+    // Four bars to a page; on a phone (pocket.js) one, so a step is as wide as a finger.
+    const pageBars = () => (App.Pocket?.on() ? 1 : 4);
     let page = 0, pagePattern = -1, followTransport = true;
     let tool = "draw", selection = new Set(), selectionClip = null, selectionShape = "", selectionAt = "", carry = false;
     let lit = new Set(), litStep = -2; // rows sounding under the playhead
@@ -82,8 +84,8 @@
       const el = document.getElementById("ed");
       el.innerHTML = "";
       hd.title = h("span.ti");
-      hd.prev = btn("‹", "PREVIOUS FOUR BARS · MANUAL PAGING HOLDS THIS VIEW UNTIL THE NEXT PLAY", () => turnPage(-1));
-      hd.next = btn("›", "NEXT FOUR BARS · MANUAL PAGING HOLDS THIS VIEW UNTIL THE NEXT PLAY", () => turnPage(1));
+      hd.prev = btn("‹", "THE BARS BEFORE THESE · MANUAL PAGING HOLDS THIS VIEW UNTIL THE NEXT PLAY", () => turnPage(-1));
+      hd.next = btn("›", "THE BARS AFTER THESE · MANUAL PAGING HOLDS THIS VIEW UNTIL THE NEXT PLAY", () => turnPage(1));
       hd.prev.setAttribute("aria-label", "Previous bars");
       hd.next.setAttribute("aria-label", "Next bars");
       hd.bars = h("span.ed-page", {tip:"THE BARS IN VIEW, OUT OF THE PATTERN'S LENGTH"});
@@ -168,6 +170,7 @@
       cv.addEventListener("lostpointercapture", cancelPointer);
       window.addEventListener("blur", () => { if (act) cancelGesture(); });
       cv.addEventListener("pointerleave", () => { if (act) return; hov = null; rd.textContent = ""; UI.hint(null); later(); });
+      cv.addEventListener("contextmenu", held);
       cv.addEventListener("dblclick", rename);
       cv.addEventListener("wheel", (e) => {
         e.preventDefault();
@@ -230,7 +233,7 @@
       UI.msg(clipName(c) + (d > 0 ? " UP " : " DOWN ") + Math.abs(d) + " ST" + (Math.abs(d) === 12 ? " · AN OCTAVE" : "") + " · UNDO REVERTS");
     };
     function range() {
-      const {P, pi} = ctx(), total = App.Live.length(P,P.sel.t,pi), width = 4 * App.spb(P);
+      const {P, pi} = ctx(), total = App.Live.length(P,P.sel.t,pi), width = pageBars() * App.spb(P);
       if (pagePattern !== pi) { pagePattern = pi; page = 0; }
       page = clamp(page, 0, Math.ceil(total / width) - 1);
       const start = page * width;
@@ -264,12 +267,13 @@
     /* ── geometry + drawing (device pixels, so every line lands on the pixel grid) ── */
     function geo() {
       D = UI.fit(cv); W = cv.width; H = cv.height;
-      const rem = App.rem * D;
-      const compactRow = parseFloat(getComputedStyle(cv).getPropertyValue("--pitch-row-height"));
-      const laneHeight = compactRow ? Math.min(5.6 * rem, 38 * D) : 5.6 * rem;
+      const rem = App.rem * D, css = getComputedStyle(cv), px = (name) => parseFloat(css.getPropertyValue(name));
+      // The sheet may set the height of a pitch row, the fewest rows to show and the lane's height (laptops, phones).
+      const compactRow = px("--pitch-row-height"), fewest = px("--pitch-rows-min") || 12, lanePx = px("--lane-height");
+      const laneHeight = lanePx >= 0 ? lanePx * D : compactRow ? Math.min(5.6 * rem, 38 * D) : 5.6 * rem;
       G = { rem, gx: Math.round(7.4 * rem), ry: Math.round(1.8 * rem), lh: Math.round(laneHeight), L: Math.max(1, Math.round(D)) };
       G.gw = W - G.gx; G.ly = H - G.lh; G.gh = G.ly - G.ry;
-      G.rows = compactRow ? clamp(Math.floor(G.gh / (compactRow * D)), 12, ROWS) : ROWS;
+      G.rows = compactRow ? clamp(Math.floor(G.gh / (compactRow * D)), fewest, ROWS) : ROWS;
     }
 
     // A clip opens on its notes: when another clip is selected, when the window gives the grid fewer rows, or when
@@ -415,9 +419,10 @@
       updateSelection();
       hd.title.textContent = pad2(ti + 1) + " " + T.name + " / " + PATS[pi];
       const {start, end} = range(), barSteps = App.spb(P);
-      hd.bars.textContent = (1 + start / barSteps) + "–" + Math.ceil(end / barSteps) + "/" + bars;
+      const first = 1 + start / barSteps, last = Math.ceil(end / barSteps);
+      hd.bars.textContent = (first === last ? first : first + "–" + last) + "/" + bars;
       hd.bars.dataset.tip = "BARS IN VIEW / PATTERN LENGTH · " + total + " STEPS, " + barSteps + " PER BAR";
-      hd.prev.hidden = hd.next.hidden = hd.bars.hidden = bars <= 4;
+      hd.prev.hidden = hd.next.hidden = hd.bars.hidden = bars <= pageBars();
       hd.len.paint(); hd.chord.paint(); hd.loop.paint();
       hd.loop.hidden = !P.performance.loops[ti][pi]; // shown while the clip has a loop of its own: LIVE… sets one, a right-click here removes it
       // Notes past the end of a shortened pattern are kept and not played: the header counts them.
@@ -425,7 +430,7 @@
       hd.past.hidden = !parked; hd.past.textContent = "+" + parked + " PAST";
       hd.past.dataset.tip = parked + (parked === 1 ? " NOTE LIES" : " NOTES LIE") + " PAST THE END OF THIS PATTERN · KEPT, NOT PLAYED · LENGTHEN THE PATTERN TO GET THEM BACK";
       // Following the playhead is the rule; the switch appears while the view is held on a page, to give it back.
-      hd.follow.hidden = bars <= 4 || followTransport; hd.follow.classList.toggle("on", followTransport); hd.follow.setAttribute("aria-pressed", String(followTransport));
+      hd.follow.hidden = bars <= pageBars() || followTransport; hd.follow.classList.toggle("on", followTransport); hd.follow.setAttribute("aria-pressed", String(followTransport));
       hd.follow.dataset.tip = "THE VIEW IS HELD ON THIS PAGE · CLICK = FOLLOW THE PLAYHEAD AGAIN";
       NOTE.l.max = Math.max(1, total);
       hd.prev.disabled = start === 0; hd.prev.dataset.why = "THESE ARE THE FIRST BARS";
@@ -567,7 +572,7 @@
       if (!selection.size) return;
       const visible = range(), group = [...selection];
       if (group.some(nt => nt.s < visible.end && nt.s + nt.l > visible.start)) return;
-      page = Math.floor(Math.min(...group.map(nt => nt.s)) / (4 * App.spb(App.P)));
+      page = Math.floor(Math.min(...group.map(nt => nt.s)) / (pageBars() * App.spb(App.P)));
       if (App.Seq.playing) followTransport = false;
     }
     async function duplicate() {
@@ -813,6 +818,44 @@
       }
       updateSelection(); draw();
     }
+    // A finger held still is the right button (ui.js sends the contextmenu): on a note it deletes the note, on a pad's
+    // row it opens the pad's menu, in the lane it puts the step's value back. What the press began is taken back first;
+    // a note the press drew on an empty step stays, since a finger that rests before it stretches the note is no
+    // right-click. The mouse's right button acted on its own pointerdown.
+    function held(e) {
+      if (!UI.held(e)) return;
+      e.preventDefault();
+      if (act?.created) return; // a note this press just drew: the finger may be about to stretch it
+      if (act) cancelGesture(false);
+      const m = at(e), { ti, clip, T } = ctx(), o = R[m.row];
+      if (m.zone === "gut") {
+        if (o.pad == null) { updateSelection(); draw(); return; }
+        const r = cv.getBoundingClientRect(), box = { left: r.left, top: r.top + (G.ry + m.row * G.rh) * r.height / H, width: G.gx * r.width / W, height: G.rh * r.height / H };
+        pickPad(o); draw();
+        App.Dv.padMenu({ ...box, right: box.left + box.width, bottom: box.top + box.height }, ti, o.pad, () => rename(e));
+        return;
+      }
+      if (m.zone === "lane") {
+        const notes = laneNotes(clip, m.step, false), d = NOTE[lane];
+        if (notes.length && notes.some((nt) => noteVal(nt, lane) !== d.def)) {
+          land();
+          for (const nt of notes) { if (lane === "r") delete nt.r; else nt[lane] = d.def; }
+          App.commit(); App.Mx.draw();
+          UI.msg(laneTitle() + " AT " + stepName(m.step) + " BACK TO " + laneText(d.def) + " · UNDO REVERTS");
+        }
+        updateSelection(); draw(); return;
+      }
+      if (m.zone !== "grid") { updateSelection(); draw(); return; }
+      const nt = find(clip, o.n, m.step);
+      if (nt) {
+        land();
+        clip.splice(clip.indexOf(nt), 1); selection.delete(nt);
+        App.E?.cutNote(ti, nt.n); // what it was sounding stops with it
+        App.commit(); App.Mx.draw();
+        UI.msg((T.kind === "kit" ? o.label : App.noteName(nt.n)) + " AT " + stepName(nt.s) + " DELETED · UNDO REVERTS");
+      }
+      updateSelection(); draw();
+    }
     // A note held against the side of the page turns the page under it, so it can be stretched or carried past what
     // is in view. The drag goes on from the pointer, which now stands on the new page.
     let edgeT = 0, edgeDir = 0, edgeAt = null;
@@ -913,7 +956,7 @@
       }
       const { P, pi, clip } = ctx(), step = c && c.pat === pi ? c.step : -1;
       if (followTransport && !act && !App.Automation.active() && step >= 0 && (step < G.start || step >= G.end)) {
-        const nextPage = Math.floor(step / (4 * App.spb(P)));
+        const nextPage = Math.floor(step / (pageBars() * App.spb(P)));
         if (page !== nextPage) { page = nextPage; hov = null; sync(); }
       }
       App.Automation.frame(c);

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="saved">Uloženo: Download/MusicLab/%1$s</string>
+    <string name="not_saved">Soubor %1$s se nepodařilo uložit</string>
+    <string name="storage_needed">Pro uložení povolte aplikaci MusicLab přístup k úložišti</string>
+    <string name="mic_in_settings">Mikrofon pro MusicLab povolte v nastavení telefonu</string>
+    <string name="no_app">V zařízení není aplikace, která by to otevřela</string>
+</resources>

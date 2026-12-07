@@ -268,6 +268,14 @@
       h("div.auto-plot",null,graph,playhead));
     graph.addEventListener("pointerdown",down); graph.addEventListener("pointermove",move); graph.addEventListener("pointerup",finish);
     graph.addEventListener("pointercancel",cancel); graph.addEventListener("lostpointercapture",cancel);
+    // A finger held still is the right button (ui.js sends the contextmenu): what the press began is taken back, and the
+    // point under the finger goes. The mouse's right button acted on its own pointerdown.
+    graph.addEventListener("contextmenu", (e) => {
+      if (!UI.held(e)) return;
+      e.preventDefault(); cancel();
+      const hit = geometry && closest(fromPointer(e));
+      if (hit) removePoint(hit.s);
+    });
     graph.addEventListener("pointerleave",() => { if (!gesture) UI.hint(null); });
     graph.addEventListener("keydown",keyboard);
     window.addEventListener("blur",cancel);
