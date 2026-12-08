@@ -1467,11 +1467,12 @@ module.exports = async function regressions(page) {
     await countPage.waitForFunction(() => App.Kids.active && document.querySelector("#kids-root .kv-cell"));
     await countPage.mouse.click(5, 5);
     await key("rhythmTools").click();
-    const armedAt = await countPage.evaluate(() => {
-      window.firstLoopStep = null;
+    await countPage.evaluate(() => {
+      window.firstLoopStep = null; window.armedAt = null;
       const look = () => { const f = App.Seq.frame(); if (f) window.firstLoopStep = { step: f.absoluteStep, t: f.t }; else requestAnimationFrame(look); };
       requestAnimationFrame(look);
-      return App.E.ctx.currentTime;
+      // Counted from the press itself: a loaded machine can take a while to deliver Playwright's click.
+      addEventListener("pointerdown", () => { window.armedAt = App.E.ctx.currentTime; }, { capture: true, once: true });
     });
     await key("arm").click();
     await countPage.waitForFunction(() => document.querySelector("#kids-root .kv-board.kv-counting .kv-beats .lit"));
@@ -1479,8 +1480,8 @@ module.exports = async function regressions(page) {
     await key("pad", '[data-row="1"]').click();
     assert.equal(await notes(), 0, "a tap during the count-in is not written");
     await countPage.waitForFunction(() => window.firstLoopStep, null, { timeout: 6000 });
-    const loop = await countPage.evaluate(() => ({ ...window.firstLoopStep, bar: App.Conductor.time(App.P, 16) - App.Conductor.time(App.P, 0) }));
-    const lead = loop.t - armedAt;
+    const loop = await countPage.evaluate(() => ({ ...window.firstLoopStep, armedAt: window.armedAt, bar: App.Conductor.time(App.P, 16) - App.Conductor.time(App.P, 0) }));
+    const lead = loop.t - loop.armedAt;
     assert.ok(loop.step === 0 && lead >= loop.bar && lead < loop.bar + .3, "the loop starts on beat 1 one bar later: " + JSON.stringify({ ...loop, lead }));
     await key("pad", '[data-row="1"]').click();
     assert.equal(await notes(), 1, "taps in the loop are written");
