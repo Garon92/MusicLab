@@ -181,7 +181,7 @@
   // Each segment moves by a time constant of a quarter of its time (engine.js), so in its time it goes 98 % of the way:
   // the amp's release falls 35 dB, not to silence. The names say so, as a pad's DECAY says it falls 60 dB.
   const env = (x, nm, a, d, s, r) => [
-    N(x + "a", "ATTACK", nm + " ATTACK · TIME TO RISE 98 % OF THE WAY TO THE PEAK", 0.001, 8, a, { c: "exp", u: "t" }),
+    N(x + "a", "ATTACK", nm + " ATTACK · TIME TO RISE 98 % OF THE WAY UP", 0.001, 8, a, { c: "exp", u: "t" }),
     N(x + "d", "DECAY", nm + " DECAY · TIME TO FALL 98 % OF THE WAY TO SUSTAIN", 0.005, 8, d, { c: "exp", u: "t" }),
     N(x + "s", "SUSTAIN", nm + " SUSTAIN", 0, 1, s, { u: "pc" }),
     N(x + "r", "RELEASE", nm + " RELEASE · " + (x === "a" ? "TIME TO FALL 35 DB" : "TIME TO FALL 98 % OF THE WAY TO ZERO"), 0.005, 8, r, { c: "exp", u: "t" }),
@@ -189,7 +189,9 @@
   const filt = (cut) => [
     EN("ftype", "TYPE", "FILTER TYPE", ["LP 12", "LP 24", "HP 12", "BP 12"]),
     N("cut", "CUTOFF", "FILTER CUTOFF", 20, 20000, cut, { c: "exp", u: "hz" }),
-    N("res", "RES", "FILTER RESONANCE", 0, 24, 1, { dp: 1 }),
+    // The browser reads a low- or high-pass Q as the gain at the cutoff in dB; LP 24's second stage is a plain -3 dB
+    // there, and a band-pass takes Q 0.7 to 15 from it (engine.js qOf). Measured in tests/instrument-lab.cjs.
+    N("res", "RES", "FILTER RESONANCE · DB AT CUTOFF (LP 24 -3) · BP NARROWS", 0, 24, 1, { dp: 1 }),
     N("fenv", "ENV", "FILTER ENVELOPE DEPTH", -5, 5, 0, { u: "oct", bi: 1 }),
     N("ftrk", "KEY", "FILTER KEY TRACKING", 0, 1, 0, { u: "pc" }),
   ];
@@ -243,10 +245,11 @@
       ...env("a", "AMP ENV", 0.003, 0.2, 0.7, 0.15),
       ...lfo,
       EN("mode", "MODE", "VOICE MODE", ["POLY", "MONO"]),
-      N("glide", "GLIDE", "GLIDE TIME (MONO)", 0, 2, 0, { c: "sq", u: "t" }),
+      // A glide moves by a time constant of a quarter of its time, as an envelope does: 98 % of the way in its time.
+      N("glide", "GLIDE", "GLIDE · TIME TO GO 98 % OF THE WAY TO THE NEXT NOTE", 0, 2, 0, { c: "sq", u: "t" }),
     ]),
     smp: dict([
-      EN("mode", "MODE", "SAMPLER MODE · PITCHED SAMPLE, SLICES, GRANULAR CLOUD OR KEY AND VELOCITY ZONES", ["PITCH", "SLICE", "GRAIN", "ZONES"]),
+      EN("mode", "MODE", "SAMPLER MODE · PITCHED, SLICES, GRAINS OR KEY/VELOCITY ZONES", ["PITCH", "SLICE", "GRAIN", "ZONES"]),
       N("gpos","POSITION","GRAIN CENTER IN THE TRIMMED SAMPLE",0,1,.3,{u:"pc1"}),
       N("gsize","SIZE","GRAIN DURATION",.012,.36,.09,{u:"t",c:"exp"}),
       N("gdens","DENSITY","GRAINS PER SECOND",2,80,26,{int:1}),
@@ -270,10 +273,10 @@
       N("tune", "TUNE", "TONE PITCH", 20, 4000, 100, { c: "exp", u: "hz" }),
       N("sweep", "SWEEP", "PITCH SWEEP DOWN FROM", 0, 60, 0, { int: 1, u: "st" }),
       N("swt", "TIME", "PITCH SWEEP TIME", 0.002, 0.5, 0.04, { c: "exp", u: "t" }),
-      N("dec", "DECAY", "DECAY · TIME TO FALL 60 DB · A SAMPLE AT 4.00 S PLAYS TO ITS END", 0.01, 4, 0.3, { c: "exp", u: "t" }),
+      N("dec", "DECAY", "DECAY · TIME TO FALL 60 DB · 4.00 S = THE WHOLE SAMPLE", 0.01, 4, 0.3, { c: "exp", u: "t" }),
       N("tone", "LEVEL", "TONE LEVEL", 0, 1, 1, { u: "pc" }),
       N("nz", "LEVEL", "NOISE LEVEL", 0, 1, 0, { u: "pc" }),
-      N("col", "COLOR", "NOISE COLOR · THE BAND STARTS HERE AND SPANS TO 5× THIS, ITS TOP HELD TO 3–16 KHZ", 100, 14000, 3000, { c: "exp", u: "hz" }),
+      N("col", "COLOR", "NOISE COLOR · BAND FROM HERE TO 5×, TOP IN 3–16 KHZ", 100, 14000, 3000, { c: "exp", u: "hz" }),
       N("ndec", "DECAY", "NOISE DECAY · TIME TO FALL 60 DB", 0.005, 3, 0.1, { c: "exp", u: "t" }),
       N("burst", "BURST", "NOISE RETRIGGERS · 3 = CLAP", 1, 4, 1, { int: 1 }),
       N("st", "START", "SAMPLE START", 0, 1, 0, { u: "pc1" }),
@@ -290,8 +293,8 @@
       N("dfb", "FEEDBACK", "DELAY FEEDBACK", 0, 0.95, 0.4, { u: "pc" }),
       N("dtone", "TONE", "DELAY FEEDBACK LOW-PASS", 200, 16000, 4500, { c: "exp", u: "hz" }),
       N("dwid", "WIDTH", "DELAY PING-PONG WIDTH", 0, 1, 0.7, { u: "pc" }),
-      N("mixDelay", "ALL DLY", "MIX DELAY SEND · THE DRY MIX OF EVERY TRACK TO THE DELAY RETURN", 0, 1, 0, { u: "gain" }),
-      N("mixReverb", "ALL REV", "MIX REVERB SEND · THE DRY MIX OF EVERY TRACK TO THE REVERB RETURN", 0, 1, 0, { u: "gain" }),
+      N("mixDelay", "ALL DLY", "MIX DELAY SEND · THE WHOLE DRY MIX TO THE DELAY RETURN", 0, 1, 0, { u: "gain" }),
+      N("mixReverb", "ALL REV", "MIX REVERB SEND · THE WHOLE DRY MIX TO THE REVERB RETURN", 0, 1, 0, { u: "gain" }),
       // The impulse falls 60 dB in DECAY; DAMP closes a low-pass over it, so the highs fall sooner (at 100 % a 4 kHz band
       // falls 60 dB in about 85 % of DECAY) while the lows keep its time. Measured in tests/rack-laboratory.cjs.
       N("rsize", "DECAY", "REVERB DECAY · TIME TO FALL 60 DB", 0.2, 10, 2.2, { c: "exp", u: "t" }),

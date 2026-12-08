@@ -2734,5 +2734,21 @@ module.exports = async function regressions(page) {
     assert.deepEqual(await state(() => [App.P.rack.strips[0].eq.on, App.P.rack.strips[0].eq.bands[0].on]), [true, true], "and both are back on");
     await close();
   }
+  // A long hint at 1100 px lost its gestures to the engine's readout (RIGHT-CLICK = RES...): the readout gives way while
+  // the hint needs the line, on every screen and not only on a phone, and comes back with a short one.
+  {
+    const narrow = await page.context().browser().newPage({ viewport: { width: 1100, height: 620 } });
+    await narrow.goto(page.url());
+    await narrow.waitForFunction(() => document.querySelector("#ed canvas") && document.querySelector(".st-s").textContent.trim());
+    const line = (text) => narrow.evaluate(async (text) => {
+      App.UI.hint(text); await new Promise((r) => setTimeout(r, 80));
+      const h = document.querySelector(".st-h"), s = document.querySelector(".st-s");
+      return { whole: h.scrollWidth <= h.clientWidth + 1, readout: getComputedStyle(s).display !== "none", width: h.clientWidth, text: h.textContent.trim() };
+    }, text);
+    const long = await line("A HINT THAT NEEDS THE LINE · ".repeat(5) + "RIGHT-CLICK = RESET"), short = await line("A SHORT HINT");
+    await narrow.close();
+    assert.ok(long.whole && !long.readout && /RESET$/.test(long.text), "a long hint has the whole line: " + JSON.stringify(long));
+    assert.ok(short.whole && short.readout, "and a short one leaves the readout: " + JSON.stringify(short));
+  }
   console.log("Regressions ·arrow-key moves, untouched values, view outside undo, scheduled notes kept, modular patch finite, mix aligned with stems, last zone, MIDI rests, pieced project files, sample store cleared, input delay, note values, launcher hands the transport back, lists in popups, wheel grid, console number fields, long audio in a sampler, first recording on its frame, transport after a dialog, editor keys from anywhere, reasons on unavailable buttons, typed time unit, idle and lit controls, undo while playing, draft guard, duplicate on the beat, folded rows, song start slot, module wiring, loop export, page turn on drag, pad row menu, no console under a reload into the kids' face, kids' slow tap, unsaved song kept, piece name, replaced kids' sounds reach a browser that kept the old ones, kids' master volume, a recorded voice sings to its next note, console menus that change nothing, a loop kept by Add to song, the TYPE list on a click, every edit reported, reasons on disabled items, undo named after what it undoes, notes in view at 1100 × 620, list marks in their cells, dialog tips, one undo per tap run, PITCH on its octave, the kids' desk before all its sounds, its address and tab, a link pasted into an open tab, still screens rest, a full stage, links with a stray character, work never thrown away, downloads at full level, a shelf that fits, undo under a running loop, a pulse to play along to, a track menu that changes nothing, a manifest per face, offline with the worker and fresh after a deploy, one band per browser, a parents' gate, a count-in, the open song named, a change of order with nothing cut, Zpět of an order, a tick on every beat, the gate on every way out, a way back from a small window, a waiting tab that takes the band, a rename kept, a deletion kept, one copy of a link, sounds that did not come, reasons on every control out of use, SONG CLICK and takes reported, undo of several tracks named, transpose found, the remembered face kept by a takeover, the gate sheet on the waiting screen, a rename undone on the shelf too, a deleted song that says it went, a badge for sounds that did not come, Zpět across a reload, a shelf backup, no silent track jump, a deletion reported, FIND on one Escape, each track's own sound as its reset, copy and paste of notes, a tape that says it rolls, a WAV without its silent tail, hints set apart, recording over the music, menu hints, octaves, FILL beside a selection, the drawn length kept, a loop's true tail, FIND paths, one track EQ, moved notes said, plural bars, a whole song from a slow clock");
 };

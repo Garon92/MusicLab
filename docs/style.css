@@ -221,6 +221,7 @@ html:not(.pocket) .mx-p.sel.cue .pm:not(:hover, .dr) .v::before, html.pocket .mx
 .st-h { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--t2); }
 .st-m { color: var(--am); }
 .st-s { color: var(--t3); }
+#st.full .st-s { display: none; } /* a hint or a message that needs the whole line has it (ui.js) */
 /* Until main.js has built the console its frame stands empty: the status line says it is loading, its two buttons wait
    for the scripts that run them, and the signal panel shows no slab of grid lines. A script that did not come
    (index.html marks html.unloaded) is said instead, whenever no other message is on the line. */

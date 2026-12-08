@@ -135,6 +135,28 @@ module.exports=async function instrumentLab(reference) {
     assert.ok(modular.silentOsc1,"OSC 1's wave and octave change a silent osc 1's sound");
     assert.deepEqual(modular.idle,["OSC 1 WAVEFORM · SAW","OSC 1 OCTAVE","FM DEPTH · OSC 2 MODULATES OSC 1"]);
     assert.ok(modular.scan,"SCAN over one frame is not idle");
+    // RES is the gain at the cutoff in dB on LP 12 and HP 12 and 3 dB less on LP 24 (its second stage is a plain -3 dB),
+    // measured with a sine at the cutoff against the open filter; GLIDE goes 98 % of the way to the next note in its time.
+    const classic=await p.evaluate(async()=>{
+      const sr=48000,T=5,render=async(o,len,notes)=>{
+        const P=App.newProject();P.tracks.forEach(t=>{t.dly=0;t.rev=0;});
+        Object.assign(P.tracks[T].syn,{design:0,w1:0,lv1:1,lv2:0,sub:0,noise:0,fm:0,fenv:0,ftrk:0,ldest:0,aa:.001,ad:.005,as:1,ar:.01,mode:0,glide:0},o);
+        const ctx=new OfflineAudioContext(1,len*sr,sr),E=App.Engine(ctx,()=>P,{offline:true,stems:[{type:"track",index:T,point:"post"}]});
+        E.syncAll();for(const [n,at,d] of notes)E.play(T,n,1,at,d);return (await ctx.startRendering()).getChannelData(0);
+      };
+      const level=async o=>{const x=await render(o,1,[[81,.1,.8]]);let q=0;for(let i=.4*sr;i<.8*sr;i++)q+=x[i]*x[i];return Math.sqrt(q/(.4*sr));};
+      const gain=async(ftype,open)=>+(20*Math.log10(await level({ftype,cut:880,res:12})/await level({ftype,cut:open,res:12}))).toFixed(2);
+      const reach=async g=>{ // when a sine gliding from A3 to A4 first reaches 98 % of the way (435.6 Hz), as a share of GLIDE
+        const x=await render({mode:1,glide:g,cut:20000},1.2+g,[[57,.1,.5],[69,.6,.5+g]]),cross=[];
+        for(let i=1;i<x.length;i++)if(x[i-1]<0&&x[i]>=0)cross.push(i-1+x[i-1]/(x[i-1]-x[i]));
+        for(let k=1;k<cross.length;k++)if(cross[k]/sr>.61&&sr/(cross[k]-cross[k-1])>=220+.98*220)return +((cross[k]/sr-.6)/g).toFixed(3);
+        return null;
+      };
+      return {lp12:await gain(0,20000),lp24:await gain(1,20000),hp12:await gain(2,20),glide:[await reach(.1),await reach(.4)],names:[App.DEF.syn.res.name,App.DEF.syn.glide.name]};
+    });
+    assert.ok(Math.abs(classic.lp12-12)<.5 && Math.abs(classic.hp12-12)<.5 && Math.abs(classic.lp24-9)<.5,"RES 12 at the cutoff: "+JSON.stringify(classic));
+    assert.ok(classic.glide.every(r=>r>.93&&r<1.03),"GLIDE reaches 98 % of the way in its time: "+JSON.stringify(classic));
+    assert.ok(/DB AT CUTOFF/.test(classic.names[0]) && /98 % OF THE WAY/.test(classic.names[1]),JSON.stringify(classic.names));
     assert.deepEqual(errors,[]);
     console.log("Modular routing, cycle extraction, harmonic scanning, Scala tuning and portable projects passed",measure.map(r=>({peak:+r.peak.toFixed(4),rms:+r.rms.toFixed(4)})));
   }finally{await p.close();}

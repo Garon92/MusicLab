@@ -75,7 +75,6 @@
     park(ed.querySelector(".ed-tools"), tools); park(ed.querySelector(".ed-actions"), tools);
     show(view);
     clearInterval(ticker); ticker = setInterval(label, 250);
-    (said ||= new MutationObserver(roomy)).observe($("st"), { childList: true, subtree: true, characterData: true }); roomy();
     relayout();
   }
 
@@ -83,7 +82,6 @@
     if (!on) return;
     on = false;
     clearInterval(ticker);
-    said?.disconnect(); $("st").classList.remove("pk-full");
     unpark();
     rail.remove(); song.box.remove(); tools.remove();
     root.classList.remove("pocket");
@@ -92,13 +90,6 @@
     relayout();
   }
 
-  // The status line keeps its words whole: the engine's readout gives way while the hint or the message needs its room.
-  let said = null;
-  function roomy() {
-    const st = $("st"), words = st.querySelector(".st-m:not(:empty)") || st.querySelector(".st-h");
-    st.classList.remove("pk-full");
-    if (on && words && words.scrollWidth > words.clientWidth + 1) st.classList.add("pk-full");
-  }
 
   // The root size changes with the layout: everything drawn on a canvas is measured again.
   const relayout = () => { App.UI.closeMenu(); dispatchEvent(new Event("resize")); App.Ed.sync(); };

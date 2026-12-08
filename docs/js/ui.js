@@ -68,6 +68,13 @@
   let tipTarget = (t) => (t.closest ? t.closest("[data-tip]") : null); // widened below to fields, which describe themselves
   UI.init = () => {
     hintEl = document.querySelector(".st-h"); msgEl = document.querySelector(".st-m"); sysEl = document.querySelector(".st-s");
+    // The status line keeps its words whole on every screen: the engine's readout gives way while the hint or the message
+    // needs its room, so a long hint at 1100 px or on a phone still ends with its gestures.
+    const st = document.getElementById("st"), roomy = () => {
+      st.classList.remove("full");
+      if ([hintEl, msgEl, st].some((e) => e && e.scrollWidth > e.clientWidth + 1)) st.classList.add("full");
+    };
+    if (st) { new MutationObserver(roomy).observe(st, { childList: true, subtree: true, characterData: true }); addEventListener("resize", roomy); }
     UI.tip();
   };
   // After a finger's press every hint and message speaks of fingers: a right-click is a hold, a click a tap (the CLICK of
