@@ -621,6 +621,8 @@
       const bounds=()=>[Math.min(d.st,d.en),Math.max(d.st,d.en)];
       const marks=()=>edges.slice(1,-1).map(v=>(v-edges[0])/(edges.at(-1)-edges[0] || 1));
       const writeMarkers=ms=>{d.markers=ms;d.slices=ms.length+1;d.mode=1;marker=clamp(marker,0,ms.length-1);};
+      // Where a boundary at m (0-1 of the trimmed range) stands in the sample, as the Boundary list writes it.
+      const at=m=>((edges[0]+m*(edges.at(-1)-edges[0]))*S.buffer.duration).toFixed(3)+" S";
       const markerCtl=select("Boundary",marks().map((v,i)=>[i,(i+1)+" · "+(edges[i+1]*S.buffer.duration).toFixed(3)+" S"]),marker,v=>{marker=+v;renderSample();});
       const adjust=v=>{
         const ms=marks(),low=ms[marker-1] ?? 0,high=ms[marker+1] ?? 1;
@@ -631,10 +633,10 @@
         h("div.ast-toolbar",null,action("Detect transients","PLACE UP TO 16 SLICES AT THE STRONGEST ATTACKS IN THE TRIMMED RANGE",()=>{
           const [a,b]=bounds(), ms=App.AudioDSP.transients(S.buffer,a,b,16);
           if(!ms.length){text="NO DISTINCT ATTACKS FOUND";renderSample();return;}text=ms.length+" TRANSIENTS";update(()=>writeMarkers(ms));
-        },busy && WORKING),action("Equal slices","DISTRIBUTE THE CURRENT BOUNDARIES EVENLY",()=>update(()=>{d.mode=1;d.markers=[];}),busy && WORKING),
+        },busy && WORKING),action("Equal slices","DISTRIBUTE THE CURRENT BOUNDARIES EVENLY",()=>{text=d.slices+" EQUAL SLICES · UNDO REVERTS";update(()=>{d.mode=1;d.markers=[];});},busy && WORKING),
         markerCtl, number("Position · %",(marks()[marker] ?? .5)*100,.001,99.999,"any",v=>adjust(v/100)),
-        action("+ Slice","SPLIT THE SEGMENT BEFORE THIS BOUNDARY",()=>{const ms=marks();ms.splice(marker,0,((ms[marker-1]||0)+ms[marker])/2);update(()=>writeMarkers(ms));},busy && WORKING || d.slices>=16 && "16 SLICES IS THE MOST"),
-        action("− Slice","REMOVE THE SELECTED BOUNDARY",()=>{const ms=marks();ms.splice(marker,1);update(()=>writeMarkers(ms));},busy && WORKING || d.slices<=2 && "TWO SLICES IS THE LEAST")));
+        action("+ Slice","SPLIT THE SEGMENT BEFORE THIS BOUNDARY",()=>{const ms=marks(),m=((ms[marker-1]||0)+ms[marker])/2;ms.splice(marker,0,m);text="BOUNDARY "+(marker+1)+" ADDED AT "+at(m)+" · "+(ms.length+1)+" SLICES · UNDO REVERTS";update(()=>writeMarkers(ms));},busy && WORKING || d.slices>=16 && "16 SLICES IS THE MOST"),
+        action("− Slice","REMOVE THE SELECTED BOUNDARY",()=>{const ms=marks(),[gone]=ms.splice(marker,1);text="BOUNDARY "+(marker+1)+" AT "+at(gone)+" REMOVED · "+(ms.length+1)+" SLICES · UNDO REVERTS";update(()=>writeMarkers(ms));},busy && WORKING || d.slices<=2 && "TWO SLICES IS THE LEAST")));
       const setAnchor=(axis,v)=>{
         const a=anchors[anchor],p=anchors[anchor-1] || [0,0],n=anchors[anchor+1] || [1,1];
         if(v/100<=p[axis] || v/100>=n[axis]){text="WARP ANCHORS MUST REMAIN IN ORDER";}else a[axis]=v/100;
