@@ -182,7 +182,8 @@
       body.append(h("div.arr-row",null,learnButton("Learn selected target",false),learnButton("Pick control on console",true)));
       const list=h("div.tool-list");
       for(const b of cfg.bindings) {
-        const remove=btn("Remove","Remove this assignment",()=>{cfg.bindings=cfg.bindings.filter(x=>x!==b);App.commit();redraw();});
+        const remove=btn("Remove","Remove this assignment",()=>{cfg.bindings=cfg.bindings.filter(x=>x!==b);App.commit();redraw();
+          App.Workspace.tell(node,"ASSIGNMENT CC "+b.cc+" › "+App.pad2(b.ti+1)+" "+App.P.tracks[b.ti].name+" / "+label(b.ti,b.key).toUpperCase()+" REMOVED · UNDO REVERTS");});
         list.append(h("div.tool-item",null,h("span",{text:(access?.inputs.get(b.port)?.name || "Input")+" · CH "+(b.ch+1)+" · CC "+b.cc+" › "+App.P.tracks[b.ti].name+" / "+label(b.ti,b.key)}),remove));
       }
       body.append(list,h("p.dlg-tip",{text:"MIDI INPUTS, OUTPUTS, CLOCK AND CONTROLLER KNOBS · REC AND PLAY WRITE KNOB MOVES"}));

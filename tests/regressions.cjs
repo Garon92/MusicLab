@@ -2643,5 +2643,58 @@ module.exports = async function regressions(page) {
     assert.deepEqual(short, [], open + ": every choice of a closed list fits it");
   }
   await close();
+  // Edits that changed the project and left the status line silent: a pad renamed from its menu or by a double-click on
+  // its row in the editor, an automation point added with Enter or deleted, a curve written by SHAPE or turned between
+  // linear and step, and a controller assignment removed in MIDI CONNECTIONS.
+  {
+    await close();
+    const said = () => state(() => document.querySelector(".st-m").textContent);
+    const hush = () => state(() => { document.querySelector(".st-m").textContent = ""; });
+    const frames = () => state(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+    await state(() => {
+      let ti = App.P.tracks.findIndex(t => t.kind === "kit");
+      if (ti < 0) { ti = 0; App.P.tracks[0].kind = "kit"; App.commit(); App.refresh(); }
+      App.select(ti); App.Workspace.focus("");
+    });
+    const pad = page.locator(".pd.dg").nth(1), i = await pad.evaluate(e => +e.dataset.note - 36);
+    const was = await state(j => App.P.tracks[App.P.sel.t].kit.pads[j].name, i);
+    await hush();
+    await pad.click({ button: "right" });
+    await page.locator(".mn").getByRole("menuitem", { name: "Rename" }).click();
+    await page.locator("input.ed").fill("TESTPAD"); await page.keyboard.press("Enter");
+    assert.equal(await said(), "PAD " + (i + 1) + " " + was + " RENAMED TESTPAD", "a pad renamed from its menu says so");
+    await state(() => App.Workspace.focus("ed")); await frames();
+    const grid = await page.locator("#ed canvas").first().boundingBox();
+    let typed = null;
+    for (let y = 24; y < grid.height - 10 && typed === null; y += 12) {
+      await page.mouse.dblclick(grid.x + 12, grid.y + y);
+      if (await page.locator("input.ed").count()) typed = await page.locator("input.ed").inputValue();
+    }
+    assert.ok(typed !== null, "a double-click on a pad's row in the editor opens its name");
+    await hush();
+    await page.locator("input.ed").fill("EDGEPAD"); await page.keyboard.press("Enter");
+    assert.match(await said(), new RegExp("^PAD \\d+ " + typed.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + " RENAMED EDGEPAD$"), "and a pad renamed there says so");
+    await state(() => App.Automation.open()); await frames();
+    await page.locator(".auto-panel canvas").first().focus();
+    await hush(); await page.keyboard.press("Enter");
+    assert.match(await said(), / POINT (ADDED|SET) AT \d+\.\d+\.\d+ · .+ · UNDO REVERTS$/, "a point added with Enter says where and at what value");
+    await hush(); await page.keyboard.press("Delete");
+    assert.match(await said(), / POINT AT \d+\.\d+\.\d+ DELETED · UNDO REVERTS$/, "a point deleted says where it was");
+    await hush();
+    await page.getByRole("button", { name: "Shape", exact: true }).click();
+    await page.getByRole("button", { name: "Write whole lane", exact: true }).click();
+    assert.match(await said(), /^[A-Z]+ WRITTEN ON THE .+ CURVE OF \d\d\/[A-H] · \d+ TO \d+%( · \d+ CYCLES)? · UNDO REVERTS$/, "a curve written by SHAPE says what and where");
+    await hush();
+    await page.getByRole("button", { name: "Curve interpolation", exact: true }).click();
+    await page.locator(".mn").getByRole("menuitem", { name: "step" }).click();
+    assert.match(await said(), / CURVE OF \d\d\/[A-H] NOW STEP · UNDO REVERTS$/, "a curve turned to steps says so");
+    await state(() => App.Automation.close());
+    await close();
+    await state(() => { App.P.midiIO.bindings.push({ port: "test", ch: 0, cc: 7, ti: 0, key: "vol" }); App.commit(); App.MidiIO.open(); });
+    await hush();
+    await page.locator("dialog[open]").getByRole("button", { name: "Remove", exact: true }).last().click();
+    assert.match(await said(), /^ASSIGNMENT CC 7 › 01 .+ \/ .+ REMOVED · UNDO REVERTS$/, "a controller assignment removed says which");
+    await close();
+  }
   console.log("Regressions ·arrow-key moves, untouched values, view outside undo, scheduled notes kept, modular patch finite, mix aligned with stems, last zone, MIDI rests, pieced project files, sample store cleared, input delay, note values, launcher hands the transport back, lists in popups, wheel grid, console number fields, long audio in a sampler, first recording on its frame, transport after a dialog, editor keys from anywhere, reasons on unavailable buttons, typed time unit, idle and lit controls, undo while playing, draft guard, duplicate on the beat, folded rows, song start slot, module wiring, loop export, page turn on drag, pad row menu, no console under a reload into the kids' face, kids' slow tap, unsaved song kept, piece name, replaced kids' sounds reach a browser that kept the old ones, kids' master volume, a recorded voice sings to its next note, console menus that change nothing, a loop kept by Add to song, the TYPE list on a click, every edit reported, reasons on disabled items, undo named after what it undoes, notes in view at 1100 × 620, list marks in their cells, dialog tips, one undo per tap run, PITCH on its octave, the kids' desk before all its sounds, its address and tab, a link pasted into an open tab, still screens rest, a full stage, links with a stray character, work never thrown away, downloads at full level, a shelf that fits, undo under a running loop, a pulse to play along to, a track menu that changes nothing, a manifest per face, offline with the worker and fresh after a deploy, one band per browser, a parents' gate, a count-in, the open song named, a change of order with nothing cut, Zpět of an order, a tick on every beat, the gate on every way out, a way back from a small window, a waiting tab that takes the band, a rename kept, a deletion kept, one copy of a link, sounds that did not come, reasons on every control out of use, SONG CLICK and takes reported, undo of several tracks named, transpose found, the remembered face kept by a takeover, the gate sheet on the waiting screen, a rename undone on the shelf too, a deleted song that says it went, a badge for sounds that did not come, Zpět across a reload, a shelf backup, no silent track jump, a deletion reported, FIND on one Escape, each track's own sound as its reset, copy and paste of notes, a tape that says it rolls, a WAV without its silent tail, hints set apart, recording over the music, menu hints, octaves, FILL beside a selection, the drawn length kept, a loop's true tail, FIND paths, one track EQ, moved notes said, plural bars, a whole song from a slow clock");
 };

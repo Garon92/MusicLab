@@ -865,7 +865,7 @@
             UI.drag(ev, { type: "pad", data: i, label: "PAD " + (i + 1) + " " + x.name, hint: "DROP ON ANOTHER PAD = COPY THIS SOUND THERE · HOLD ALT = SWAP THE TWO" });
             if (p.sel.pad !== i) { p.sel.pad = i; App.touch(); build(); App.Ed.draw(); }
           };
-          e.oncontextmenu = () => padMenu(e, ti, i, () => UI.edit(e, x.name, (s) => { x.name = s.toUpperCase().slice(0, 8); App.commit(); build(); App.Ed.sync(); }, 8));
+          e.oncontextmenu = () => padMenu(e, ti, i, () => UI.edit(e, x.name, (s) => { const was = x.name; x.name = s.toUpperCase().slice(0, 8); App.commit(); build(); App.Ed.sync(); if (x.name !== was) UI.msg("PAD " + (i + 1) + " " + was + " RENAMED " + x.name); }, 8));
           UI.drop(e, { file: (f) => App.dropFiles(f, { ti, pad: i }), take: () => App.dropTake({ ti, pad: i }), pad: (src, ev) => App.copyPad(ti, src, i, ev.altKey) });
           return e;
         });

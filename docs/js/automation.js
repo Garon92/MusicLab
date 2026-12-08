@@ -16,6 +16,7 @@
   const track = () => App.P.tracks[App.P.sel.t];
   const bank = () => track().automation[App.P.sel.p];
   const lane = () => bank()[key];
+  const clipName = () => App.pad2(App.P.sel.t + 1) + "/" + App.PATS[App.P.sel.p];
   const range = () => App.Ed.range?.() || {start:0, end:App.Live.length(App.P,App.P.sel.t,App.P.sel.p)};
 
   function valueText(v, k = key) {
@@ -116,6 +117,7 @@
     c.points = c.points.filter(p => p.s !== s);
     if (!c.points.length) delete bank()[key];
     selected = -1; commit();
+    UI.msg(nameOf(key).toUpperCase() + " POINT AT " + stepText(s) + " DELETED · UNDO REVERTS");
   }
   function putPoint(s,v) {
     const c = lane() || (bank()[key] = {mode:defaultMode,points:[]});
@@ -174,7 +176,9 @@
       selected = pts[i]?.s ?? -1; sync();
     } else if (e.key === "Enter") {
       const s = p ? Math.min(geometry.end, p.s+1) : geometry.start;
-      putPoint(s,curveValue(c,s,curveBase(track(),key))); commit();
+      const v = curveValue(c,s,curveBase(track(),key)), had = c?.points.some(q => q.s === s);
+      putPoint(s,v); commit();
+      UI.msg(nameOf(key).toUpperCase() + " POINT " + (had ? "SET" : "ADDED") + " AT " + stepText(s) + " · " + valueText(v) + " · UNDO REVERTS");
     } else if (e.key.startsWith("Arrow")) {
       if (!p) { selected = pts[0]?.s ?? -1; sync(); }
       else {
@@ -225,6 +229,7 @@
       bank()[key] = {mode:linear ? "linear" : "step", points};
       defaultMode = bank()[key].mode;
       selected = -1; UI.closeMenu(); commit(); graph.focus({preventScroll:true});
+      UI.msg(shape.selectedOptions[0].text.toUpperCase() + " WRITTEN ON THE " + nameOf(key).toUpperCase() + " CURVE OF " + clipName() + " · " + settings.low + " TO " + settings.high + "%" + (n > 1 ? " · " + n + " CYCLES" : "") + " · UNDO REVERTS");
     };
     UI.pop(anchor,form); shape.focus();
     form.addEventListener("keydown", e => {
@@ -247,6 +252,7 @@
           lane().mode = m;
           for (const p of lane().points) { delete p.shape; delete p.in; }
           commit();
+          UI.msg(nameOf(key).toUpperCase() + " CURVE OF " + clipName() + " NOW " + m.toUpperCase() + " · UNDO REVERTS");
         } else sync();
       });
     });

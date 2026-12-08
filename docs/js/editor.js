@@ -1000,9 +1000,11 @@
       if (m.zone !== "gut" || o.pad == null) return;
       const r = cv.getBoundingClientRect(), pd = T.kit.pads[o.pad];
       UI.edit({ left: r.left, top: r.top + (G.ry + m.row * G.rh) * r.height / H, width: G.gx * r.width / W, height: G.rh * r.height / H }, pd.name, (s) => {
+        const was = pd.name;
         pd.name = s.toUpperCase().slice(0, 8);
         App.commit();
         draw(); App.Dv.build();
+        if (pd.name !== was) UI.msg("PAD " + (o.pad + 1) + " " + was + " RENAMED " + pd.name);
       }, 8);
     }
 
