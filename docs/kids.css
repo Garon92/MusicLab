@@ -5,6 +5,12 @@ html.face-kids,html.face-kids body{background:#ead3ae}
 html.face-kids #app{visibility:hidden}
 html.face-kids body:has(>#kids-root[hidden])::before{content:"";position:fixed;left:50%;top:50%;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;background:#273a40;box-shadow:-28px 0 #273a40,28px 0 #273a40;opacity:0;animation:kv-wait 1.1s .35s ease-in-out infinite}
 @keyframes kv-wait{0%,100%{opacity:.15}50%{opacity:.7}}
+/* A script that did not come (html.unloaded, index.html): words take the place of the dots, and of a desk that could not
+   be laid out. A band that did come up says it once on the desk (kids.js). */
+html.face-kids.unloaded body:has(>#kids-root[hidden])::before,html.unloaded #kids-root:not([hidden]) #kids-band:empty::before{
+  content:"Kapela se nenačetla celá. Zkontroluj internet a otevři ji znovu.";position:fixed;left:50%;top:50%;width:min(80vw,34em);height:auto;margin:0;
+  transform:translate(-50%,-50%);border-radius:0;background:none;box-shadow:none;opacity:1;animation:none;
+  color:#273a40;font:600 clamp(17px,2.6vh,24px)/1.35 system-ui,sans-serif;letter-spacing:normal;text-transform:none;text-align:center}
 .kids-surface {
   --kid-ink:#273a40;--kid-white:#fff6df;--kid-shell:#f5e2bb;--kid-selected:#245644;--kid-focus:#8a4c17;--part:#acd28c;--amplitude:0;
   --kv-rim:clamp(2px,.15vw,3px);--kv-key:clamp(64px,7.3vh,88px);--kv-gap:clamp(7px,.9vh,12px);--kv-pad:clamp(11px,1.7vh,21px);

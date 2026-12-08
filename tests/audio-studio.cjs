@@ -70,8 +70,8 @@ module.exports=async function audioStudio(reference) {
     await button("Detect transients").click();
     const markers=await p.evaluate(()=>App.P.tracks[6].smp.markers);
     assert.ok([.25,.5,.75].every(pos=>markers.some(m=>Math.abs(m-pos)<.012)),"Localized transient boundaries");
-    await number("Source BPM",92);await number("Target BPM",120);await button("+ Anchor").click();
-    await number("Destination · %",55);await button("Apply stretch").click();
+    await number("Source · BPM",92);await number("Target · BPM",120);await button("+ Anchor").click();
+    await number("Target · %",55);await button("Apply stretch").click();
     await p.waitForFunction(()=>App.P.tracks[6].smp.warpSource);
     const warp=await p.evaluate(()=>{
       const d=App.P.tracks[6].smp,b=App.samples.get(d.id).buffer,x=b.getChannelData(0);let crossings=0;

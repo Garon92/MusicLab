@@ -27,8 +27,15 @@
     if (!project) throw Error("Invalid song draft");
     return {project, slot:validSlot(data.slot) ? data.slot : -1, version:data.version, letGo:typeof data.letGo === "string" ? data.letGo : null};
   }
-  function failure() {
-    window.dispatchEvent(new Event("kids-storage-error"));
+  // Why nothing could be kept, when the browser said so: it refuses its storage ("blocked": site data turned off, some
+  // private windows) or the storage is full ("full"). The band says that in words of its own, not as a failed action, as
+  // the music on the desk is unharmed. A write that goes through again clears it.
+  let refused = "";
+  const cause = e => !(e instanceof DOMException) ? "" : e.name === "QuotaExceededError" || e.code === 22 || e.code === 1014 ? "full" : "blocked";
+  function failure(error) {
+    const why = cause(error);
+    if (why) refused = why;
+    window.dispatchEvent(new CustomEvent("kids-storage-error", {detail:why}));
     return false;
   }
   // Each shelf space has its own atomic record. Updating one never serializes or
@@ -43,11 +50,11 @@
     if (next === lastDraft && !volatile) return true;
     try {
       put(draftKey,next);
-      lastDraft = next; volatile = false;
+      lastDraft = next; volatile = false; refused = "";
       return true;
-    } catch {
+    } catch (error) {
       volatile = true;
-      return failure();
+      return failure(error);
     }
   }
 
@@ -84,9 +91,9 @@
       const previousDraft=localStorage.getItem(draftKey), previousLocal=lastDraft, previousVolatile=volatile;
       if (!writeDraft(project,nextSlot,version)) return false;
       try { put(key,value); }
-      catch {
+      catch (error) {
         if (localStorage.getItem(draftKey)===lastDraft) put(draftKey,previousDraft);
-        lastDraft=previousLocal;volatile=previousVolatile;return failure();
+        lastDraft=previousLocal;volatile=previousVolatile;return failure(error);
       }
       const keep=key===state.key && value!==null ? key : null;
       for (const unused of [writtenOverrides.get(index),state.key]) {
@@ -96,7 +103,7 @@
       }
       if (keep) writtenOverrides.set(index,keep); else writtenOverrides.delete(index);
       return true;
-    } catch { return failure(); }
+    } catch (error) { return failure(error); }
   }
   window.addEventListener("storage",e=>{
     const match=e.key?.match(/^musiclab\.kids\.v1\.slot\.([0-7])$/), version=tag(e.oldValue);
@@ -239,7 +246,7 @@
     if (!adult || !validSlot(index)) return false;
     const after = JSON.stringify(App.P);
     let state;
-    try { state=slotState(index); } catch { return failure(); }
+    try { state=slotState(index); } catch (error) { return failure(error); }
     if (preview===null && state.value!==null) return failure();
     if (preview && (previews[index]?.info!==preview || previews[index].raw!==state.value)) return failure();
     const oldVersion=tag(state.base)??null;
@@ -259,7 +266,7 @@
   function place(index, project, preview) {
     if (!adult || !validSlot(index) || !project) return false;
     let state;
-    try { state=slotState(index); } catch { return failure(); }
+    try { state=slotState(index); } catch (error) { return failure(error); }
     if (preview===null && state.value!==null) return failure();
     if (preview && (previews[index]?.info!==preview || previews[index].raw!==state.value)) return failure();
     if (!writeShelf(index,state,slotKey(index),versioned(JSON.stringify(project)),linkedSlot()===index ? -1 : linkedSlot(),home.version)) return false;
@@ -271,7 +278,7 @@
   function rename(index, name, preview) {
     if (!adult || !validSlot(index) || typeof name !== "string" || !name.trim()) return false;
     let state, project;
-    try { state=slotState(index); } catch { return failure(); }
+    try { state=slotState(index); } catch (error) { return failure(error); }
     if (state.value===null) return false;
     if (preview && (previews[index]?.info!==preview || previews[index].raw!==state.value)) return failure();
     try { project=soundProject(state.value); } catch { return failure(); }
@@ -329,7 +336,7 @@
     try {
       const raw = slotState(index).value;
       return raw == null ? null : soundProject(raw);
-    } catch { failure(); return null; }
+    } catch (error) { failure(error); return null; }
   }
   function remove(index, preview) {
     if (!adult || !validSlot(index)) return false;
@@ -357,7 +364,7 @@
       removals.delete(index);
       removals.set(index,{version,before});
       return true;
-    } catch { return failure(); }
+    } catch (error) { return failure(error); }
   }
   function lastRemoval() {
     if (!adult) return -1;
@@ -380,7 +387,7 @@
       if (!writeShelf(index,state,state.key,edit.before===state.base?null:edit.before,slot,home.version)) return false;
       removals.delete(index);
       return true;
-    } catch { return failure(); }
+    } catch (error) { return failure(error); }
   }
   function replace(project, index, version=null) {
     if (!adult || !project) return false;
@@ -394,7 +401,7 @@
     try {
       const state=slotState(index);
       return !!state.value && replace(soundProject(state.value),index,tag(state.base)??null);
-    } catch { return failure(); }
+    } catch (error) { return failure(error); }
   }
 
   // What a cover shows of a song: its name, how many notes in how many pieces, on which beats, and the two most-used
@@ -502,6 +509,7 @@
     get active() { return !!adult; },
     get slot() { return linkedSlot(); },
     get durable() { return !volatile; },
+    get refused() { return refused; },
     fresh:makeBlank => adult ? replace(makeBlank(),-1) : false,
     undo:() => !!adult && App.undo(),
     canUndo:() => !!adult && App.canUndo(),
@@ -512,7 +520,7 @@
       try { return localStorage.getItem(modeKey) === "kids"; } catch { return false; }
     },
     prefer(on) {
-      try { put(modeKey,on ? "kids" : null); return true; } catch { return failure(); }
+      try { put(modeKey,on ? "kids" : null); return true; } catch (error) { return failure(error); }
     }
   };
 })();

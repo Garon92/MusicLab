@@ -1,6 +1,7 @@
 /* The console's rules hold in every dialog, whatever feature drew it: nothing scrolls or leaves the screen, every control
-   speaks the console's language (palette, capitals, no radius, no browser-default widgets), explanations live in the
-   status strip, and a list that outgrows its box is paged. Runs last, on the project the other suites left behind. */
+   speaks the console's language (palette, capitals, no radius, no browser-default widgets, a unit written one way),
+   explanations live in the status strip, and a list that outgrows its box is paged. Runs last, on the project the
+   other suites left behind. */
 "use strict";
 const assert = require("node:assert/strict");
 
@@ -58,9 +59,40 @@ const audit = () => {
   pen.font = s.fontWeight + " " + s.fontSize + " " + s.fontFamily;
   const room = d.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight);
   if (pen.measureText(rest).width + (parseFloat(s.letterSpacing) || 0) * rest.length > room + 1) bad.push("strip cut: “" + rest.slice(0, 40) + "…”");
-  bad.push(...unexplained(d));
+  bad.push(...unexplained(d), ...window.__units(d));
   return [...new Set(bad)];
 };
+// One way to name a unit: a label or a column heading names a quantity as NAME · UNIT, the unit last and spelled one way
+// (or the unit alone where it is the name: BPM, BAR), never in brackets or run into the name ("VALUE %", "LOOP BARS").
+// What a list offers and what a field is called (its strip) spell a unit the same way. Runs in the page, as shown: capitals.
+function units(d) {
+  const shown = e => e.getClientRects().length > 0 && getComputedStyle(e).visibility !== "hidden";
+  const UNIT = /^(DB|DBFS|HZ|KHZ|MS|S|ST|CT|OCT|%|BPM|STEPS?|BARS?|BEATS?)$/, bad = [];
+  const BRACKET = /\(\s*(DB|DBFS|HZ|KHZ|MS|S|ST|CT|OCT|%|BPM|STEPS?|BARS?|BEATS?|SECS?|CENTS?|SEMITONES?)\s*\)/;
+  const OTHER = /(^|[^A-Z])(SECS?|SECONDS?|MSEC|CENTS?|SEMIS?|SEMITONES?|PERCENT|OCTAVES?|DECIBELS?|HERTZ)(?![A-Z])|\bIN (STEPS|BARS|BEATS|SECONDS|HZ|DB|MS)\b/;
+  const up = s => String(s || "").replace(/\s+/g, " ").trim().toUpperCase();
+  const own = e => up([...e.childNodes].filter(n => n.nodeType === 3 || n.nodeType === 1 && /^(SPAN|B|SMALL)$/.test(n.tagName) && !n.querySelector("input, select, textarea")).map(n => n.textContent).join(" "));
+  const spelled = (t, what) => {
+    if (BRACKET.test(t)) bad.push(what + " with its unit in brackets: " + t);
+    else if (OTHER.test(t)) bad.push(what + " spelling a unit another way: " + t);
+  };
+  const named = (t, what) => {
+    if (!t) return;
+    spelled(t, what);
+    const parts = t.split(" · ");
+    parts.forEach((p, i) => {
+      const words = p.split(" ");
+      if (i < parts.length - 1 && UNIT.test(words.at(-1))) bad.push(what + " with its unit before the end: " + t);
+      else if (i && i === parts.length - 1 && words.length > 1 && words.some(w => UNIT.test(w))) bad.push(what + " with more than a unit after its dot: " + t);
+      else if (parts.length === 1 && words.length > 1 && UNIT.test(words.at(-1))) bad.push(what + " running its unit into the name: " + t);
+    });
+  };
+  for (const e of d.querySelectorAll("label")) if (shown(e)) named(own(e), "a label");
+  for (const e of d.querySelectorAll(".rack-labels > *, th")) if (shown(e)) named(up(e.textContent), "a column");
+  for (const e of d.querySelectorAll("option")) spelled(up(e.textContent), "a choice");
+  for (const e of d.querySelectorAll("input, select, textarea")) if (shown(e)) spelled(up(e.getAttribute("aria-label")), "a field's name");
+  return bad;
+}
 // A control that cannot be used keeps the pointer (aria-disabled, never the native attribute, which leaves it dead to
 // the pointer and silent) and says why in data-why; so does a choice a list holds out of use. Runs in the page.
 function unexplained(root = document.getElementById("app")) {
@@ -80,8 +112,21 @@ module.exports = async function consoleRules(page) {
   const close = () => page.evaluate(() => { document.querySelectorAll("dialog[open]").forEach(d => d.close()); App.UI.closeMenu(); App.Workspace.focus(""); });
   let audited = 0;
   await close();
-  await page.evaluate(`window.__unexplained = ${unexplained}`); // the dialog audit below calls it in the page
+  await page.evaluate(`window.__unexplained = ${unexplained}; window.__units = ${units}`); // the dialog audit below calls them in the page
   assert.deepEqual(await page.evaluate(() => window.__unexplained()), [], "every control of the console that is out of use says why");
+  // The status line says a console value as a number, a space and its unit (2.20 S, 450 MS, 1.80 KHZ, -3.9 DB, +5 CT), as
+  // its faces' names spell units: in capitals, never in brackets or another word.
+  assert.deepEqual(await page.evaluate(() => {
+    const bad = [], form = /^([+-]?\d+(\.\d+)?|-INF) (HZ|KHZ|S|MS|DB|ST|CT|OCT|BPM)$/;
+    for (const group of Object.values(App.DEF)) for (const d of Object.values(group)) {
+      if (/\(\s*(DB|HZ|MS|S|ST|CT|OCT|%|BPM|CENTS|SEMITONES)\s*\)|CENTS|SEMITONES|PERCENT|\bSEC\b|\b(Hz|kHz|dB|ms)\b/.test(d.name)) bad.push(d.name);
+      if (d.f || d.opts || d.bool || !["hz", "t", "gain", "db", "st", "ct", "oct", "bpm"].includes(d.u)) continue;
+      for (const v of [d.min, d.def, d.max]) if (!form.test(App.said(d, v))) bad.push(d.name + " = " + App.said(d, v));
+    }
+    const tone = App.DEF.fx.dtone, face = [...document.querySelectorAll("#app .pm")].find(e => e.getAttribute("aria-label") === tone.name);
+    if (!face?._tip().includes(tone.name + "  " + App.said(tone, App.P.fx.dtone) + "    ")) bad.push("the status line: " + face?._tip());
+    return bad;
+  }), [], "every console value is said with its unit one way");
   for (const [width, height] of [[1100, 620], [1600, 900], [1920, 1080]]) {
     await page.setViewportSize({ width, height });
     for (const [label, opener, tab] of states) {

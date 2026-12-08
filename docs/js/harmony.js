@@ -71,7 +71,7 @@
     const {field,select,num}=App.Live,chords=H.chords.map(c=>({...c})),follow=H.follow.slice();
     const list=h("select.pf-take-list",{size:6,"aria-label":"Chord progression"});
     const root=select("Chord root",App.NOTES.map((s,i)=>[i,s]),P.key),type=select("Chord quality",Object.keys(types).map(k=>[k,k]),"maj");
-    const bars=num("Chord duration in bars",1,16,1),total=h("output"),status=h("output");
+    const bars=num("Chord length · bars",1,16,1),total=h("output"),status=h("output");
     // An arrangement edit stores a chord's length in steps. Bars shows that length where it is whole bars,
     // and Update keeps the stored length unless Bars was changed.
     let spans=[],shown=1;
@@ -114,7 +114,7 @@
     const earlier=btn("Earlier","Move chord earlier",()=>shift(-1)),later=btn("Later","Move chord later",()=>shift(1));
     const remove=btn("Remove","Remove the selected chord",()=>{const i=list.selectedIndex;if(i>=0){chords.splice(i,1);draw(i);}});
     body.append(h("h2",{text:"Chord timeline"}),h("div.pf-line",null,h("b",{text:"PROGRESSION"}),total),list,
-      h("div.pf-line",null,field("Root",root),field("Quality",type),field("Bars",bars),insert,update),
+      h("div.pf-line",null,field("Root",root),field("Quality",type),field("Length · bars",bars),insert,update),
       h("div.pf-line",null,earlier,later,remove),
       h("p.dlg-tip",{text:"A CHORD TRACK FOR THE SONG · A TRACK SET TO FOLLOW PLAYS ITS ROOTS OR CHORDS"}),
       h("b",{text:"TRACK FOLLOW"}),tracks,status,h("div.dlg-buttons",null,btn("Cancel","Discard changes",()=>node.close()),btn("Apply chords","Make this progression the song's chord track and set which tracks follow it",()=>{

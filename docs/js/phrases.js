@@ -155,8 +155,8 @@
   }
 
   const fields = {
-    scope:"Scope", op:"Operation", track:"Source track", pattern:"Source pattern", from:"From bar",
-    bars:"Source bars", copies:"Total copies", at:"Place at bar", size:"Result bars", priority:"On conflict"
+    scope:"Scope", op:"Operation", track:"Source track", pattern:"Source pattern", from:"From · bar",
+    bars:"Source · bars", copies:"Total copies", at:"At · bar", size:"Result · bars", priority:"On conflict"
   };
   const choices = (values) => values.map(value => [String(value), String(value)]);
   const sequence = (a, z) => choices(Array.from({length:z-a+1},(_,i)=>a+i));

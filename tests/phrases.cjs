@@ -55,16 +55,16 @@ module.exports = async function checkPhrases(caller) {
     assert.deepEqual(await snapshot(),original);
 
     await open(); await choose("Operation","insert"); await choose("Source track",1);
-    await choose("Source pattern",1); await choose("Place at bar",1); await apply();
+    await choose("Source pattern",1); await choose("At · bar",1); await apply();
     assert.deepEqual(await page.evaluate(()=>App.P.tracks[0].clips[0].map(n=>n.s)),[0,25,33,40]);
     const samples = await page.evaluate(()=>[1,13,31.5,32,40,48].map(s=>App.curveValue(App.P.tracks[0].automation[0].vol,s)));
     assert.ok(samples.every((v,i)=>Math.abs(v-[.8,.3,.3,.2,.55,.9][i]) < 1e-7),"Inserted step lane and original fade must both keep their interpolation");
     await undo();
-    await open(); await choose("Scope","pattern"); await choose("Operation","stretch"); await choose("Result bars",3); await apply();
+    await open(); await choose("Scope","pattern"); await choose("Operation","stretch"); await choose("Result · bars",3); await apply();
     assert.equal(await page.evaluate(()=>App.P.tracks[0].clips[0][0].l),9);
     assert.equal(await page.evaluate(()=>App.P.tracks[2].clips[0][0].s),12);
 
-    await open(); await choose("Operation","resize"); await choose("Result bars",1);
+    await open(); await choose("Operation","resize"); await choose("Result · bars",1);
     assert.match(await dialog.locator(".ph-preview").textContent(),/removed|replaced/i);
     await apply(); await undo(); await undo();
     assert.deepEqual(await snapshot(),original);

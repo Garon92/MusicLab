@@ -356,7 +356,7 @@
       h("div.rack-row",null,field("Scene",pick),field("Name",name),store,del),
       h("section.rack-section",null,h("h3",{text:"Recall scope"}),tx,gx),
       h("div.rack-row",null,field("Transition",bars),call,play),
-      h("section.rack-section",null,h("h3",{text:"Song cues"}),h("div.rack-row",null,field("Start at bar",start),add),list),
+      h("section.rack-section",null,h("h3",{text:"Song cues"}),h("div.rack-row",null,field("At · bar",start),add),list),
       h("p.dlg-tip",{text:"SNAPSHOTS OF CHANNEL SETTINGS · RECALL OR MORPH TO ONE NOW, OR CUE IT IN THE SONG"}),status);
     render();node.showModal();
     const timer=setInterval(()=>{if(P!==App.P){node.close();return;}play.textContent=App.Seq.playing?"Stop":"Play";if(!manual && status.textContent.startsWith("Morphing to "))message("Recall complete");},180);

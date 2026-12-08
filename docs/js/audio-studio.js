@@ -293,8 +293,7 @@
     } catch(e) {
       if(capture===c){
         capture=null;
-        notice=e.name==="NotAllowedError"?"INPUT PERMISSION DENIED · CHOOSE A RECORD SOURCE":
-          e.name==="NotFoundError"?"NO INPUT DEVICE FOUND":e.message || "RECORDING UNAVAILABLE";
+        notice=c.src==="mic"?App.inputTrouble(e):e.message || "RECORDING UNAVAILABLE";
         render();
       }
     }
@@ -478,8 +477,9 @@
         action("Record take","RECORD ONE ALTERNATE PASS OF THE SELECTED REGION · A STOPPED TRANSPORT PLAYS ALONG FROM ITS START",()=>record("take"),!idle && BUSY || !r && "SELECT A REGION FIRST · A TAKE IS ANOTHER PASS OF IT","rec"),
         action(App.Seq.playing?"Stop transport":"Play transport","PLAY TIMELINE WITH THE SONG OR CURRENT PATTERN",()=>{stopLoop();App.Seq.toggle();render();},!!capture && capture.src==="mic" && "WHILE THE MICROPHONE RECORDS")));
     } else {
-      const group=layersAt(cursor,loopLength());
-      body.append(h("div.ast-toolbar",null,sourceCtl,delayCtl,select("Loop bars",[[1,"1"],[2,"2"],[4,"4"],[8,"8"],[16,"16"]],loopBars,v=>{stopLoop();loopBars=+v;render();}),
+      const group=layersAt(cursor,loopLength()),loopCtl=select("Loop bars",[[1,"1"],[2,"2"],[4,"4"],[8,"8"],[16,"16"]],loopBars,v=>{stopLoop();loopBars=+v;render();});
+      loopCtl.firstChild.textContent="Loop · bars"; // shown as every unit is; its name stays "Loop bars"
+      body.append(h("div.ast-toolbar",null,sourceCtl,delayCtl,loopCtl,
         action(loopClock?"Stop loop":"Play loop","AUDITION LAYERS AT THE CURSOR IN A CONTINUOUS LOOP",()=>startLoop(),!idle && BUSY),
         action("Overdub layer","CAPTURE ONE BAR-ALIGNED PASS AND KEEP PREVIOUS LAYERS",()=>record("loop"),!idle && BUSY,"rec"),
         action("Undo layer","REMOVE THE LAST OVERDUB AT THIS CURSOR AND LOOP LENGTH",()=>edit(()=>{pool().splice(pool().indexOf(group.at(-1)),1);selected="";}),!idle && BUSY || !group.length && "NO LAYER AT THIS CURSOR AND LOOP LENGTH"),
@@ -596,18 +596,18 @@
         if(v/100<=p[axis] || v/100>=n[axis]){text="WARP ANCHORS MUST REMAIN IN ORDER";}else a[axis]=v/100;
         renderSample();
       };
-      const warpCv=h("canvas.ast-warp",{"aria-label":"Original to destination warp anchor map",role:"img"});
+      const warpCv=h("canvas.ast-warp",{"aria-label":"Source to target warp anchor map",role:"img"});
       body.append(h("div.ast-subhead",null,h("h3",{text:"Warp / time stretch"}),h("small",{text:original.name+" · "+(original.buffer.duration*from/to).toFixed(3)+" S TARGET"})),
-        warpCv,h("div.ast-toolbar",null,number("Source BPM",from,20,400,.01,v=>{from=v;renderSample();}),
-          number("Target BPM",to,20,400,.01,v=>{to=v;renderSample();}),action("Project tempo","USE TRANSPORT BPM AS DESTINATION",()=>{to=P.bpm;renderSample();},busy && WORKING),
-          action("+ Anchor","WARP A LOCAL EVENT BY MAPPING SOURCE TO DESTINATION POSITION",()=>{
+        warpCv,h("div.ast-toolbar",null,number("Source · BPM",from,20,400,.01,v=>{from=v;renderSample();}),
+          number("Target · BPM",to,20,400,.01,v=>{to=v;renderSample();}),action("Project tempo","USE THE TRANSPORT BPM AS THE TARGET",()=>{to=P.bpm;renderSample();},busy && WORKING),
+          action("+ Anchor","WARP A LOCAL EVENT BY MAPPING A SOURCE POSITION TO A TARGET POSITION",()=>{
             const all=[[0,0],...anchors,[1,1]];let at=0;
             for(let i=1;i<all.length-1;i++)if(all[i+1][0]-all[i][0]>all[at+1][0]-all[at][0])at=i;
             anchors.splice(at,0,[(all[at][0]+all[at+1][0])/2,(all[at][1]+all[at+1][1])/2]);anchor=at;renderSample();
           },busy && WORKING || anchors.length>=32 && "32 ANCHORS IS THE MOST")),
         anchors.length?h("div.ast-toolbar",null,select("Anchor",anchors.map((_,i)=>[i,String(i+1)]),anchor,v=>{anchor=+v;renderSample();}),
           number("Source · %",anchors[anchor][0]*100,.001,99.999,"any",v=>setAnchor(0,v)),
-          number("Destination · %",anchors[anchor][1]*100,.001,99.999,"any",v=>setAnchor(1,v)),
+          number("Target · %",anchors[anchor][1]*100,.001,99.999,"any",v=>setAnchor(1,v)),
           action("Remove anchor","DELETE THIS LOCAL TIME MAPPING",()=>{anchors.splice(anchor,1);anchor=Math.max(0,anchor-1);renderSample();},busy && WORKING)):null);
       const apply=async()=>{
         busy=true;text="STRETCHING ORIGINAL AUDIO";renderSample();

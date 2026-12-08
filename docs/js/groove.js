@@ -138,7 +138,7 @@
       if(c.source==="mic"){
         c.E=E;status.textContent="Opening microphone";
         try {await connectMic(c);if(taps===c)status.textContent="Listening for claps";}
-        catch {if(taps===c){closeCapture();App.UI.able(src,true);status.textContent="Microphone unavailable";sync();}}
+        catch(e){if(taps===c){closeCapture();App.UI.able(src,true);status.textContent=App.inputTrouble(e);sync();}}
       }else status.textContent="Tap, play MIDI or use A–K";
     });
     const pad=btn("Tap","Capture a timing sample from the pad",()=>{tap();sync();});

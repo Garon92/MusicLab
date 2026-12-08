@@ -25,12 +25,15 @@
     <!-- When the kids' face will open, its paper goes down before the first frame: the console never flashes under it.
          A song link is read as kids.js reads it: #s and a format letter (or #song= and z or j), then base64url. -->
     <script>try{if(new URLSearchParams(location.search).has("kids")||/^#s(?:[ABJ]|ong=[zj])[\w-]/.test(location.hash)||localStorage.getItem("musiclab.kids.v1.mode")==="kids"){document.documentElement.classList.add("face-kids");for(const e of document.querySelectorAll("[data-kids]")){const a=e.tagName==="LINK"?"href":"content";e.dataset.console=e.getAttribute(a);e.setAttribute(a,e.dataset.kids)}}}catch(e){}</script>
+    <!-- A script that does not come (a connection lost on the way) leaves a face that cannot start, or one that cannot
+         sound: html.unloaded lets each say so in its own words (style.css, kids.css, kids.js). -->
+    <script>addEventListener("error",e=>{if(e.target instanceof HTMLScriptElement)document.documentElement.classList.add("unloaded")},true)</script>
     <link rel="stylesheet" href="./assets/fonts/fonts.css?v=4e1bcf0d02" />
-    <link rel="stylesheet" href="./style.css?v=cf5916edff" />
+    <link rel="stylesheet" href="./style.css?v=cbecaf9095" />
     <link rel="stylesheet" href="./compact.css?v=e3a4907dfc" />
     <link rel="stylesheet" href="./dialog.css?v=5536d949c4" />
     <link rel="stylesheet" href="./pocket.css?v=7b3255b303" />
-    <link rel="stylesheet" href="./kids.css?v=2f3048dd65" />
+    <link rel="stylesheet" href="./kids.css?v=28269cfea2" />
   </head>
   <body>
     <div id="app">
@@ -45,58 +48,58 @@
     <main id="kids-root" lang="cs" hidden aria-label="Dětská hudební laboratoř"><div id="kids-band"></div><section id="kids-sound" hidden aria-label="Hraní se zvukem"></section></main>
     <input type="file" id="file" hidden />
     <noscript>MUSICLAB NEEDS JAVASCRIPT</noscript>
-    <script src="./js/core.js?v=44c1897451"></script>
+    <script src="./js/core.js?v=80e3a51fec"></script>
     <script src="./js/conductor.js?v=f39fdbfe49"></script>
-    <script src="./js/ui.js?v=1b3bd7b772"></script>
+    <script src="./js/ui.js?v=16c62eb9a9"></script>
     <script src="./js/instrument-lab.js?v=5de8147d73"></script>
     <script src="./js/instrument-design.js?v=0fdaeb5ef0"></script>
     <script src="./js/engine.js?v=32227b2d8a"></script>
     <script src="./js/seq.js?v=38d41984ff"></script>
-    <script src="./js/panels.js?v=876a6d68a8"></script>
-    <script src="./js/editor.js?v=c1c7699af3"></script>
-    <script src="./js/signal.js?v=6df35f6daf"></script>
+    <script src="./js/panels.js?v=f35afe34ba"></script>
+    <script src="./js/editor.js?v=9172af2c93"></script>
+    <script src="./js/signal.js?v=b0d99393ac"></script>
     <script src="./js/workspace.js?v=3067a71470"></script>
     <script src="./js/midi-import.js?v=3472eee633"></script>
-    <script src="./js/song.js?v=45ed100664"></script>
+    <script src="./js/song.js?v=5b5695b2ce"></script>
     <script src="./js/patches.js?v=665f36eac9"></script>
-    <script src="./js/automation.js?v=955b4de31d"></script>
-    <script src="./js/operations.js?v=8c578e9220"></script>
-    <script src="./js/phrases.js?v=845acee25c"></script>
+    <script src="./js/automation.js?v=cc39c6da33"></script>
+    <script src="./js/operations.js?v=576c8c7a43"></script>
+    <script src="./js/phrases.js?v=558df092d2"></script>
     <script src="./js/rack-dsp.js?v=f726f25cf9"></script>
-    <script src="./js/mix-rack.js?v=e88949b3de"></script>
-    <script src="./js/performance.js?v=a5d8edf3d5"></script>
-    <script src="./js/groove.js?v=63c8221a1f"></script>
-    <script src="./js/harmony.js?v=c59d2c2ebe"></script>
+    <script src="./js/mix-rack.js?v=d9f7db4f7c"></script>
+    <script src="./js/performance.js?v=ccb74ee600"></script>
+    <script src="./js/groove.js?v=d951165478"></script>
+    <script src="./js/harmony.js?v=fc145e044f"></script>
     <script src="./js/audio-dsp.js?v=a7c0fa7327"></script>
-    <script src="./js/audio-studio.js?v=ad0a1faa43"></script>
-    <script src="./js/material-library.js?v=080ee06f43"></script>
+    <script src="./js/audio-studio.js?v=5e8d173fe1"></script>
+    <script src="./js/material-library.js?v=bf5b53858a"></script>
     <script src="./js/midi-io.js?v=af6bf4ef6c"></script>
     <script src="./js/arrangement.js?v=d05728f82d"></script>
     <script src="./js/sampler-lab.js?v=6796ae24cc"></script>
-    <script src="./js/transcription.js?v=37fdb15d38"></script>
-    <script src="./js/parametric-eq.js?v=c645b24c39"></script>
-    <script src="./js/scenes.js?v=847da2354c"></script>
-    <script src="./js/signal-workshop.js?v=540b8cfc42"></script>
-    <script src="./js/signal-bench.js?v=dcf356bf60"></script>
+    <script src="./js/transcription.js?v=ae7d17a676"></script>
+    <script src="./js/parametric-eq.js?v=deca938a78"></script>
+    <script src="./js/scenes.js?v=c1e16310bb"></script>
+    <script src="./js/signal-workshop.js?v=986ad2c44c"></script>
+    <script src="./js/signal-bench.js?v=acf862c3d6"></script>
     <script src="./js/note-rules.js?v=6d01a84dbb"></script>
     <script src="./js/retrospective.js?v=3af7145e1e"></script>
-    <script src="./js/cycles.js?v=21d6b7080b"></script>
-    <script src="./js/song-curves.js?v=fe0b582bb0"></script>
-    <script src="./js/finder.js?v=90ca84c715"></script>
-    <script src="./js/kids-store.js?v=9bf4e53170"></script>
+    <script src="./js/cycles.js?v=65fe8055ac"></script>
+    <script src="./js/song-curves.js?v=3adc0e5d97"></script>
+    <script src="./js/finder.js?v=fbaee02684"></script>
+    <script src="./js/kids-store.js?v=95722f4b57"></script>
     <script src="./js/kids-world.js?v=8973933a92"></script>
-    <script src="./js/kids-music.js?v=790ad70af1"></script>
+    <script src="./js/kids-music.js?v=a1851d6c0d"></script>
     <script src="./js/kids-link.js?v=c2455273f7"></script>
     <script src="./js/kids-pictures.js?v=59075d4a43"></script>
     <script src="./js/kids-stage.js?v=8d0ddbb890"></script>
-    <script src="./js/kids-view.js?v=df0179ca5e"></script>
+    <script src="./js/kids-view.js?v=615dd199b3"></script>
     <script src="./js/kids-scopes.js?v=5020da3105"></script>
     <script src="./js/kids-sound.js?v=6e07609f3a"></script>
     <script src="./js/kids-stamp.js?v=e98842c70e"></script>
-    <script src="./js/kids.js?v=9e690d1fd7"></script>
+    <script src="./js/kids.js?v=ee71322277"></script>
     <script src="./js/kids-touch.js?v=5055f67f14"></script>
     <script src="./js/native.js?v=f9c028118f"></script>
-    <script src="./js/main.js?v=beb84d0839"></script>
+    <script src="./js/main.js?v=cfa146329a"></script>
     <script src="./js/pocket.js?v=48fed42960"></script>
   </body>
 </html>

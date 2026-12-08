@@ -345,8 +345,17 @@ module.exports = async function consoleKit(page) {
 
   await close();
   await page.setViewportSize({ width: 1600, height: 900 });
+  // The up and down MOVE arrows of the editor have a menu of their two moves: a row, or an octave as SHIFT-click does.
+  await state(() => { const t = App.P.tracks.findIndex(x => x.kind === "syn"); App.P.tracks[t].clips[7] = [{ s: 0, n: 48, l: 2, v: 0.8, p: 1 }]; App.select(t, 7); App.commit(); App.refresh(); });
+  await page.locator('#ed [aria-label="Move one row down"]').click({ button: "right" });
+  assert.deepEqual(await page.locator(".mn .mn-i").evaluateAll(b => b.map(e => [e.firstChild.textContent, e.querySelector(".k")?.textContent || ""])), [["Move one row down", ""], ["Move an octave down", "SHIFT-CLICK"]]);
+  await menuItem("Move an octave down").click();
+  assert.equal(await state(() => App.P.tracks[App.P.sel.t].clips[7][0].n), 36, "the arrow's menu moves the clip an octave");
+  await page.locator('#ed [aria-label="Move one row down"]').click({ modifiers: ["Shift"] });
+  assert.equal(await state(() => App.P.tracks[App.P.sel.t].clips[7][0].n), 24, "as SHIFT-click on the arrow does");
+  await state(() => App.UI.closeMenu());
   await state(() => { App.P.name = "TO RESET"; App.commit(); App.file("new"); }); // never wait for the opener: a confirmation answers only when it closes
   await page.locator("dialog[open] .confirm-action").click();
   await page.waitForFunction(() => App.P.name === "UNTITLED" && !document.querySelector("dialog[open]"));
-  console.log("Console kit · object menus, pattern length, exclusive mute and solo, drags with outlined targets, console lists and number gestures in dialogs, columned menus");
+  console.log("Console kit · object menus, the MOVE arrows' octave, pattern length, exclusive mute and solo, drags with outlined targets, console lists and number gestures in dialogs, columned menus");
 };

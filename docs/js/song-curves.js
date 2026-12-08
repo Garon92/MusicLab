@@ -101,9 +101,9 @@
     const track=h("select",{"aria-label":"Automation track"},D.tracks.map((t,i)=>h("option",{value:i,text:App.pad2(i+1)+" "+t.name})));
     const target=h("select",{"aria-label":"Song automation target"},App.automationKeys.map(k=>h("option",{value:k,text:names[k]||k})));
     const canvas=h("canvas.song-curve-plot",{tabindex:0,role:"application","aria-label":"Song envelope. Click to add, drag a point, right-click to delete."});
-    const view=num("Visible steps",span,1,maxTime), pos=num("Point step",0,0,maxTime),level=num("Point value percent",50,0,100,.1), bend=num("Outgoing bend",0,-100,100);
+    const view=num("View · steps",span,1,maxTime), pos=num("Point · step",0,0,maxTime),level=num("Point value · %",50,0,100,.1), bend=num("Outgoing bend · %",0,-100,100);
     const mode=h("select",{"aria-label":"Outgoing interpolation"},[h("option",{value:"curve",text:"Ramp"}),h("option",{value:"hold",text:"Hold"})]);
-    const start=num("Range start step",0,0,maxTime),stop=num("Range end step",Math.min(App.spb(D),span),1,maxTime),repeat=num("Additional copies",1,1,31),scaled=num("Stretched length in steps",stop.value,1,maxTime);
+    const start=num("Range from · step",0,0,maxTime),stop=num("Range to · step",Math.min(App.spb(D),span),1,maxTime),repeat=num("Additional copies",1,1,31),scaled=num("Stretched length · steps",stop.value,1,maxTime);
     const status=h("output.arr-status",{role:"status"}), read=h("output.arr-status");
     const points=()=>D.songCurves[ti][key]||[];
     const set=ps=>{if(ps.length)D.songCurves[ti][key]=ps;else delete D.songCurves[ti][key];changed();};
@@ -117,11 +117,11 @@
       const ps=points(), active=picked==null?null:ps.find(p=>p.s===picked);
       g.fillStyle=App.C.r1;g.fillRect(0,0,w,ht);g.font="10px 'IBM Plex Mono',monospace";
       const n=App.Conductor.position(D,span).bar+1,stride=Math.max(1,Math.ceil(n/(w/68)));
-      for(let bar=0;bar<n;bar+=stride){const s=App.Conductor.barStart(D,bar);g.fillStyle=App.C.ln2;g.fillRect(x(s),4,1,ht-20);g.fillStyle=App.C.t2;if(x(s)<w-24)g.fillText("B"+(bar+1),x(s)+3,ht-4);}
+      for(let bar=0;bar<n;bar+=stride){const s=App.Conductor.barStart(D,bar);g.fillStyle=App.C.ln2;g.fillRect(x(s),4,1,ht-20);g.fillStyle=App.C.t2;const t="BAR "+(bar+1);if(x(s)+3+g.measureText(t).width<w)g.fillText(t,x(s)+3,ht-4);}
       if(ps.length){g.strokeStyle=App.C.t1;g.lineWidth=2;g.beginPath();for(let px=0;px<=w-18;px++){const yy=y(value(ps,span*px/(w-18)));if(px)g.lineTo(9+px,yy);else g.moveTo(9,yy);}g.stroke();}
       for(const p of ps){if(p.s>span)break;g.fillStyle=p.s===picked?App.C.am:App.C.t1;g.fillRect(x(p.s)-3,y(p.v)-3,7,7);}
       const at=s=>{const m=App.Conductor.position(D,s);return "bar "+(m.bar+1)+"."+(Math.floor(m.inside/m.beatSteps)+1)+"."+(m.inside%m.beatSteps+1);};
-      read.textContent=ps.length+" points · "+(active?at(active.s)+" (step "+active.s+") · "+(active.v*100).toFixed(1)+"%":"click to add a point");
+      read.textContent=ps.length+" points · "+(active?at(active.s)+" · step "+active.s+" · "+(active.v*100).toFixed(1)+"%":"click to add a point");
     }
     function focusPoint(p){picked=p?.s??null;if(p){pos.value=p.s;level.value=tidy(p.v*100);bend.value=tidy(p.bend*100);mode.value=p.hold?"hold":"curve";}
       App.UI.able(drop,picked!==null,points().length?"NO POINT SELECTED · CLICK ONE ON THE PLOT":"THIS LANE HAS NO POINT YET · CLICK THE PLOT TO ADD ONE");draw();}
@@ -171,11 +171,11 @@
       }catch(e){status.textContent=e.message;}
     }
     const drop=btn("Delete point","Remove the selected point · DELETE OR BACKSPACE ON THE PLOT DOES TOO",del);
-    host.append(row(field("Track",track),field("Target",target),field("Visible steps",view),read),canvas,
-      row(field("Step",pos),field("Value %",level),field("Shape",mode),field("Bend %",bend),
+    host.append(row(field("Track",track),field("Target",target),field("View · steps",view),read),canvas,
+      row(field("Point · step",pos),field("Value · %",level),field("Shape",mode),field("Bend · %",bend),
         btn("Set point","Add a point at this step, or move the selected one there · value, shape and bend of a selected point apply as they change",()=>{if([pos,level,bend].every(el=>el.reportValidity())){const p=parsePoint();span=Math.max(span,p.s);view.value=span;put(p,p.s);}}),drop),
-      row(field("Range from",start),field("To step",stop),field("Copies",repeat),btn("Repeat range","Repeat the range and shift later points",()=>range(true)),
-        field("Length",scaled),btn("Stretch range","Fit range to this many steps and shift later points",()=>range(false))),
+      row(field("From · step",start),field("To · step",stop),field("Copies",repeat),btn("Repeat range","Repeat the range and shift later points",()=>range(true)),
+        field("Length · steps",scaled),btn("Stretch range","Fit range to this many steps and shift later points",()=>range(false))),
       h("p.dlg-tip",{text:"A SONG LANE OVERRIDES ITS CLIP LANES"}),status);
     selectLane();requestAnimationFrame(draw);
     const observer=new ResizeObserver(()=>canvas.isConnected?draw():observer.disconnect());observer.observe(canvas);

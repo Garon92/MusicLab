@@ -45,8 +45,8 @@ module.exports = async function checkOperations(reference) {
     await operation("Notes","Velocity ramp");
     await target("custom");
     await dialog.getByRole("button",{name:"02 BASS",exact:true}).click();
-    await dialog.getByLabel("First attack (%)",{exact:true}).fill("20");
-    await dialog.getByLabel("Last attack (%)",{exact:true}).fill("80");
+    await dialog.getByLabel("First attack · %",{exact:true}).fill("20");
+    await dialog.getByLabel("Last attack · %",{exact:true}).fill("80");
     const noOverflow = await dialog.evaluate(el => el.scrollHeight <= el.clientHeight + 1 && el.scrollWidth <= el.clientWidth + 1);
     assert.ok(noOverflow,"Custom processing fits the smallest supported desktop");
     assert.equal(await page.evaluate(() => JSON.stringify(App.P)),original,"Preview must be non-destructive");
@@ -132,8 +132,8 @@ module.exports = async function checkOperations(reference) {
     const compound = await page.evaluate(() => JSON.stringify(App.P));
     await operation("Notes","Rhythmic accents");
     await dialog.getByLabel("Rhythm",{exact:true}).selectOption("backbeat");
-    await dialog.getByLabel("Blend (%)",{exact:true}).fill("50");
-    await dialog.getByLabel("Other velocity (%)",{exact:true}).fill("20");
+    await dialog.getByLabel("Blend · %",{exact:true}).fill("50");
+    await dialog.getByLabel("Other velocity · %",{exact:true}).fill("20");
     await apply();
     assert.deepEqual(await page.evaluate(() => App.P.tracks[0].clips[0].map(n=>n.v)),[.3,.3,.7,.8,.3,.7]);
     await page.getByRole("button",{name:"UNDO",exact:true}).click();
@@ -147,7 +147,7 @@ module.exports = async function checkOperations(reference) {
     });
     await operation("Notes","Rhythmic accents");
     await dialog.getByLabel("Rhythm",{exact:true}).selectOption("tresillo");
-    await dialog.getByLabel("Blend (%)",{exact:true}).fill("100");
+    await dialog.getByLabel("Blend · %",{exact:true}).fill("100");
     await apply();
     assert.deepEqual(await page.evaluate(() => App.P.tracks[0].clips[0].filter(n=>n.v===1).map(n=>n.s)),[0,6,12,16,22,28]);
     assert.deepEqual(errors,[]);

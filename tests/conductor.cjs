@@ -21,7 +21,7 @@ module.exports=async function conductor(main){
     await dlg.getByRole("button",{name:"Slot 02, pattern B"}).click();
     await dlg.getByRole("button",{name:"Slot 03, pattern C"}).click({modifiers:["Shift"]});
     await dlg.getByLabel("Section name").fill("Chorus");await dlg.getByRole("button",{name:"Name range"}).click();
-    await dlg.getByLabel("Insert position").selectOption("before");await dlg.getByLabel("Empty bars").fill("4");
+    await dlg.getByLabel("Insert position").selectOption("before");await dlg.getByLabel("Empty · bars").fill("4");
     await dlg.getByRole("button",{name:"Insert space"}).click();await dlg.getByRole("button",{name:"Apply arrangement"}).click();
     const shifted=await page.evaluate(()=>{
       const P=App.P;return [P.chain,P.arrangement.slots[1].steps,P.arrangement.sections[0],P.audio.regions.map(r=>[r.name,r.at,r.len,r.takes[0].offset]),

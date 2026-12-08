@@ -288,6 +288,56 @@ module.exports = async function kidsStorage(reference) {
     assert.equal(await older.evaluate(()=>App.KidsStore.read(0).name),"POCKET BAND");
     assert.deepEqual(await older.evaluate(()=>App.KidsStore.slots()[0].sounds),[]);
     assert.deepEqual(errors,[]);
-    console.log("Kids songbook · durable saves and overwrites, independent draft undo/redo, reversible shelf deletion, eight songs, multi-tab conflicts, streamed file and voice recovery");
+
+    // A browser that keeps nothing (site data turned off, some private windows) or has no room left: the band says so
+    // once when its desk shows, not "Akce se nepovedla" on every tap; the shelf says what to do instead; and a voice
+    // that cannot be kept says why. Every tap still plays.
+    const refusing={
+      blocked:()=>Object.defineProperty(window,"localStorage",{configurable:true,get(){throw new DOMException("The operation is insecure.","SecurityError");}}),
+      full:()=>{Storage.prototype.setItem=function(){throw new DOMException("The quota has been exceeded.","QuotaExceededError");};},
+    };
+    for(const [why,init] of Object.entries(refusing)){
+      const refused=await reference.context().browser().newContext({viewport:{width:1180,height:820}});
+      try {
+        await refused.addInitScript(init);
+        const p=await refused.newPage();p.on("pageerror",e=>errors.push(e.message));p.setDefaultTimeout(9000);
+        const said=[];await p.exposeFunction("bandSaid",text=>said.push(text));
+        await p.addInitScript(()=>document.addEventListener("DOMContentLoaded",()=>{
+          const watch=()=>{const f=document.querySelector(".kv-flash");if(!f)return setTimeout(watch,20);let last="";
+            new MutationObserver(()=>{const now=f.classList.contains("visible")?f.textContent:"";if(now && now!==last)bandSaid(now);last=now;}).observe(f,{attributes:true,childList:true,subtree:true});};
+          watch();
+        }));
+        const at=new URL(url.href);at.search="?kids";
+        await p.goto(at.href);
+        await p.waitForFunction(()=>App.Kids.active && document.querySelector("#kids-root .kv-cell"));
+        const word=why==="full"?"Písničky se neuloží: v prohlížeči je plno":"Písničky se neuloží: prohlížeč to nedovolí";
+        await p.waitForFunction(word=>document.querySelector(".kv-flash.visible")?.textContent===word,word);
+        for(let c=0;c<4;c++){await p.locator("#kids-root .kv-cell").nth(c).click();await p.waitForTimeout(120);}
+        assert.equal(await p.evaluate(()=>App.KidsMusic.grid(App.P,App.KidsMusic.part(App.P),0).flat().filter(Boolean).length),4,"every tap still writes its beat");
+        await p.locator('#kids-root [data-k="shelf"]').click();
+        await p.locator('#kids-root [data-k="save"]').click();
+        await p.waitForFunction(()=>/Stáhni si písničku, nebo ji pošli odkazem\./.test(document.querySelector('#kids-root [role="status"]')?.textContent||""));
+        assert.equal(await p.locator('#kids-root [role="status"]').first().textContent(),(why==="full"?"V prohlížeči je plno. ":"Prohlížeč nedovolí písničky uložit. ")+"Stáhni si písničku, nebo ji pošli odkazem.");
+        assert.deepEqual(said.filter(t=>t!==word),[],"nothing else was said: "+JSON.stringify(said));
+        // A recorded voice the browser cannot keep is not used, and the band says why.
+        await p.evaluate(why=>{
+          App.storeBuffer=async()=>{throw new DOMException("no",why==="full"?"QuotaExceededError":"InvalidStateError");};
+          const devices=navigator.mediaDevices;window.refusedVoice={devices};
+          Object.defineProperty(devices,"getUserMedia",{configurable:true,value:async()=>{
+            const ctx=App.E.ctx,osc=ctx.createOscillator(),gain=ctx.createGain(),out=ctx.createMediaStreamDestination();
+            osc.frequency.value=307;gain.gain.value=.28;osc.connect(gain).connect(out);osc.start();refusedVoice.osc=osc;return out.stream;
+          }});
+        },why);
+        await p.keyboard.press("Escape");await p.waitForTimeout(1300);
+        await p.locator('#kids-root [data-k="mic"]').click();
+        await p.waitForFunction(()=>App.KidsMusic.recording()==="recording" && App.KidsMusic.micLevel()>.1);
+        await p.waitForTimeout(400);
+        await p.locator('#kids-root [data-k="mic"]').click();
+        await p.waitForFunction(text=>document.querySelector(".kv-flash.visible")?.textContent===text,why==="full"?"Hlas se neuloží: v prohlížeči je plno":"Hlas se neuloží: prohlížeč to nedovolí");
+        await p.evaluate(()=>refusedVoice.osc.stop());
+      } finally {await refused.close();}
+    }
+    assert.deepEqual(errors,[]);
+    console.log("Kids songbook · durable saves and overwrites, independent draft undo/redo, reversible shelf deletion, eight songs, multi-tab conflicts, streamed file and voice recovery, storage refused or full said once");
   } finally { await context.close(); }
 };

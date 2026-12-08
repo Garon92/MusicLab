@@ -281,10 +281,17 @@
     };
     const pad=project.tracks[ti].kind==="kit" ? project.tracks[ti].kit.pads[n.n-36] : null;
     if (pad?.src===1 && pad.id && !App.samples.has(pad.id)) {
-      App.restoreSample(pad.id).then(()=>{if(App.samples.has(pad.id))play();})
-        .catch(()=>window.dispatchEvent(new Event("kids-audio-error")));
+      // A sound still on its way plays once when it comes, for the last tap, if that was a moment ago: taps that waited
+      // for it never sound all at once, as one loud pile.
+      const first=!arriving.has(pad.id);
+      arriving.set(pad.id,{play,at:performance.now()});
+      if (first) App.restoreSample(pad.id).then(()=>{
+        const last=arriving.get(pad.id);arriving.delete(pad.id);
+        if(last && App.samples.has(pad.id) && performance.now()-last.at<LATE)last.play();
+      }).catch(()=>{arriving.delete(pad.id);window.dispatchEvent(new Event("kids-audio-error"));});
     } else play();
   }
+  const arriving=new Map(),LATE=1500;
 
   // Soft hi-hat ticks a beat apart, the first a little louder: how fast a new speed is while the band is stopped. A newer
   // speed calls off the ticks of the last one that have not sounded yet.
@@ -400,8 +407,9 @@
       // A shelf project only gets its new reference after the audio is durable.
       let id;
       try { id = await App.storeBuffer("MY VOICE",buffer); }
-      catch {
-        if (capture === job) {capture=null;job.onState("idle","storage");}
+      catch (error) {
+        // The browser refuses to keep recordings (site data off, some private windows) or has no room left: said apart.
+        if (capture === job) {capture=null;job.onState("idle",error?.name==="QuotaExceededError"?"storageFull":"storage");}
         return;
       }
       if (capture !== job) return;

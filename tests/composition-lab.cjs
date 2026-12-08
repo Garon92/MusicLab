@@ -18,7 +18,7 @@ module.exports=async function compositionLab(reference){
     await cycles.getByLabel("Accent direction").selectOption("Reverse");
     await cycles.getByLabel("Gate steps").fill("20 80 45");
     await cycles.getByLabel("Gate phase").fill("1");
-    await cycles.getByLabel("Capture length in steps").fill("4");
+    await cycles.getByLabel("Capture length · steps").fill("4");
     await button("Audition",cycles).click();
     await page.waitForFunction(()=>!Array.from(document.querySelectorAll("dialog[open] button")).find(b=>b.textContent==="Capture last")?.disabled);
     await button("Capture last",cycles).click();
@@ -27,8 +27,8 @@ module.exports=async function compositionLab(reference){
     await page.evaluate(()=>{const P=App.P;P.name="CYCLE LAB";P.chain=[0,0];P.song=1;App.commit();App.refresh();});
     await button("ARRANGE…").click();const song=page.getByRole("dialog",{name:"Song arrangement"});
     await button("Song automation",song).click();
-    await song.getByLabel("Point value percent").fill("0");await song.getByLabel("Outgoing bend").fill("-100");await button("Set point",song).click();
-    await song.getByLabel("Point step").fill("32");await song.getByLabel("Point value percent").fill("100");await button("Set point",song).click();
+    await song.getByLabel("Point value · %").fill("0");await song.getByLabel("Outgoing bend · %").fill("-100");await button("Set point",song).click();
+    await song.getByLabel("Point · step").fill("32");await song.getByLabel("Point value · %").fill("100");await button("Set point",song).click();
     await button("Apply arrangement",song).click();
     const model=await page.evaluate(()=>{
       const P=App.P,curve=P.songCurves[1].vol,A=App.SongCurves,result={values:[0,8,16,24,32].map(s=>A.value(curve,s))};

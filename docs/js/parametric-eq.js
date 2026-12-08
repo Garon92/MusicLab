@@ -156,7 +156,7 @@
       const yDb=db=>(.5-clamp(db,-20,20)/40)*hh;
       cx.font="10px monospace";cx.lineWidth=1;
       for(const hz of [50,100,200,500,1000,2000,5000,10000]){
-        const x=xFrom(hz)*w;cx.strokeStyle=App.C.ln2;cx.beginPath();cx.moveTo(x,0);cx.lineTo(x,hh);cx.stroke();cx.fillStyle=App.C.t2;cx.fillText(hz>=1000?hz/1000+"k":String(hz),x+3,hh-4);
+        const x=xFrom(hz)*w;cx.strokeStyle=App.C.ln2;cx.beginPath();cx.moveTo(x,0);cx.lineTo(x,hh);cx.stroke();cx.fillStyle=App.C.t2;cx.fillText(hz>=1000?hz/1000+"K":String(hz),x+3,hh-4);
       }
       for(const db of [-12,0,12]){cx.strokeStyle=App.C.ln2;cx.beginPath();cx.moveTo(0,yDb(db));cx.lineTo(w,yDb(db));cx.stroke();}
       const m=active.measure();

@@ -92,7 +92,7 @@ module.exports=async function checkPerformance(reference){
     await d.getByLabel("Performance view").selectOption("take");
     await d.getByLabel("Event step").fill("1");await d.getByLabel("Event track").selectOption("2");await d.getByLabel("Event clip").selectOption("1");
     await d.getByRole("button",{name:"Add",exact:true}).click();
-    await d.getByLabel("Performance length in steps").fill("32");
+    await d.getByLabel("Take length · steps").fill("32");
     await d.getByRole("button",{name:"Apply take",exact:true}).click();
     await d.getByRole("button",{name:"Close",exact:true}).click();
     const result=await page.evaluate(async()=>{

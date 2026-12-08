@@ -94,7 +94,7 @@
       hd.len = UI.param(App.Mx.barsDef, lenFace, () => { App.Mx.sync(); sync(); }, { label: "LENGTH" });
       // A clip may loop on its own length, against the pattern. The launcher sets that too; here it is seen and reset.
       const loopFace = { get loop() { const P = App.P; return P.performance.loops[P.sel.t][P.sel.p]; }, set loop(v) { const P = App.P; P.performance.loops[P.sel.t][P.sel.p] = v; } };
-      hd.loop = UI.param({ k: "loop", l: "LOOP", name: "THIS CLIP'S OWN LOOP IN STEPS · PATTERN = AS LONG AS THE PATTERN · ANOTHER LENGTH TURNS IT AGAINST THE OTHER TRACKS", min: 0, max: 256, def: 0, int: 1, f: (v) => (v ? v + " ST" : "PATTERN") },
+      hd.loop = UI.param({ k: "loop", l: "LOOP", name: "THIS CLIP'S OWN LOOP IN STEPS · PATTERN = AS LONG AS THE PATTERN · ANOTHER LENGTH TURNS IT AGAINST THE OTHER TRACKS", min: 0, max: 256, def: 0, int: 1, f: (v) => (v ? v + (v === 1 ? " STEP" : " STEPS") : "PATTERN") },
         loopFace, () => { sync(); App.Mx.sync(); });
       hd.chord = UI.param(CHORD, pen, () => cv.focus({ preventScroll: true }));
       const face = {};
@@ -126,6 +126,10 @@
       const mover = (dir, name, dx, dy) => {
         const b = btn("", "MOVE " + name + " · THE SELECTED NOTES, OR THE WHOLE CLIP WHEN NOTHING IS SELECTED" + (dy ? " · SHIFT = OCTAVE" : " · WRAPS AROUND THE CLIP"), (e) => shiftNotes(dx, dy, e.shiftKey), "ar." + dir);
         b.setAttribute("aria-label", "Move " + name.toLowerCase());
+        // Up and down have a menu of the two moves: a finger, which has no SHIFT, holds the arrow for the octave.
+        const way = dy < 0 ? "up" : "down";
+        if (dy) b.oncontextmenu = () => UI.menu(b, [{ label: "Move one row " + way, value: 1, tip: "THE SELECTED NOTES, OR THE WHOLE CLIP, ONE ROW " + way.toUpperCase() },
+          { label: "Move an octave " + way, value: 12, key: "SHIFT-CLICK", tip: "THE SELECTED NOTES, OR THE WHOLE CLIP, AN OCTAVE " + way.toUpperCase() }], (v) => shiftNotes(0, dy, v === 12), { label: "Move" });
         return b;
       };
       hd.move = [mover("l", "ONE STEP EARLIER", -1, 0), mover("r", "ONE STEP LATER", 1, 0), mover("d", "ONE ROW DOWN", 0, 1), mover("u", "ONE ROW UP", 0, -1)];
@@ -174,7 +178,12 @@
       cv.addEventListener("pointercancel", cancelPointer);
       cv.addEventListener("lostpointercapture", cancelPointer);
       window.addEventListener("blur", () => { if (act) cancelGesture(); });
-      cv.addEventListener("pointerleave", () => { if (act) return; hov = null; rd.textContent = ""; UI.hint(null); later(); });
+      // A finger leaves the grid as it lifts: what it touched stays said, as under a mouse at rest, until it presses
+      // somewhere else.
+      const leave = () => { hov = null; rd.textContent = ""; UI.hint(null); later(); };
+      let kept = false;
+      cv.addEventListener("pointerleave", (e) => { if (act) return; if (e.pointerType === "touch") kept = true; else leave(); });
+      addEventListener("pointerdown", (e) => { if (kept && e.target !== cv) { kept = false; leave(); } }, true);
       cv.addEventListener("contextmenu", held);
       cv.addEventListener("dblclick", (e) => { if (!UI.touch) rename(e); }); // a finger drums on a pad's row; it renames from the pad's menu
       cv.addEventListener("wheel", (e) => {
@@ -255,12 +264,13 @@
       const dk = (k, l, name, min, max) => App.N(k, l, name, min, max, { k: 4, n: 16, r: 0 }[k], { int: 1 });
       const go = btn("", "WRITE THE RHYTHM · REPLACES THIS ROW", () => {
         UI.closeMenu();
-        const o = row();
+        const o = row(), N = Math.max(1, eu.n), K = Math.min(eu.k, N);
         edit((c) => {
-          const n = App.Live.length(c.P,c.ti,c.pi), N = Math.max(1, eu.n), K = Math.min(eu.k, N);
+          const n = App.Live.length(c.P,c.ti,c.pi);
           for (let i = c.clip.length - 1; i >= 0; i--) if (c.clip[i].n === o.n && c.clip[i].s < n) c.clip.splice(i, 1);
           for (let s = 0; s < n; s++) if ((((s % N) + eu.r) % N * K) % N < K) c.clip.push({ s, n: o.n, l: 1, v: pen.v, p: pen.p, ...(pen.r > 1 ? { r: pen.r } : {}) });
         });
+        UI.msg(K + " HITS IN " + N + " STEPS WRITTEN ON ROW " + o.label + (eu.r ? " · ROTATED " + eu.r : "") + " · UNDO REVERTS");
       });
       const lab = () => (go.textContent = "WRITE ROW " + row().label);
       lab();
@@ -833,7 +843,7 @@
       } else {
         const group = App.chordNotes(P, o.n, isKeys(T) ? chordSize() : 1).filter(n => n <= 127)
           .map(n => ({ s: m.step, n, l: Math.min(pen.l, G.steps - m.step), v: pen.v, p: pen.p, r: pen.r }));
-        begin(e, "size", { note: group[0], grp: group, old: originals(group), st0: m.step, created: true, ch: true });
+        begin(e, "size", { note: group[0], grp: group, old: originals(group), st0: m.step, created: true, ch: true, x0: m.x, y0: m.y, swipe: e.pointerType === "touch" && isKeys(T) });
         selection.clear();
         for (const nt of group) { clip.push(nt); hear(nt.n, nt.v); }
       }
@@ -902,6 +912,17 @@
       if (act.mode === "lane") { if (m.zone === "lane") setLane(m); }
       else if (act.mode === "box") box(m);
       else if (act.mode === "erase") { erase(m); updateSelection(); }
+      else if (act.mode === "size" && act.swipe && !(act.went ||= m.step !== act.st0) && Math.abs(m.y - act.y0) > Math.max(G.rh, 16 * D) && Math.abs(m.y - act.y0) > Math.abs(m.x - act.x0)) {
+        // A finger that slides up or down from the note it has just drawn, before it stretches it, is after other
+        // rows: the note goes, and the rows follow the finger as they follow the wheel.
+        const { P, T } = ctx(), { y0 } = act;
+        cancelGesture(false); begin(e, "scroll", { y0, from: viewStart(pitchList(P, T), T.lo, G.rows || ROWS) });
+        move(e); return;
+      } else if (act.mode === "scroll") {
+        const { P, T } = ctx(), pitches = pitchList(P, T), count = G.rows || ROWS;
+        T.lo = pitches[clamp(act.from + Math.round((m.y - act.y0) / G.rh), 0, Math.max(0, pitches.length - count))];
+        hov = null; App.touch();
+      }
       else if (act.mode === "size") {
         let delta = m.step - act.st0; act.drawn = delta !== 0;
         if (act.created && delta) delta = Math.max(1, m.step - act.note.s + 1) - act.old.get(act.note).l;
@@ -953,7 +974,7 @@
         const label=rule ? "   "+(rule.every>1?"PASS "+rule.phase+"/"+rule.every:"")+(rule.fill===1?" FILL":rule.fill===-1?" NO FILL":""):"";
         const under = clip.find(nt => nt.n === o.n && nt.s <= s && s < nt.s + nt.l), late = under?.off ? "   " + (under.off > 0 ? "+" : "") + Math.round(under.off * 15000 / P.bpm) + " MS OFF THE GRID" : "";
         rd.textContent = where + "   " + o.label + (chordTxt ? "   " + chordTxt : "")+label+late;
-        UI.hint(tool === "select" ? "DRAG EMPTY SPACE = SELECT · SHIFT-CLICK = ADD / REMOVE · DRAG NOTES = MOVE · CTRL/CMD D = DUPLICATE" : "CLICK = NOTE · DRAG RIGHT = LENGTH · SHIFT-CLICK = SELECT · DRAG NOTE = MOVE · NOTE END = RESIZE · RIGHT-CLICK = DELETE");
+        UI.hint(tool === "select" ? "DRAG EMPTY SPACE = SELECT · SHIFT-CLICK = ADD / REMOVE · DRAG NOTES = MOVE · CTRL/CMD D = DUPLICATE" : "CLICK = NOTE · DRAG RIGHT = LENGTH · SHIFT-CLICK = SELECT · DRAG NOTE = MOVE · NOTE END = RESIZE · RIGHT-CLICK = DELETE" + (UI.touch && isKeys(ctx().T) && !App.Pocket?.on() ? " · SLIDE UP OR DOWN = SCROLL PITCH" : "")); // a phone's line has no room for it: VIEW and FIND say it there
       }
       later();
     }

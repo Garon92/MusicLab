@@ -448,10 +448,15 @@
     const allow=document.documentElement.classList.contains("android")?"v nastavení aplikace":"v prohlížeči";
     const messages={linked:["share","Písnička z odkazu je otevřená"],kept:["shelf","Rozdělaná písnička je na poličce"],updated:["shelf","Změny jsou uložené na poličce"],gone:["trash","Smazaná písnička odešla"],saved:["star","Písnička uložena"],restored:["shelf","Písnička je zpátky"],recorded:["mic","Hlas nahrán"],
       downloaded:["download","Písnička je stažená"],downloadFailed:["warn","Stažení se nepovedlo"],error:["warn","Akce se nepovedla"],badLink:["share","Odkaz na písničku je neúplný"],
-      micError:["mic","Mikrofon není dostupný"],micDenied:["mic","Mikrofon je zakázaný: povol ho "+allow],quiet:["mic","Nebyl slyšet žádný hlas"]};
+      micError:["mic","Mikrofon není dostupný"],micDenied:["mic","Mikrofon je zakázaný: povol ho "+allow],quiet:["mic","Nebyl slyšet žádný hlas"],
+      // Storage the browser refuses (site data off, some private windows) or that is full: the songs or the voice stay only
+      // until the page closes. The shelf says what to do instead (updateShelfStatus).
+      storageBlocked:["warn","Písničky se neuloží: prohlížeč to nedovolí"],storageFull:["warn","Písničky se neuloží: v prohlížeči je plno"],
+      voiceBlocked:["mic","Hlas se neuloží: prohlížeč to nedovolí"],voiceFull:["mic","Hlas se neuloží: v prohlížeči je plno"],
+      unloaded:["warn","Kapela se nenačetla celá: otevři ji znovu"]};
     const [mark,message]=type==="erased"?["erase","Vymazáno · "+subject]:type==="seated"?["chair","Sedí: "+subject]:type==="standing"?["play","Hraje: "+subject]:type==="onlyOne"?["chair","Teď jen "+subject+"!"]:type==="startFrom"?["play","Přehrát začne od "+subject+". místa"]:type==="copied"?["copy","Dílek "+subject[0]+" je zkopírovaný do "+subject[1]]:type==="missing"?["warn",subject]:type==="emptyPiece"?["copy","Dílek "+subject+" je prázdný"]:messages[type]||["check","Hotovo"];
     const named={kept:"Rozdělaná písnička je na poličce: ",updated:"Změny jsou uložené: "}[type]; // which song went where
-    const bad=["error","micError","micDenied","quiet","badLink","downloadFailed","missing"].includes(type),long=bad||type==="kept"||type==="updated"||type==="gone";
+    const bad=["error","micError","micDenied","quiet","badLink","downloadFailed","missing","storageBlocked","storageFull","voiceBlocked","voiceFull","unloaded"].includes(type),long=bad||type==="kept"||type==="updated"||type==="gone";
     toast.innerHTML=icon(mark);const words=element("span","",toast);words.textContent=named&&subject?named+subject:message;
     if(named&&subject){toast.style.whiteSpace="nowrap";if(toast.scrollWidth>toast.clientWidth+1)words.textContent=message;toast.style.whiteSpace="";}
     toast.classList.toggle("bad",bad);toast.classList.remove("visible");
@@ -647,6 +652,9 @@
     // A note is cleared by every message after it, so while there is one it is the latest thing said.
     if(shelfNote?.page===pageKind)({text:next,link}=shelfNote);
     else if(model.feedback==="error")next="Písničky se nepodařilo změnit.";
+    // Where the browser keeps nothing, the song can still leave as a file or a link; where it is full, an old song can go.
+    else if(model.feedback==="storageBlocked" || model.feedback==="storageFull")next=(model.feedback==="storageFull"?"V prohlížeči je plno. ":"Prohlížeč nedovolí písničky uložit. ")+
+      (model.feedback==="storageFull" && model.shelf?.some(Boolean)?"Smaž starou písničku, nebo si tuhle stáhni.":"Stáhni si písničku, nebo ji pošli odkazem.");
     else if(model.feedback==="downloadFailed")next="Stažení se nepovedlo.";
     else if(model.downloading)next="Připravuji zvuk…";
     else if(model.feedback==="restored")next="Písnička je zpátky.";

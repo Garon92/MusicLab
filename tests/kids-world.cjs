@@ -2,6 +2,104 @@
 const assert=require("node:assert/strict");
 const fs=require("node:fs/promises");
 
+// A first visit in a fresh browser, as a walk through loading, offline and error states found it wanting: a song link
+// opened its desk before the link's sounds had come; one sound that hung kept the band behind its dots for good; taps
+// on a sound still on its way sounded all at once when it came; sounds that did not come for want of a connection asked
+// for taps that could not help; and a script that did not come left both faces empty with nothing said.
+async function firstVisits(browser,reference,errors,code){
+  const base=new URL(reference.url());base.search="";base.hash="";
+  const visit=async(address,setup,waitUntil="load")=>{
+    const context=await browser.newContext({viewport:{width:1180,height:820}}),p=await context.newPage();
+    p.on("pageerror",e=>errors.push(e.message));p.setDefaultTimeout(9000);
+    if(setup)await setup(p);
+    await p.goto(address,{waitUntil});
+    return {context,p};
+  };
+  const shown=p=>p.evaluate(()=>!document.getElementById("kids-root").hidden && !!document.querySelector("#kids-root .kv-cell"));
+  const holding=async(p,sounds)=>{
+    const held=[];let open=false;
+    // fallback, not continue: a request let go here goes on to whatever serves the page (a runner may route it).
+    await p.route(sounds,r=>open?r.fallback():held.push(r));
+    return async()=>{open=true;for(const r of held.splice(0))await r.fallback();};
+  };
+  const space=/audio\/kids\/(laser|ufo|robot|rocket|star|radar)\.wav/;
+  // A song link of the space collection: its desk waits behind the dots until those sounds are in, then opens the song.
+  {
+    let release;
+    const {context,p}=await visit(base.href+"#s"+code,async p=>{release=await holding(p,space);});
+    try {
+      await p.waitForFunction(()=>window.App?.Kids?.active);await p.waitForTimeout(1500);
+      assert.deepEqual([await shown(p),await p.evaluate(()=>App.KidsWorld.loaded(7))],[false,false],"the link's desk waits for the link's sounds");
+      await release();
+      await p.waitForFunction(()=>!document.getElementById("kids-root").hidden && document.querySelector("#kids-root .kv-cell"),null,{timeout:20000});
+      assert.equal(await p.evaluate(()=>App.KidsWorld.loaded(7)),true,"the desk of a link opens with the link's sounds in");
+      await p.waitForFunction(()=>App.P.name==="VESMÍR");
+    } finally {await context.close();}
+  }
+  // A cow that never comes: after ten seconds the desk is there all the same, the farm faded on its card. Five taps on
+  // the cow's pad while it is on its way sound once at most when it comes, not as one loud pile.
+  {
+    let release;
+    const {context,p}=await visit(base.href+"?kids",async p=>{release=await holding(p,/audio\/kids\/cow\.wav/);});
+    try {
+      await p.waitForFunction(()=>window.App?.Kids?.active);await p.waitForTimeout(3000);
+      assert.equal(await shown(p),false,"a hung sound keeps the dots for a while");
+      await p.waitForFunction(()=>!document.getElementById("kids-root").hidden && document.querySelector("#kids-root .kv-cell"),null,{timeout:15000});
+      assert.equal(await p.locator('#kids-root [data-k="track"][data-index="4"]').evaluate(b=>b.classList.contains("arriving")),true,"the desk shows with the farm still on its way");
+      const cow=p.locator("#kids-root .kv-row-pad").first();
+      for(let i=0;i<5;i++){await cow.click();await p.waitForTimeout(90);}
+      await release();
+      const most=await p.evaluate(async()=>{
+        const until=performance.now()+4000;let most=0;
+        while(performance.now()<until){most=Math.max(most,App.E?.voices.length||0);await new Promise(r=>setTimeout(r,15));if(App.KidsWorld.loaded(0) && performance.now()>until-2500)break;}
+        return most;
+      });
+      assert.ok(most<=1,"taps on a sound on its way never sound together: "+most+" voices");
+    } finally {await context.close();}
+  }
+  // Offline: the sounds that did not come say that they come once connected, and they do when the device is back.
+  {
+    const {context,p}=await visit(base.href+"?kids",p=>p.route(/\/audio\/kids\//,r=>r.abort()));
+    try {
+      await p.waitForFunction(()=>!document.getElementById("kids-root").hidden && document.querySelector("#kids-root .kv-cell"),null,{timeout:15000});
+      await p.waitForFunction(()=>App.KidsWorld.missing(0));
+      await p.evaluate(()=>Object.defineProperty(navigator,"onLine",{configurable:true,get:()=>false}));
+      await p.waitForTimeout(1300); // the word about the sounds at the start passes first
+      await p.locator('#kids-root [data-k="track"][data-index="4"]').click();
+      await p.waitForFunction(()=>document.querySelector(".kv-flash.visible")?.textContent==="Zvuky sady Farma se nenačetly: chybí internet. Přijdou, až se připojíš.");
+      await p.unroute(/\/audio\/kids\//);
+      await p.evaluate(()=>{delete navigator.onLine;window.dispatchEvent(new Event("online"));});
+      await p.waitForFunction(()=>App.KidsWorld.groups.every((_,g)=>App.KidsWorld.loaded(g)),null,{timeout:20000});
+    } finally {await context.close();}
+  }
+  // A script that did not come: the console's status line and the band's paper say so, in the face's own words.
+  const before=errors.length;
+  for(const [blocked,address] of [[/\/js\/main\.js/,base.href],[/\/js\/main\.js/,base.href+"?kids"],[/\/js\/kids-view\.js/,base.href+"?kids"]]){
+    const {context,p}=await visit(address,p=>p.route(blocked,r=>r.abort()));
+    try {
+      await p.waitForLoadState("load");await p.waitForTimeout(400);
+      const said=await p.evaluate(()=>[document.documentElement.classList.contains("unloaded"),getComputedStyle(document.querySelector("#st .st-m"),"::before").content,
+        document.getElementById("kids-root").hidden?getComputedStyle(document.body,"::before").content:getComputedStyle(document.getElementById("kids-band"),"::before").content]);
+      assert.deepEqual(said,[true,'"MUSICLAB DID NOT LOAD WHOLE · CHECK THE CONNECTION AND RELOAD THE PAGE"',
+        address.includes("kids")?'"Kapela se nenačetla celá. Zkontroluj internet a otevři ji znovu."':"none"],"a script that did not come is said: "+blocked);
+    } finally {await context.close();}
+  }
+  errors.splice(before); // the pages without their scripts fail as they must
+  // While the console's scripts come, its status line says it is loading and its frame shows no slab of grid lines.
+  {
+    let release;
+    const {context,p}=await visit(base.href,async p=>{release=await holding(p,/\/js\/main\.js/);},"commit");
+    try {
+      await p.waitForFunction(()=>document.querySelector("#st .st-m"));
+      assert.deepEqual(await p.evaluate(()=>[getComputedStyle(document.querySelector("#st .st-m"),"::before").content,getComputedStyle(document.querySelector(".find-console")).display,
+        getComputedStyle(document.getElementById("sg")).backgroundColor===getComputedStyle(document.getElementById("ed")).backgroundColor]),['"LOADING THE CONSOLE"',"none",true]);
+      await release();
+      await p.waitForFunction(()=>document.querySelector("#ed canvas"));
+      assert.deepEqual(await p.evaluate(()=>[getComputedStyle(document.querySelector("#st .st-m"),"::before").content,getComputedStyle(document.querySelector(".find-console")).display]),["none","flex"]);
+    } finally {await context.close();}
+  }
+}
+
 module.exports=async function kidsWorld(reference){
   const browser=reference.context().browser(), context=await browser.newContext({viewport:{width:1280,height:720}});
   const page=await context.newPage(), errors=[];
@@ -179,7 +277,11 @@ module.exports=async function kidsWorld(reference){
     });
     assert.ok(view,"selection of a paired source survives undo without adding a checkpoint");
     assert.deepEqual(errors,[]);
-    console.log("Sound library · 48 distinct one-shots, 8 independently editable sample banks, 16-pad MIDI, streaming project/ID collision, offline shelf · peak "+
+    await firstVisits(browser,reference,errors,await page.evaluate(()=>{
+      const M=App.KidsMusic,P=M.newProject();M.edit(P,11,0,0,0);M.edit(P,11,0,2,4);P.name="VESMÍR";return App.KidsLink.encode(P);
+    }));
+    assert.deepEqual(errors,[]);
+    console.log("Sound library · 48 distinct one-shots, 8 independently editable sample banks, 16-pad MIDI, streaming project/ID collision, offline shelf, first visits (a link's sounds, a hung sound, late taps, offline, scripts that did not come) · peak "+
       summary.peak.toFixed(4)+" RMS "+summary.rms.toFixed(4));
   } finally {await context.close();}
 };

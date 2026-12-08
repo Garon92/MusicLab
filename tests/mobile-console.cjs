@@ -7,7 +7,8 @@
    wheel or ESC, and FIND gives the finger's way. A value takes a sideways slide, so a swipe up or down scrolls the panel; a
    double tap renames a track; the row names play and record with REC; held, M and S, SELECT, a pad and an ARRANGE slot
    offer what a key does with a mouse; the whole song fits the screen and a slot moves to the other row; the status line
-   keeps its words whole.
+   keeps its words whole. On a pitched track a slide up or down from an empty step scrolls the rows.
+   A tablet gets the whole console, played the same way: see the end.
    Touches go through the DevTools protocol in Chromium (real touch input, holds and slides); other engines tap only. */
 "use strict";
 const assert = require("node:assert/strict");
@@ -23,9 +24,9 @@ module.exports = async function mobileConsole(reference) {
   const url = new URL(reference.url()); url.search = ""; url.hash = "";
   const seen = [];
 
-  async function phone([width, height], upright = false) {
+  async function phone([width, height], upright = false, scale = 3) {
     const viewport = upright ? { width: height, height: width } : { width, height };
-    const context = await browser.newContext({ viewport, deviceScaleFactor: 3, hasTouch: true, ...(engine !== "firefox" && { isMobile: true }), acceptDownloads: true });
+    const context = await browser.newContext({ viewport, deviceScaleFactor: scale, hasTouch: true, ...(engine !== "firefox" && { isMobile: true }), acceptDownloads: true });
     const page = await context.newPage(), errors = [];
     page.on("pageerror", (e) => errors.push(e.message));
     page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
@@ -52,6 +53,12 @@ module.exports = async function mobileConsole(reference) {
       slide: async (x, y, dx, dy, rest = 0) => {
         await touch("touchStart", [[x, y]]); if (rest) await page.waitForTimeout(rest);
         for (let i = 1; i <= 12; i++) { await touch("touchMove", [[x + (dx * i) / 12, y + (dy * i) / 12]]); await page.waitForTimeout(16); }
+        await touch("touchEnd", []); await page.waitForTimeout(60);
+      },
+      // A quick tap that wanders a few pixels before it lifts, well inside the hold's half second.
+      wobble: async (x, y, dx, dy) => {
+        await touch("touchStart", [[x, y]]);
+        for (let i = 1; i <= 3; i++) await touch("touchMove", [[x + (dx * i) / 3, y + (dy * i) / 3]]);
         await touch("touchEnd", []); await page.waitForTimeout(60);
       },
     };
@@ -291,6 +298,16 @@ module.exports = async function mobileConsole(reference) {
         await page.evaluate(() => App.undo());
         await finger.press(page.locator("#ed .bt", { hasText: /^DRAW$/ }));
 
+        // On a pitched track a slide down from an empty step brings higher rows in, a slide up lower ones; no note stays.
+        await page.evaluate(() => App.select(1, 5));
+        const rows = () => page.evaluate(() => [App.P.tracks[1].lo, App.P.tracks[1].clips[5].length]);
+        const [low] = await rows(), from = await page.evaluate(() => App.Ed.cellAt(9, 1)), row = await page.evaluate(() => App.Ed.cellAt(9, 2).y - App.Ed.cellAt(9, 1).y);
+        await finger.slide(from.x, from.y, 0, 3 * row);
+        assert.deepEqual(await rows(), [low + 3, 0], "a slide down scrolls three rows up the scale and draws nothing" + at);
+        await finger.slide(from.x, from.y + 3 * row, 0, -3 * row);
+        assert.deepEqual(await rows(), [low, 0], "and a slide up scrolls them back" + at);
+        await page.evaluate(() => App.select(0, 0));
+
         // ARRANGE: a slot's menu ends a range at it, as SHIFT-click does.
         await page.evaluate(() => { for (const p of [0, 1, 2, 3]) App.Song.insert(App.P.chain.length, p); });
         await finger.press(page.locator('#pk-rail [data-view="song"]'));
@@ -331,6 +348,82 @@ module.exports = async function mobileConsole(reference) {
     } finally { await context.close(); }
   }
 
+  // A tablet gets the whole console, played by finger. A dialog opened by a tap says what it is for, and its × is a
+  // finger's size; pitch rows and menu choices are a finger high. With touch input: a grip is carried by one finger (the
+  // browser took that slide to pan the page and cancelled the drag), a tap that wobbles is still a tap, a held control
+  // reads its hint over the last message, the grid's readout stays after the finger lifts, a slide up or down from an
+  // empty step scrolls the rows and draws nothing, and a held MOVE arrow moves an octave.
+  {
+    const size = [1180, 820], at = " on a tablet at " + size.join(" × ");
+    const { context, page, errors, finger, center } = await phone(size, false, 2);
+    try {
+      assert.equal(await page.evaluate(() => document.documentElement.classList.contains("pocket")), false, "a tablet gets the whole console" + at);
+      await page.evaluate(() => { const c = App.P.tracks[0].clips[0]; for (const s of [0, 4, 8, 12]) c.push({ s, n: 36, l: 1, v: 0.8, p: 1 }); App.commit(); App.refresh(); });
+      await finger.press(page.locator("#mx .bt", { hasText: "BATCH EDIT…" }));
+      await page.waitForSelector("dialog[open]");
+      const [strip, purpose, x] = await page.evaluate(() => {
+        const d = document.querySelector("dialog[open]"), b = d.querySelector(".dlg-x").getBoundingClientRect();
+        return [d.dataset.st, App.UI.fingers([...d.querySelectorAll(".dlg-tip")].map((n) => n.textContent.trim()).filter(Boolean).join(" · ")), [b.width, b.height]];
+      });
+      assert.equal(strip, purpose, "a dialog opened by a tap says what it is for, not what its first field is" + at);
+      assert.ok(x[0] >= 44 && x[1] >= 36, "its × is a finger's size" + at + ": " + x.join(" × "));
+      await finger.press(page.locator("dialog[open] .dlg-x"));
+      assert.equal(await page.locator("dialog[open]").count(), 0, "and a tap on it closes the dialog" + at);
+      await page.evaluate(() => App.select(1, 1));
+      const [rows, high] = await page.evaluate(() => [App.Ed.rows(), App.Ed.cellAt(0, 1).y - App.Ed.cellAt(0, 0).y]);
+      assert.ok(rows >= 12 && high >= 19, "pitch rows are a finger high, twelve or more in view" + at + ": " + rows + " of " + high.toFixed(1) + " px");
+
+      if (chromium) {
+        const sel = () => page.evaluate(() => App.P.sel.t + "/" + App.P.sel.p);
+        // One finger carries a clip to a cell and a letter to the song row: nothing pans, nothing cancels.
+        const [ax, ay] = await center(page.locator("#mx .cl").nth(0)), [bx, by] = await center(page.locator("#mx .cl").nth(1));
+        await finger.slide(ax, ay, bx - ax, by - ay);
+        assert.equal(await page.evaluate(() => App.P.tracks[0].clips[1].length), 4, "a clip dragged by a finger is copied" + at);
+        const [lx, ly] = await center(page.locator("#mx .mx-p b").nth(0)), [sx, sy] = await center(page.locator("#mx .sl").nth(0));
+        await finger.slide(lx, ly, sx - lx, sy - ly);
+        assert.equal(await page.evaluate(() => App.P.chain.join()), "0", "a letter dragged by a finger joins the song" + at);
+        // A tap that wanders 8 px is a tap, not a drag that lands where it began.
+        await page.evaluate(() => App.select(2, 2));
+        await finger.wobble(ax, ay, 7, 4);
+        assert.deepEqual([await sel(), await page.locator(".gh").count()], ["0/0", 0], "a wobbling tap selects the clip" + at);
+        // Held, a control without a menu says what it does, even right after a message.
+        await finger.press(page.locator("#mx .mx-b.m").nth(1));
+        assert.equal(await said(page), "02 BASS MUTED");
+        await finger.hold(...(await center(page.locator("#ed .bt", { hasText: "CYCLES…" }))));
+        assert.deepEqual(await page.evaluate(() => [document.querySelector(".st-m").textContent, document.querySelector(".st-h").textContent]), ["", "INDEPENDENT PITCH, ACCENT AND GATE CLOCKS · AUDITION AND PRINT"], "a held control reads its hint over the last message" + at);
+        await finger.press(page.locator("#mx .mx-b.m").nth(1));
+        // The grid: a tapped step keeps its readout and hint once the finger lifts, until it presses elsewhere.
+        await page.evaluate(() => App.select(1, 1));
+        const cell = await page.evaluate(() => App.Ed.cellAt(2, 4));
+        await finger.tap(cell.x, cell.y);
+        const read = () => page.evaluate(() => [document.querySelector("#ed .rd").textContent, document.querySelector(".st-h").textContent]);
+        const [readout, hint] = await read();
+        assert.ok(readout && /SLIDE UP OR DOWN = SCROLL PITCH$/.test(hint), "the readout and the grid's hint stay after the finger lifts" + at + ": " + readout + " | " + hint);
+        await finger.press(page.locator("#ed .ed-tools .tg").first());
+        assert.ok(!(await read())[0], "and go when it presses elsewhere" + at);
+        // A slide down from an empty step brings higher rows in, a slide up lower ones; no note is drawn on the way.
+        const lo = () => page.evaluate(() => [App.P.tracks[1].lo, App.P.tracks[1].clips[1].length]), [low, notes] = await lo();
+        const from = await page.evaluate(() => App.Ed.cellAt(10, 2));
+        await finger.slide(from.x, from.y, 0, 4 * high);
+        assert.deepEqual(await lo(), [low + 4, notes], "a slide down scrolls four rows and draws nothing" + at);
+        await finger.slide(from.x, from.y + 4 * high, 0, -4 * high);
+        assert.deepEqual(await lo(), [low, notes], "a slide up scrolls them back" + at);
+        // The MOVE arrows' menu: one row, or an octave, which a finger cannot reach with SHIFT.
+        await page.evaluate(() => { App.P.tracks[1].clips[1] = [{ s: 0, n: 48, l: 2, v: 0.8, p: 1 }]; App.commit(); App.refresh(); });
+        await finger.hold(...(await center(page.locator('#ed [aria-label="Move one row up"]'))));
+        assert.deepEqual(await menu(page), ["Move one row up", "Move an octave up"], "a held up arrow offers the octave" + at);
+        assert.ok(await page.evaluate(() => [...document.querySelectorAll(".mn .mn-i")].every((b) => b.getBoundingClientRect().height >= 40)), "menu choices are a finger high" + at);
+        await finger.press(page.locator(".mn .mn-i", { hasText: "octave" }));
+        assert.deepEqual([await page.evaluate(() => App.P.tracks[1].clips[1][0].n), await said(page)], [60, "CLIP 02/B UP 12 ST · AN OCTAVE · UNDO REVERTS"], "the clip went up an octave" + at);
+        const [heard, mouse] = await page.evaluate((re) => [window.saidToFinger.size, [...window.saidToFinger].filter((t) => new RegExp(re, "i").test(t))], DESK.source);
+        assert.ok(heard > 5, "the tablet's words were heard" + at + ": " + heard);
+        assert.deepEqual(mouse, [], "every hint and message seen speaks to a finger" + at);
+      }
+      assert.deepEqual(errors, [], "no page errors" + at);
+      seen.push("tablet " + size.join("×"));
+    } finally { await context.close(); }
+  }
+
   // Upright, the console asks to be turned and keeps the way to the band; the desktop console has no pocket layout.
   {
     const { context, page } = await phone(PHONES[0], true);
@@ -341,5 +434,6 @@ module.exports = async function mobileConsole(reference) {
   }
   assert.equal(await reference.evaluate(() => document.documentElement.classList.contains("pocket") || !!document.querySelector("#pk-rail")?.getClientRects().length), false, "the console on a desktop is untouched");
   console.log("Mobile console · " + seen.join(", ") + " · " + engine + (chromium ? " touch: taps, holds and slides" : " taps") + " · six panels from the rail, a tapped beat heard, a slid level, held menus, full-screen dialogs, back, saved and exported, upright notice" +
-    " · a finger's words, a tapped row recorded" + (chromium ? ", a swipe that scrolls, a double-tap rename, M S SELECT pad and slot menus, a slot to the other row" : ""));
+    " · a finger's words, a tapped row recorded" + (chromium ? ", a swipe that scrolls, a double-tap rename, M S SELECT pad and slot menus, a slot to the other row, rows slid on the grid" : "") +
+    " · the tablet's whole console: a dialog's purpose and ×, pitch rows" + (chromium ? ", grips carried, a wobbling tap, a held hint, the kept readout, rows slid, the octave menu" : ""));
 };

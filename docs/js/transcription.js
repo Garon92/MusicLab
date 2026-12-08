@@ -118,8 +118,8 @@
       const el=h("select",{"aria-label":label},items.map(([v,text])=>h("option",{value:v,text})));
       el.value=val;el.onchange=()=>fn(+el.value);return field(label,el);
     }
-    const startBox=number("Start in region (s)",0,0,total,"any",v=>{from=v;invalidate();});
-    const endBox=number("End in region (s)",to,0,total,"any",v=>{to=v;invalidate();});
+    const startBox=number("Start in region · s",0,0,total,"any",v=>{from=v;invalidate();});
+    const endBox=number("End in region · s",to,0,total,"any",v=>{to=v;invalidate();});
     const scan=btn("Analyze range","Detect the pitch and duration of one note at a time",scanRange);
     const print=btn("Insert notes","Commit the reviewed melody to the destination clip",apply,"confirm-action");
     const details=h("output.ast-status",{role:"status"});

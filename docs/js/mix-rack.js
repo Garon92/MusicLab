@@ -127,7 +127,7 @@
         !s.lfoBeats && field("Mod LFO rate · Hz",number("LFO rate",s.lfoRate,.02,30,.01,v => { s.lfoRate=v; change(); },1)));
       const list = h("div.rack-list");
       const src = [...macroIds.map((id,j) => [id,macroLabel(ti,j)]),["lfo","LFO"],["velocity","Last velocity"],...sourceOptions()];
-      const heading = h("div.rack-route.rack-labels",null,...["Source","Destination","Start %","End %",""].map(text => h("span",{text})));
+      const heading = h("div.rack-route.rack-labels",null,...["Source","Destination","Start · %","End · %",""].map(text => h("span",{text})));
       if (s.routes.length) list.append(heading);
       s.routes.forEach((r,j) => {
         const write = (key,val) => { r[key]=val; change(); };
@@ -167,7 +167,7 @@
       const physical = v => filter ? Math.round(30*600**v) : shelf ? Math.round((v*30-15)*10)/10 : db ? -Math.round(48*v) : Math.round(v*100);
       const normalized = x => filter ? Math.log(x/30)/Math.log(600) : shelf ? (x+15)/30 : db ? -x/48 : x/100;
       inserts.append(h("div.rack-insert",null,enabled,h("span",{text:(j+1)+" · "+types[f.type]}),
-        number("Insert "+(j+1)+" "+label,physical(f.value),Math.min(physical(0),physical(1)),Math.max(physical(0),physical(1)),shelf ? .1 : 1,
+        number("Insert "+(j+1)+" · "+label,physical(f.value),Math.min(physical(0),physical(1)),Math.max(physical(0),physical(1)),shelf ? .1 : 1,
           v => {f.value=normalized(v); change();},physical(.5)),h("small",{text:label}),up,down,
         btn("×","Remove insert "+(j+1),e => {const dlg=e.currentTarget.closest("dialog"); chain.splice(j,1); change(); draw();
           App.Workspace.tell(dlg,"INSERT "+(j+1)+" REMOVED · "+types[f.type].toUpperCase()+" · "+chain.length+" LEFT");})));
@@ -193,7 +193,7 @@
           name.value = c.name = name.value.trim().slice(0,20) || "BUS "+(i+1);
           controls.querySelector('option[value="'+path+'"]').textContent=c.name; change();
         };
-        controls.append(field("Bus name",name),field("Level %",number("Bus level",Math.round(c.level*100),0,100,1,v => {c.level=v/100; change();},100)));
+        controls.append(field("Bus name",name),field("Level · %",number("Bus level",Math.round(c.level*100),0,100,1,v => {c.level=v/100; change();},100)));
       }
       controls.append(btn("Scenes…","Capture or morph selected device and mix settings",() => App.Scenes.open(isTrack?i:8+i)));
       const split=c.split;
@@ -219,7 +219,7 @@
       const side = h("div.rack-row",null,field("Key input",select("Sidechain key",[["off","Off"],...sourceOptions()],c.key,v => {c.key=v; change(); draw();})),
         field("Threshold · dB",number("Sidechain threshold",c.threshold,-60,0,.5,v => {c.threshold=v; change();},-30)),
         field("Ratio",number("Sidechain ratio",c.ratio,1,20,.1,v => {c.ratio=v; change();},6)),
-        field("Depth %",number("Sidechain depth",Math.round(c.depth*100),0,100,1,v => {c.depth=v/100; change();},75)),
+        field("Depth · %",number("Sidechain depth",Math.round(c.depth*100),0,100,1,v => {c.depth=v/100; change();},75)),
         field("Response · ms",number("Sidechain response",Math.round(c.release*1000),12,600,1,v => {c.release=v/1000; change();},90)));
       const members = isTrack ? "" : App.P.tracks.map((t,j) => r.strips[j].bus === i ? t.name : "").filter(Boolean).join(" + ");
       return [controls,...(isTrack?[]:[h("p.rack-note",{text:"Inputs · "+(members || "No tracks assigned")})]),

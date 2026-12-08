@@ -46,6 +46,20 @@ module.exports = async function android(reference) {
     { android: true, site: "https://garon92.github.io/MusicLab/", corner: "12px", area: { cover: false, top: 0, right: 0, bottom: 0, left: 0 } });
     assert.equal(await page.evaluate(() => navigator.serviceWorker.register("./sw.js").then(() => "registered", e => e.message)), "MusicLab for Android has no service worker");
 
+    // A refused microphone is allowed in the device's settings in the app, as Android's own notice says, and in the
+    // browser elsewhere; a missing one is said apart. Every place in the console that opens the input says it alike.
+    await page.evaluate(() => { const devices = navigator.mediaDevices; window.refusedInput = { devices, name: "NotAllowedError" };
+      Object.defineProperty(devices, "getUserMedia", { configurable: true, value: async () => { throw new DOMException("refused", refusedInput.name); } }); });
+    const input = page.locator("#sg").getByRole("button", { name: "INPUT", exact: true }), status = page.locator("#st .st-m");
+    const inputSays = async () => { await page.evaluate(() => { document.querySelector("#st .st-m").textContent = ""; }); await input.click(); await page.waitForFunction(() => document.querySelector("#st .st-m").textContent); return status.textContent(); };
+    assert.equal(await inputSays(), "MICROPHONE BLOCKED · ALLOW IT FOR MUSICLAB IN THE DEVICE SETTINGS");
+    assert.equal(await page.evaluate(async () => { try { await App.E.openInput(); } catch (e) { return App.inputTrouble(e); } }), "MICROPHONE BLOCKED · ALLOW IT FOR MUSICLAB IN THE DEVICE SETTINGS");
+    await page.evaluate(() => document.documentElement.classList.remove("android"));
+    assert.equal(await inputSays(), "MICROPHONE BLOCKED · ALLOW IT FOR THIS PAGE IN THE BROWSER");
+    await page.evaluate(() => { document.documentElement.classList.add("android"); refusedInput.name = "NotFoundError"; });
+    assert.equal(await inputSays(), "NO MICROPHONE FOUND · CONNECT ONE AND TRY AGAIN");
+    await page.evaluate(() => { delete refusedInput.devices.getUserMedia; document.querySelector("#st .st-m").textContent = ""; });
+
     // A file leaves in base64 pieces of 512 KiB at most and comes back whole.
     const sent = await page.evaluate(async () => {
       const bytes = new Uint8Array(1024 * 1024 + 5);

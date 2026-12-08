@@ -38,7 +38,7 @@
       [wF, cvF, xF] = pane("", "SPECTRUM");
       [wG, cvG, xG] = pane("", "SPECTROGRAM");
       [wP, cvP, xP] = pane("", "PHASE · STEREO IMAGE · VERTICAL = MONO · WIDE CLOUD = WIDE · BAR = L/R CORRELATION (-1 CANCELS IN MONO)");
-      [wM, cvM, xM] = pane("", "LEVEL dBFS · SOLID = PEAK · INNER = RMS · LINE = PEAK HOLD");
+      [wM, cvM, xM] = pane("", "LEVEL · DBFS · SOLID = PEAK · INNER = RMS · LINE = PEAK HOLD");
       ptN = h("b", { text: "--" }); ptM = h("u"); ptC = h("span.pc", { text: "" }); ptH = h("span.ph", { text: "" });
       // the spectrogram scrolls by copying itself, so its label and readout live outside the canvas
       fRd = h("span.ov.r");
@@ -71,7 +71,7 @@
       const E = App.audio();
       if (!E) return;
       if (k === "in" && !E.input) {
-        try { await E.openInput(); } catch (e) { if (request !== inputRequest) return; UI.msg("INPUT REFUSED · ALLOW THE MICROPHONE FOR THIS PAGE"); return; }
+        try { await E.openInput(); } catch (e) { if (request !== inputRequest) return; UI.msg(App.inputTrouble(e)); return; }
       }
       if (request !== inputRequest) return;
       mode = k;
@@ -108,7 +108,7 @@
           const w = cvF.width, hh = cvF.height, x = cur.x * w, y = cur.y * hh;
           xF.fillStyle = App.C.am; xF.fillRect(x, 0, Math.max(1,D), hh); xF.fillRect(0, y, w, Math.max(1,D));
           const hz = xf(x, w), bin = spec && Math.min(spec.length - 1, Math.round(hz * 2 / App.E.ctx.sampleRate * spec.length));
-          UI.hint("SPECTRUM    " + App.fHz(hz) + " HZ" + (spec ? "    SIGNAL HERE " + Math.round(clamp(spec[bin], -200, 0)) + " DB" : ""));
+          UI.hint("SPECTRUM    " + App.sayHz(hz) + (spec ? "    SIGNAL HERE " + Math.round(clamp(spec[bin], -200, 0)) + " DB" : ""));
         }
         return;
       }
@@ -142,7 +142,7 @@
       for (const f of [30, 40, 50, 60, 70, 80, 90, 100, 200, 300, 400, 500, 600, 700, 800, 900, 1000, 2000, 3000, 4000, 5000, 6000, 7000, 8000, 9000, 10000]) {
         const dec = f === 100 || f === 1000 || f === 10000, x = Math.round(fx(f, W));
         xF.fillStyle = dec ? C.ln2 : C.ln; xF.fillRect(x, 0, l, H);
-        if (dec) { xF.fillStyle = C.t3; xF.textAlign = "left"; xF.fillText(f >= 1000 ? f / 1000 + "k" : String(f), x + 0.4 * App.rem * D, H - 0.3 * App.rem * D); }
+        if (dec) { xF.fillStyle = C.t3; xF.textAlign = "left"; xF.fillText(f >= 1000 ? f / 1000 + "K" : String(f), x + 0.4 * App.rem * D, H - 0.3 * App.rem * D); }
       }
       xF.textAlign = "right"; xF.textBaseline = "middle";
       for (let db = -12; db > DBMIN; db -= 12) {
@@ -229,7 +229,7 @@
       if (cur && cur.kind === "f") {
         const x = Math.round(cur.x * W), y = Math.round(cur.y * H), f = xf(x, W), n = App.InstrumentLab.nearest(f).note;
         xF.fillStyle = C.am; xF.fillRect(x, 0, l, H); xF.fillRect(0, y, W, l);
-        rd = App.fHz(f) + " HZ  " + App.noteName(n) + "  " + Math.round(cur.y * DBMIN) + " DB";
+        rd = App.sayHz(f) + "  " + App.noteName(n) + "  " + Math.round(cur.y * DBMIN) + " DB";
         UI.hint("SPECTRUM    " + rd + "    SIGNAL HERE " + Math.round(clamp(spec[Math.min(nb - 1, Math.round(binOf[clamp(x, 0, W)]))], -200, 0)) + " DB");
       }
       label(xF, "SPECTRUM", rd);
@@ -253,7 +253,7 @@
     const overlaySpectrogram = () => {
       if (cur && cur.kind === "g") {
         const f = xf((1 - cur.y) * cvG.height, cvG.height), n = App.InstrumentLab.nearest(f).note;
-        const t = App.fHz(f) + " HZ  " + App.noteName(n);
+        const t = App.sayHz(f) + "  " + App.noteName(n);
         fRd.textContent = t;
         UI.hint("SPECTROGRAM · TIME RUNS LEFT, PITCH RUNS UP, BRIGHTNESS = LEVEL    " + t);
       } else if (fRd.textContent) fRd.textContent = "";
@@ -329,7 +329,7 @@
         if (hz) {
           const pitch = App.InstrumentLab.nearest(hz), n = pitch.note, ct = Math.round(pitch.cents);
           ptN.textContent = App.noteName(n);
-          ptC.textContent = (ct > 0 ? "+" : "") + ct + " C";
+          ptC.textContent = (ct > 0 ? "+" : "") + ct + " CT";
           ptH.textContent = hz.toFixed(1) + " HZ";
           ptM.style.left = clamp(50 + ct,0,100) + "%"; ptM.style.display = "block";
           ptM.classList.toggle("ok", Math.abs(ct) <= 5);

@@ -213,6 +213,13 @@ canvas { display: block; }
 .st-h { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--t2); }
 .st-m { color: var(--am); }
 .st-s { color: var(--t3); }
+/* Until main.js has built the console its frame stands empty: the status line says it is loading, its two buttons wait
+   for the scripts that run them, and the signal panel shows no slab of grid lines. A script that did not come
+   (index.html marks html.unloaded) is said instead, whenever no other message is on the line. */
+#sg:empty { background: var(--pn); }
+#top:empty ~ #st > .bt, #top:empty ~ #st .st-h { display: none; }
+#top:empty ~ #st .st-m:empty::before { content: "LOADING THE CONSOLE"; }
+html.unloaded #top ~ #st .st-m:empty::before { content: "MUSICLAB DID NOT LOAD WHOLE · CHECK THE CONNECTION AND RELOAD THE PAGE"; }
 
 /* ── floating: menu, popover, text entry, drag ghost, drop target ── */
 .mn, .pop { position: fixed; z-index: 50; border: 1px solid var(--t2); background: #000; }
@@ -258,6 +265,18 @@ canvas { display: block; }
 .sl.dg::after, .take.dg::after { top: 28%; bottom: 28%; }
 .mx-n.dg, .mx-p.dg { padding-left: 1.2rem; } .pd.dg { padding-left: 1.3rem; } .take.dg { padding-left: 1.4rem; }
 .mx-n.dg::after, .mx-p.dg::after, .pd.dg::after, .take.dg::after { left: 4px; }
+/* A finger on a tablet moves what it touches. Nothing on the console scrolls, so no slide of one finger goes to the
+   browser to pan the page: that cancelled every drag of a grip, a marker or a dialog's field halfway. Two fingers still
+   zoom. The pocket layout scrolls its panels and dialogs and keeps its own rules (pocket.css). */
+html:not(.pocket) :is(#app, dialog.console-dialog, .mn, .pop) { touch-action: pinch-zoom; }
+/* On a touch screen the console's smallest targets grow to a finger: pitch rows (twelve still show at a tablet's size, and
+   a slide up or down scrolls them), the choices of a menu, and a dialog's ×, its only way out. */
+@media (hover: none) and (pointer: coarse) {
+  html:not(.pocket) #ed .ed-b { --pitch-row-height: 20px; }
+  html:not(.pocket) .mn-i { min-height: 40px; }
+  html:not(.pocket) dialog.console-dialog .dlg-hd { height: 40px; }
+  html:not(.pocket) dialog.console-dialog .dlg-hd .dlg-x { width: 48px; }
+}
 /* while something is being dragged, every place that takes it is outlined */
 .dt { outline: 1px dashed #8a6410; outline-offset: -1px; }
 .ed { position: fixed; z-index: 60; margin: 0; padding: 0 0.6rem; border: 1px solid var(--am); border-radius: 0; outline: 0; background: #000; color: var(--am); font: inherit; letter-spacing: inherit; text-transform: uppercase; }

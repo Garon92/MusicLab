@@ -2,9 +2,9 @@
 (() => {
   "use strict";
   const { h, btn } = App.UI;
-  const number = (key, label, initial, min, max) => ({ key, label, initial, min, max });
+  const number = (key, label, initial, min, max, tip) => ({ key, label, initial, min, max, tip });
   const list = (key, label, values) => ({ key, label, initial: values[0][0], values });
-  const percent = (key, label, initial, min = 0) => number(key, label + " (%)", initial, min, 100);
+  const percent = (key, label, initial, min = 0) => number(key, label + " · %", initial, min, 100);
   const byCount = (n, word) => n + " " + word + (n === 1 ? "" : "s");
   const round = n => Math.round(n * 1000) / 1000;
   const noteValues = [["v","Velocity"], ["p","Probability"], ["r","Repeats"], ["l","Length"]];
@@ -23,7 +23,7 @@
     values: { group:"Notes", label:"Set note values", hint:"Give the targeted notes the same value.", fields:v => [
       list("attribute","Attribute",noteValues), v.attribute === "p" ? percent("probability","Probability",100) :
         v.attribute === "r" ? number("repeats","Attacks",2,1,8) :
-        v.attribute === "l" ? number("length","Length (steps)",1,1,App.MAX_STEPS) : percent("velocity","Velocity",80,2)
+        v.attribute === "l" ? number("length","Length · steps",1,1,App.MAX_STEPS) : percent("velocity","Velocity",80,2)
     ] },
     ramp: { group:"Notes", label:"Velocity ramp", hint:"Shape each phrase from its first attack to its last. Chords share a level.", fields:() => [
       percent("start","First attack",35,2), percent("end","Last attack",95,2)
@@ -36,10 +36,10 @@
       percent("peak","Peak velocity",90,2)
     ] },
     humanize: { group:"Notes", label:"Humanize velocity", hint:"Vary each note by up to the chosen number of percentage points.", fields:() => [
-      number("depth","Variation (± points)",12,0,60)
+      number("depth","Variation · %",12,0,60,"VARIATION · EACH NOTE MOVES UP OR DOWN BY UP TO SO MANY PERCENTAGE POINTS")
     ] },
     legato: { group:"Notes", label:"Legato", hint:"Set each duration to the next attack. The last attack runs to the pattern end.", fields:() => [
-      list("voice","Next attack", [["any","Any pitch"],["same","Same pitch"]]), number("gap","Gap (steps)",0,0,8)
+      list("voice","Next attack", [["any","Any pitch"],["same","Same pitch"]]), number("gap","Gap · steps",0,0,8)
     ] },
     duplicates: { group:"Clean up", label:"Remove duplicate notes", hint:"Keep the loudest note per pitch and step. An unselected note takes priority." },
     overlaps: { group:"Clean up", label:"Trim overlapping notes", hint:"Shorten a note where a later attack on the same pitch starts." },
@@ -53,8 +53,8 @@
     ] },
     setMix: { group:"Mix", label:"Set track control", kind:"tracks", hint:"Apply one mixer value to every targeted track.", fields:v => [
       list("control","Control",mixerValues),
-      v.control === "pan" ? number("pan","Pan (−100 L / +100 R)",0,-100,100) :
-        v.control === "vol" || !v.control ? number("db","Level (dB)",-6,-80,0) :
+      v.control === "pan" ? number("pan","Pan · %",0,-100,100,"PAN · −100 = LEFT · 0 = CENTER · +100 = RIGHT") :
+        v.control === "vol" || !v.control ? number("db","Level · dB",-6,-80,0) :
         ["solo","mute"].includes(v.control) ? list("switch","State",[["off","Off"],["on","On"]]) : percent("amount","Amount",0)
     ] },
     spread: { group:"Mix", label:"Spread stereo pan", kind:"tracks", hint:"Place tracks across the stereo field in track order.", fields:() => [percent("width","Stereo width",75)] },
@@ -400,7 +400,7 @@
           };
           fields.append(row(spec.label,input));
         } else {
-          const input = h("input",{type:"number",min:spec.min,max:spec.max,step:1,required:true,value:v[spec.key],"aria-label":spec.label});
+          const input = h("input",{type:"number",min:spec.min,max:spec.max,step:1,required:true,value:v[spec.key],"aria-label":spec.label,"data-tip":spec.tip});
           input.oninput = () => { v[spec.key] = input.valueAsNumber; renderPreview(); };
           fields.append(row(spec.label,input));
         }

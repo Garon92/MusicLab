@@ -26,6 +26,13 @@
     else {App.E.syncAll();App.Sg.source();}
     return App.E;
   };
+  // Why the input did not open, said alike wherever it is opened: the permission (the browser's, or in the Android app
+  // the device's, as its own notice says), no microphone at all, or one that another program holds.
+  App.inputTrouble = (e) => e?.name === "NotAllowedError" || e?.name === "SecurityError"
+    ? "MICROPHONE BLOCKED · ALLOW IT " + (document.documentElement.classList.contains("android") ? "FOR MUSICLAB IN THE DEVICE SETTINGS" : "FOR THIS PAGE IN THE BROWSER")
+    : e?.name === "NotFoundError" || e?.name === "OverconstrainedError" ? "NO MICROPHONE FOUND · CONNECT ONE AND TRY AGAIN"
+    : e?.name === "NotReadableError" || e?.name === "AbortError" ? "MICROPHONE BUSY · CLOSE THE PROGRAM THAT USES IT AND TRY AGAIN"
+    : "INPUT UNAVAILABLE · CHECK THE MICROPHONE AND TRY AGAIN";
 
   App.refresh = () => {
     App.E && App.E.syncAll();
@@ -367,7 +374,7 @@
       App.recTo = {ti:tg.ti,pad:tg.pad,src,rec:capture};
       App.Dv.build(); App.Top.sync();
       UI.msg("RECORDING " + (src === "in" ? "THE INPUT" : "THE OUTPUT") + " INTO TRACK " + pad2(tg.ti + 1) + " · STOP ON THE DEVICE OR ON REC IN THE TOP BAR");
-    } catch { if (generation === session) UI.msg("RECORDING UNAVAILABLE · CHECK INPUT AND PERMISSIONS"); }
+    } catch (e) { if (generation === session) UI.msg(src === "in" ? App.inputTrouble(e) : "RECORDING UNAVAILABLE · RELOAD THE PAGE AND TRY AGAIN"); }
     finally { if (recPending === request) recPending = null; }
   };
   App.recStop = () => {

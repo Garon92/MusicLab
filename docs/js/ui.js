@@ -81,8 +81,10 @@
     [/CTRL\/CMD V PASTES AT THE STEP UNDER THE POINTER/i, "HOLD SELECT = PASTE AT THE START OF THE PAGE"],
     [/ALT-CLICK = (MUTE ALL THE OTHERS|SOLO ONLY THIS ONE), AGAIN = NONE/i, "HOLD = $1"], [/SHIFT-CLICK A RANGE/i, "HOLD = A RANGE"], [/ENTER = GO$/, "TAP = GO"],
     [/DOUBLE-CLICK = RENAME · RIGHT-CLICK = PAD MENU/i, "HOLD = PAD MENU, RENAME"], // a pad's row in the editor: a finger's taps drum on it
+    [/SHIFT = OCTAVE/i, "HOLD = AN OCTAVE"], [/WHEEL OVER GRID = SCROLL PITCH/i, "SLIDE UP OR DOWN ON THE GRID = SCROLL PITCH"], // the editor's arrows and view
+    [/HOLD FILL OR \\ WHILE PLAYING/i, "HOLD FILL WHILE PLAYING"],
   ];
-  const KEY = /^(?:(?:OR|AND|THEN|HOLD) )?(?:(?:SHIFT|ALT)(?:-|\s*=|\s+ADDS\b|\s*$)|CTRL\b|CMD\b|WHEEL\b|ARROWS\b|(?:SPACE|ESC)(?:\s*=|\s*$)|ESC CANCELS$|\[ AND \]|A-K\b|DELETE OR BACKSPACE$)/i;
+  const KEY = /^(?:(?:OR|AND|THEN|HOLD) )?(?:(?:SHIFT|ALT)(?:-|\s*=|\s+ADDS\b|\s*$)|CTRL\b|CMD\b|WHEEL\b|ARROWS\b|(?:SPACE|ESC)(?:\s*=|\s*$)|ESC CANCELS$|\[ AND \]|(?:THE )?A-K\b|DELETE OR BACKSPACE\b|HOLD THE BACKSLASH KEY$)/i;
   const like = (m, s) => (m === m.toUpperCase() ? s : m === m.toLowerCase() ? s.toLowerCase() : s[0] + s.slice(1).toLowerCase());
   const part = (p) => {
     let gone = false; // a part's own list, between commas: "AGAIN = NONE" or "OR …" goes with what it follows
@@ -147,9 +149,12 @@
     UI.tip();
   });
   // In a dialog the keyboard reaches controls the pointer is not on; its strip follows the focus too.
+  let keyed = false; // the last input was a key: after a finger's tap an engine may still show a focus as the keyboard's
+  addEventListener("keydown", () => (keyed = true), true);
+  addEventListener("pointerdown", () => (keyed = false), true);
   document.addEventListener("focusin", (e) => {
     // Only focus the keyboard moved: the focus a dialog takes when it opens says nothing about intent.
-    const el = e.target.closest?.("dialog.console-dialog") && e.target.matches(":focus-visible") ? tipTarget(e.target) : null;
+    const el = keyed && e.target.closest?.("dialog.console-dialog") && e.target.matches(":focus-visible") ? tipTarget(e.target) : null;
     if (!el || el === UI.tipEl) return;
     UI.tipEl = el;
     UI.tip();
@@ -295,6 +300,14 @@
   const HOLD = 500, SLOP = 10;
   let hold = null; // the touch held now: its pointer, where it went down, and whether it already opened a menu
   const stopHold = () => { if (hold) clearTimeout(hold.timer); };
+  // A finger has no hover: it holds a control to read it. The last message, which hides the hint on the status line,
+  // and a notice in a dialog's strip give way, so what the held control does is said at once.
+  const heard = () => {
+    if (msgEl?.textContent) { clearTimeout(msgT); msgEl.textContent = ""; }
+    const dlg = [...document.querySelectorAll("dialog.console-dialog[open]")].pop();
+    if (dlg?.dataset.notice) { clearTimeout(dlg._warnT); delete dlg.dataset.notice; }
+    UI.tip();
+  };
   UI.held = (e) => !!hold && hold.fired && (e?.type === "contextmenu" || e?.pointerId == null || e.pointerId === hold.id);
   UI.touch = matchMedia("(pointer: coarse)").matches; // the last press was a finger: the status line speaks of taps and holds
   addEventListener("pointerdown", (e) => {
@@ -306,7 +319,7 @@
       if (hold !== at || at.fired) return;
       const el = document.elementFromPoint(at.x, at.y);
       if (!el) return;
-      at.fired = true;
+      at.fired = true; heard();
       el.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, composed: true, view: window, clientX: at.x, clientY: at.y, button: 2 }));
     }, HOLD);
   }, true);
@@ -321,7 +334,7 @@
   addEventListener("contextmenu", (e) => {
     if (!hold || !e.isTrusted) return;
     if (hold.fired) { e.preventDefault(); e.stopImmediatePropagation(); return; } // this hold already opened its menu
-    stopHold(); hold.fired = true; // the browser's own long press: it is the right-click
+    stopHold(); hold.fired = true; heard(); // the browser's own long press: it is the right-click
   }, true);
   addEventListener("click", (e) => {
     if (!hold?.fired) return;
@@ -331,7 +344,8 @@
   }, true);
 
   /* ── drag + drop between panels ───────────────────────────────── */
-  // Targets carry el._drop = { type: handler }. A press that never travels 5px is a click.
+  // Targets carry el._drop = { type: handler }. A press that never travels 5px is a click; a finger's, 12 px, past
+  // the slop of its hold: a tap that wobbles is still a tap.
   UI.drop = (el, handlers) => { el.dataset.drop = "1"; el._drop = handlers; return el; };
   const target = (x, y, type) => {
     let t = document.elementFromPoint(x, y);
@@ -345,11 +359,11 @@
     if (type) for (const t of document.querySelectorAll("[data-drop]")) if (t._drop && t._drop[type]) t.classList.add("dt");
   };
   UI.drag = (e, o) => {
-    const x0 = e.clientX, y0 = e.clientY;
+    const x0 = e.clientX, y0 = e.clientY, far = e.pointerType === "touch" ? SLOP + 2 : 5;
     let on = false, ghost = null, tgt = null;
     const move = (ev) => {
       if (!on) {
-        if (Math.hypot(ev.clientX - x0, ev.clientY - y0) < 5 || UI.held(ev)) return; // a held finger opened a menu instead
+        if (Math.hypot(ev.clientX - x0, ev.clientY - y0) < far || UI.held(ev)) return; // a held finger opened a menu instead
         on = true;
         o.start?.();
         ghost = h("div.gh", { text: o.label });
@@ -459,7 +473,7 @@
     el.addEventListener("focus", () => { UI.tipEl = el; UI.tip(); });
     el.dataset.tip = d.name;
     el._tip = () =>
-      (el._idle ? el._idle + "    " : "") + (el.dataset.why ? el.dataset.why + "    " : "") + d.name + "  " + App.fmt(d, get()) + (App.UNIT[d.u] || "") + "    " +
+      (el._idle ? el._idle + "    " : "") + (el.dataset.why ? el.dataset.why + "    " : "") + d.name + "  " + App.said(d, get()) + "    " +
       (d.bool ? "CLICK = TOGGLE" : d.opts ? "CLICK = LIST · DRAG / WHEEL = STEP" : "CLICK = TYPE · DRAG / WHEEL = ADJUST · SHIFT = FINE") + " · RIGHT-CLICK = RESET";
     el.meter = mt;
 
@@ -519,7 +533,7 @@
       }
       UI.edit(el, App.fmt(d, get()), (s) => {
         let v = App.parse(d, s, get()); // a bare number is read in the unit the value is showing
-        const span = () => (d.name || d.l).split(" · ")[0] + " TAKES " + App.fmt(d, d.min) + " TO " + App.fmt(d, d.max) + (App.UNIT[d.u] || "");
+        const span = () => (d.name || d.l).split(" · ")[0] + " TAKES " + App.said(d, d.min) + " TO " + App.said(d, d.max);
         if (!isFinite(v)) { UI.msg("NOT A VALUE: " + String(s).slice(0, 16).toUpperCase() + " · " + span()); return; }
         if (d.int) v = Math.round(v);
         if (v < d.min || v > d.max) UI.msg(span());

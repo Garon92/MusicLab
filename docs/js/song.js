@@ -122,7 +122,7 @@
     const body=h("div.dlg-body.song-editor"), center=h("div.arr-content"), summary=h("output.arr-summary"),status=h("output.arr-status",{role:"status"});
     const grid=h("div.song-slots",{role:"group","aria-label":"Song slots"}), cv=h("canvas.arr-timeline",{role:"img","aria-label":"Song timeline with sections, chords, eight tracks, launches and conductor",tip:"CLICK = SELECT A SLOT · SHIFT-CLICK = A RANGE · DRAG A SECTION OR THE SELECTED RANGE = MOVE IT ACROSS ALL LANES"});
     const gap=selector("Insert position",[["after","After selection"],["before","Before selection"]]);
-    const copies=num("Additional copies",1,31,1), blank=num("Empty bars",1,16,4), cut=num("Split at bar",2,8192,2);
+    const copies=num("Additional copies",1,31,1), blank=num("Empty · bars",1,16,4), cut=num("Split · bar",2,8192,2);
     const name=h("input",{type:"text",maxlength:32,placeholder:"Name","aria-label":"Section name"});
     const sections=selector("Named section",[]),sectionPicker=label("Section",sections);
     const at=num("Conductor bar",1,8192,1),tempo=num("Conductor BPM",40,300,D.bpm,.01);
@@ -219,7 +219,7 @@
         const bank=h("div.arr-bank",{role:"group","aria-label":"Insert pattern"},...Array.from(App.PATS,(v,i)=>button(v,"Insert pattern "+v,()=>add(i),n<limit,full)));
         const played=App.songPatterns(D);
         const unused=D.pats.findIndex((pat,i)=>pat.bars===1 && !played.includes(i) && !D.tracks.some(t=>t.clips[i].length||Object.keys(t.automation[i]).length));
-        center.append(grid,row(gap,bank,label("Empty bars",blank),button("Insert space","Insert silent bars and shift all later material",()=>{
+        center.append(grid,row(gap,bank,label("Empty · bars",blank),button("Insert space","Insert silent bars and shift all later material",()=>{
           if(blank.reportValidity()){const list=current(),i=where();list.splice(i,0,{p:0,rest:true,bars:+blank.value});edit(list,i);}
         },n<limit,full)),row(h("b",{text:n?"Slot "+pad(first)+(last!==first?"–"+pad(last):""):"No slots"}),
           button("Earlier","Move range and all timeline material earlier",()=>shift(-1),first>0,none||"THE SELECTION IS AT THE START OF THE SONG"),
@@ -231,7 +231,7 @@
           },selection===1 && !slots[first].rest && unused>=0,none||(selection!==1?"SELECT ONE SLOT":slots[first].rest?"EMPTY BARS HAVE NO PATTERN TO COPY":"NO FREE PATTERN · EVERY ONE IS IN THE SONG OR HOLDS NOTES")),label("Copies",copies),button("Repeat range","Repeat all lanes in the selected slots",()=>{
             if(!copies.reportValidity())return;const list=current(),span=list.slice(first,last+1),extra=[];
             for(let k=0;k<+copies.value;k++)extra.push(...span);list.splice(last+1,0,...extra);edit(list,last+1,last+extra.length);
-          },selection>0 && n+selection*Number(copies.value)<=limit,none||"THE COPIES WOULD PASS 32 SLOTS")),row(sectionPicker,label("Name",name),button("Name range","Name selected slots as one section",mark,!!selection,none),label("Split at bar",cut),
+          },selection>0 && n+selection*Number(copies.value)<=limit,none||"THE COPIES WOULD PASS 32 SLOTS")),row(sectionPicker,label("Name",name),button("Name range","Name selected slots as one section",mark,!!selection,none),label("Split · bar",cut),
           button("Split slot","Cut this pattern reference at an absolute bar to select part of it",()=>{
             const s=slots[first],mid=C.barStart(D,+cut.value-1),left=mid-s.from;
             if(!cut.reportValidity()||left<=0||mid>=s.end){status.textContent="Choose a bar inside the selected slot.";return;}
@@ -241,7 +241,7 @@
         App.SongCurves.editor(center,D,()=>{dirty=true;save.disabled=false;save.dataset.why="";requestAnimationFrame(()=>chart(cv,D,first,last,select,dragRange));});
       }else{
         listCues("tempo",tempoList);listCues("meters",meterList);
-        center.append(row(label("Bar",at),label("BPM",tempo),label("Transition",shape),button("Set tempo","Set BPM at bar; ramp connects to the next tempo point",()=>setCue("tempo")),label("Meter",signature),button("Set meter","Set time signature starting at bar",()=>setCue("meters"))),
+        center.append(row(label("At · bar",at),label("BPM",tempo),label("Transition",shape),button("Set tempo","Set BPM at bar; ramp connects to the next tempo point",()=>setCue("tempo")),label("Meter",signature),button("Set meter","Set time signature starting at bar",()=>setCue("meters"))),
           h("div.arr-maps",null,h("div",null,label("Tempo points",tempoList),button("Delete tempo","Delete selected tempo change",()=>delCue("tempo",tempoList),!!A.tempo.length,"NO TEMPO CHANGE YET · SET ONE ABOVE")),
             h("div",null,label("Meter changes",meterList),button("Delete meter","Delete selected signature change",()=>delCue("meters",meterList),!!A.meters.length,"NO METER CHANGE YET · SET ONE ABOVE"))));
       }

@@ -173,11 +173,11 @@
         {const stop=btn("","Stop track "+(t+1)+" at the launch boundary",()=>launch([t],-1),"sq");stop.setAttribute("aria-label","Stop track "+(t+1));grid.append(stop);}
       }
       const quant=select("Launch quantization",[["step","1 step"],["beat","1 beat"],["bar","1 bar"]],S.quant,v=>{S.quant=v;App.commit();});
-      const loop=num("Clip loop steps",0,256,S.loops[focusT][focusP]);
+      const loop=num("Clip loop · steps",0,256,S.loops[focusT][focusP]);
       loop.dataset.tip="THIS CLIP TURNS ROUND AFTER SO MANY STEPS · 0 = AS LONG AS ITS PATTERN · ALSO SHOWN IN THE EDITOR'S HEADER";loop.dataset.reset=0;
       const target=h("b",{text:App.pad2(focusT+1)+"/"+App.PATS[focusP],tip:"THE CLIP THE LOOP FIELD SETS · SHIFT-CLICK A CLIP IN THE GRID TO CHOOSE IT WITHOUT LAUNCHING IT"});
       loop.onchange=()=>{S.loops[focusT][focusP]=int(loop.valueAsNumber,0,256,0);loop.value=S.loops[focusT][focusP];App.commit();App.Ed.sync();App.Mx.sync();};
-      const bars=num("Live export bars",1,64,S.bars);
+      const bars=num("Live export · bars",1,64,S.bars);
       bars.dataset.tip="HOW MANY BARS OF THE LAUNCHED CLIPS FILE › EXPORT AUDIO RENDERS WHILE A SESSION RUNS";bars.dataset.reset=4;
       bars.onchange=()=>{S.bars=int(bars.valueAsNumber,1,64,4);bars.value=S.bars;App.commit();};
       const rec=btn("Record take","Record track launches, stops and loop phase into the performance arrangement",()=>{
@@ -202,12 +202,12 @@
         if(rec.textContent!==label)rec.textContent=label;
         rec.classList.toggle("pf-record",!!capture);
       }
-      stage.append(grid,h("div.pf-line",null,field("Launch on",quant),field("Loop of",target),field("Loop steps · 0 = pattern",loop)),
-        h("div.pf-line",null,rec,halt,field("Live export bars",bars),said));
+      stage.append(grid,h("div.pf-line",null,field("Launch on",quant),field("Loop of",target),field("Loop · steps",loop)),
+        h("div.pf-line",null,rec,halt,field("Live export · bars",bars),said));
       update=sync;sync();
     }
     function arrangement() {
-      const draft=S.take.events.map(e=>({...e})),steps=num("Performance length in steps",1,limit,S.take.steps);
+      const draft=S.take.events.map(e=>({...e})),steps=num("Take length · steps",1,limit,S.take.steps);
       const list=h("select.pf-take-list",{size:7,"aria-label":"Launch events"}),at=num("Event step",1,limit,1),offset=num("Clip start offset",0,255,0);
       at.dataset.tip="WHEN THE LAUNCH HAPPENS, IN STEPS FROM THE START OF THE TAKE";offset.dataset.tip="WHERE INSIDE THE CLIP THE LAUNCH STARTS, IN STEPS · 0 = ITS BEGINNING";offset.dataset.reset=0;
       const track=select("Event track",P.tracks.map((t,i)=>[i,App.pad2(i+1)+" "+t.name]),0);
@@ -242,7 +242,7 @@
       },"confirm-action");
       const change=btn("Update","Replace selected event",()=>put(true));
       const drop=btn("Remove","Remove selected event",()=>{const i=list.selectedIndex;if(i>=0){draft.splice(i,1);draw(i);status.textContent="Edited";}});
-      stage.append(list,h("div.pf-line",null,field("At step",at),field("Track",track),field("Launch",clip),field("Offset",offset)),
+      stage.append(list,h("div.pf-line",null,field("At · step",at),field("Track",track),field("Launch",clip),field("Offset · steps",offset)),
         h("div.pf-line",null,btn("Add","Insert a launch or stop",()=>put(false)),change,drop),
         h("div.pf-line",null,field("Take length · steps",steps),apply,status));draw();update=()=>{};
       node.dirty=()=>tab==="take" && JSON.stringify(normalize(draft,+steps.value||1))!==JSON.stringify(S.take.events) && "THE EDITED TAKE · APPLY TAKE KEEPS IT";

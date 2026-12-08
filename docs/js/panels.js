@@ -165,7 +165,7 @@
       // A recording into a sampler runs on whatever is selected: it shows here, and a click here ends it.
       sampEl = btn("", "RECORDING INTO A SAMPLER · CLICK = STOP AND KEEP WHAT WAS RECORDED", () => App.recStop(), "rec.on.samp");
       omL = h("i"); omR = h("i"); omT = h("span.omv", { text: "-INF" });
-      om = h("div.tc.om", { tip: "OUTPUT PEAK dBFS · LEFT OVER RIGHT · RED = LIMITER IS HOLDING THE MIX DOWN, LOWER SOMETHING" }, h("span.l", { text: "OUT" }), h("span.omb", null, omL, omR), omT);
+      om = h("div.tc.om", { tip: "OUTPUT PEAK · DBFS · LEFT OVER RIGHT · RED = LIMITER IS HOLDING THE MIX DOWN, LOWER SOMETHING" }, h("span.l", { text: "OUT" }), h("span.omb", null, omL, omR), omT);
       midiB = btn("MIDI…", "MIDI DEVICES · CONTROLLER LEARN · CLOCK", () => App.midi(), "midi");
       const fileB = btn("FILE", "OPEN, SAVE, IMPORT AND EXPORT · LIBRARY · TUNING · RESET", () =>
         UI.menu(fileB, [
@@ -891,7 +891,7 @@
       pms = [];
       const q = (k) => { const e = UI.param(DEF.fx[k], F, push); pms.push(e); return e; };
       grV = h("span.v", { text: "0.0" }); grB = h("i");
-      const gr = h("div.pm.ro", { tip: "GAIN REDUCTION · HOW MUCH COMPRESSOR + LIMITER PULL THE MIX DOWN (dB)" }, h("span.l", { text: "REDUCE" }), grV, h("span.b", null, grB));
+      const gr = h("div.pm.ro", { tip: "GAIN REDUCTION · DB · HOW MUCH COMPRESSOR + LIMITER PULL THE MIX DOWN" }, h("span.l", { text: "REDUCE" }), grV, h("span.b", null, grB));
       el.append(
         h("div.hd", null, h("span.tg", { text: "MASTER" }), h("span.sp"),
           has("routing", btn("ROUTING…", "INSERT CHAINS, BUSES, PARALLEL AND BAND SPLITS, SIDECHAIN · PER TRACK AND BUS", () => App.Rack.mixer())),

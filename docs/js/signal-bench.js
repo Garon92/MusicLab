@@ -6,7 +6,7 @@
   const sweepBins=Array.from(new Set(Array.from({length:43},(_,i)=>Math.round(20*1000**(i/42)*windowSize/rate))));
   const db = amplitude => 20*Math.log10(Math.max(1e-7,amplitude));
   const frequency = bin => bin*rate/windowSize;
-  const labelHz = hz => hz>=1000 ? (hz/1000).toFixed(hz%1000?1:0)+"k" : String(Math.round(hz));
+  const labelHz = hz => hz>=1000 ? (hz/1000).toFixed(hz%1000?1:0)+"K" : String(Math.round(hz));
   const defaults = () => ({mode:"sweep",tone:1000,level:-18,drive:"mid",type:"track",index:App.P.sel.t});
   let session, owner;
   function state() {
@@ -128,7 +128,7 @@
       finally{run.disabled=false;form.inert=false;}
       if(dialog.open)refresh();
     },"confirm-action");
-    const format=result=>result.target+" · "+(result.mode==="tone"?labelHz(result.tone)+" Hz":"20 Hz–20 kHz")+" · "+result.level+" dBFS · "+result.drive;
+    const format=result=>result.target+" · "+(result.mode==="tone"?App.sayHz(result.tone):"20 HZ–20 KHZ")+" · "+result.level+" dBFS · "+result.drive;
     function refresh(){
       reference.disabled=!s.result;clear.disabled=!s.reference;
       reference.dataset.why="MEASURE FIRST · HOLD A KEEPS A MEASUREMENT TO COMPARE WITH THE NEXT";clear.dataset.why="NOTHING IS HELD IN A";

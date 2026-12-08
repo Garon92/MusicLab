@@ -7,8 +7,9 @@
   // of the song stands, used once.
   let startFrom=-1,startOrder="";
   const startPlace=()=>startFrom>=0 && !!App.P.song && App.P.chain.join(",")===startOrder?startFrom:-1;
-  let shelves=[],signalFrame=0,feedback="",feedbackTimer=0,noticeEpoch=0,countIn=null;
+  let shelves=[],signalFrame=0,feedback="",feedbackTimer=0,noticeEpoch=0,countIn=null,refusalSaid=false;
   const lastRows=music.tracks.map(()=>0),BEAT=2; // a numbered beat on the board is two steps
+  const WAIT=10000; // the longest the band waits behind its dots for the sounds of the song it opens with
   // How loud the band plays is the listener's choice, not the song's: the browser keeps it, Zpět does not take it back,
   // and opening another song keeps it. Five steps up to the ceiling set for children's ears.
   const VOLUME="musiclab.kids.v1.volume",levels=[.3,.5,.68,.84,1],consoleTitle=document.title;
@@ -181,7 +182,9 @@
     if(document.title!==next)document.title=next;
   }
   function paint(){if(store.active && ready){App.KidsView.render(state());App.KidsSound.paint();title();}}
+  // A step that could not be kept because the browser refuses its storage or has none left says that, not that it failed.
   function flash(value){
+    if(value==="error" && store.refused)value=store.refused==="full"?"storageFull":"storageBlocked";
     clearTimeout(feedbackTimer);feedback=value;paint();
     feedbackTimer=setTimeout(()=>{feedback="";paint();},1100);
   }
@@ -274,11 +277,13 @@
   // it is asked (a pad, a beat, a swipe, Vylosovat rytmus), while its sounds are fetched again.
   const unheard=who=>who>=4 && App.KidsWorld.missing(who-4);
   function whyUnheard(who){sayMissing([who-4]);App.KidsWorld.hurry(who-4).then(paint,()=>{});}
-  // Sounds that did not come are named: which collection, and that a tap on its card tries again.
+  // Sounds that did not come are named: which collection (or all of them), and that a tap on its card tries again. A
+  // device that knows it is offline is told that they come once it is connected: they are fetched again by themselves.
   function sayMissing(gs){
     if(!gs?.length)return;
     const names=gs.map(g=>App.KidsWorld.groups[g].label),list=names.length>1?names.slice(0,-1).join(", ")+" a "+names.at(-1):names[0];
-    flash({type:"missing",subject:names.length>1?"Zvuky sad "+list+" se nenačetly. Ťukni na ně znovu.":"Zvuky sady "+list+" se nenačetly. Ťukni na ni znovu."});
+    const which=gs.length===App.KidsWorld.groups.length?"Zvuky všech sad":names.length>1?"Zvuky sad "+list:"Zvuky sady "+list;
+    flash({type:"missing",subject:which+" se nenačetly"+(navigator.onLine===false?": chybí internet. Přijdou, až se připojíš.":names.length>1?". Ťukni na ně znovu.":". Ťukni na ni znovu.")});
   }
   async function hydrate(){
     const P=App.P,epoch=++noticeEpoch;
@@ -391,14 +396,21 @@
     letGo=release;store.silence(false);hideAway();
     try{
       if(!parked)parked=await bridge.park(); // a tab that stepped aside keeps its console parked
-      store.enter(music.newProject);prepare();
+      refusalSaid=false;store.enter(music.newProject);prepare();
       // A bookmarked studio must be playable on its very first tap, including on a cold cache: the sounds the song
-      // plays and the collection on the board are in before the desk shows; the others follow (KidsWorld.prefetch).
-      await Promise.allSettled(App.KidsWorld.needed(App.P).map(App.KidsWorld.load));
+      // plays and the collection on the board are in before the desk shows, and so are those of a song link, which
+      // opens on the desk just after; the others follow (KidsWorld.prefetch). A sound that hangs does not keep the band
+      // behind its dots: after WAIT the desk shows, and a collection still on the way waits faded on its card.
+      const wanted=new Set(App.KidsWorld.needed(App.P)),code=sharedCode();
+      if(code)try{for(const g of App.KidsWorld.needed(songFrom(await App.KidsLink.decode(code))))wanted.add(g);}catch{/* a broken link says so on the desk */}
+      await Promise.race([Promise.allSettled([...wanted].map(App.KidsWorld.load)),new Promise(done=>setTimeout(done,WAIT))]);
       root.hidden=false;consoleRoot.hidden=true;
       document.body.classList.add("band-open");updateShelves();
       App.KidsView.mount(surface,dispatch);App.KidsStamp.mount(surface,dispatch);surface.hidden=false;sound.hidden=true;
       ready=true;preference(true,remember);paint();soundPage(false);hydrate();
+      // Said when the desk is there to say it: a script that did not come (html.unloaded), else storage that keeps nothing.
+      if(document.documentElement.classList.contains("unloaded"))flash("unloaded");
+      else if(store.refused && !refusalSaid){refusalSaid=true;flash("error");}
       App.KidsWorld.prefetch(()=>{if(store.active)paint();}).catch(e=>{if(store.active)sayMissing(e.groups);});
       if(sharedCode())void openShared(sharedCode());
       sayMissing(App.KidsWorld.needed(App.P).filter(App.KidsWorld.missing));
@@ -592,7 +604,7 @@
           if(!store.active)return;if(mode==="recording")recordSince=performance.now();
           // A refused microphone is the browser's setting (the app's, in the Android app), which a parent can change: say
           // so, apart from a missing one.
-          if(error)flash(error==="empty"?"quiet":error==="storage"?"error":error==="denied"?"micDenied":"micError");else paint();
+          if(error)flash(error==="empty"?"quiet":error==="storage"?"voiceBlocked":error==="storageFull"?"voiceFull":error==="denied"?"micDenied":"micError");else paint();
         },()=>{if(store.active){music.select(P,3);commit();App.E?.syncTrack(6);music.audition(3,3);flash("recorded");}});return;
       // The link goes where the device sends things, else onto the clipboard, else the shelf shows it (App.share).
       case "share":return shareLink().then(async link=>{
@@ -722,7 +734,17 @@
     way.dataset.tip="THE CONSOLE WANTS A WINDOW ON ITS SIDE · THE KIDS' BAND IS ONE TAP AWAY";way.addEventListener("click",()=>void enter());
     document.body.append(way);
     // A sound that cannot play because its collection did not come says which collection, not that something failed.
-    for(const event of ["kids-storage-error","kids-audio-error"])window.addEventListener(event,()=>{if(!store.active)return;if(event==="kids-audio-error" && unheard(part()))sayMissing([part()-4]);else flash("error");});
+    // (As an object: a sound that failed is not the storage's doing, so flash does not say it as such.)
+    window.addEventListener("kids-audio-error",()=>{if(!store.active)return;if(unheard(part()))sayMissing([part()-4]);else flash({type:"error"});});
+    // Storage the browser refuses or that is full is said once while the band is open: every step after it still plays,
+    // and only a song to be kept on the shelf says it again (flash). Another failure says that it failed.
+    window.addEventListener("kids-storage-error",e=>{if(!store.active || !ready || e.detail && refusalSaid)return;if(e.detail)refusalSaid=true;flash("error");});
+    // Sounds that did not come for want of a connection are fetched again as soon as the device is back online.
+    window.addEventListener("online",()=>{
+      if(!store.active)return;
+      const lost=App.KidsWorld.groups.map((_,g)=>g).filter(App.KidsWorld.missing);
+      if(lost.length)Promise.allSettled(lost.map(App.KidsWorld.hurry)).then(()=>{if(store.active)paint();});
+    });
     window.addEventListener("storage",e=>{if(store.active && e.key?.includes("kids")){updateShelves();paint();}});
     document.addEventListener("visibilitychange",()=>{if(document.hidden && store.active){music.cancelRecording();App.KidsSound.release();paint();}});
     window.addEventListener("pagehide",()=>{if(store.active){music.cancelRecording();App.KidsSound.release();}});

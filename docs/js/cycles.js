@@ -74,7 +74,7 @@
       col.append(h("section.cycle-lane",null,h("div.arr-row",null,field(title+" sequence",input),field("Clock · steps",clock),field("Direction",dir),field("Phase",phase)),strip));
       paint();indicators.push([strip,line]);
     }
-    const from=number("Cycle start step",0,0,65536),len=number("Capture length in steps",App.Live.length(P,ti,P.sel.p),1,App.MAX_STEPS);
+    const from=number("Cycle start · step",0,0,65536),len=number("Capture length · steps",App.Live.length(P,ti,P.sel.p),1,App.MAX_STEPS);
     const targets=App.ClipWrite.targets(ti),dest=option("Destination clip",targets.map(([i])=>App.PATS[i]),App.PATS[targets[0]?.[0]]);
     const destIndex=()=>Array.from(App.PATS).indexOf(dest.value);
     let E,base=0,first=0,queued=0,timer=null,playhead=-1,history=[];
@@ -131,7 +131,7 @@
     written.disabled=!targets.length;recent.disabled=true;
     written.dataset.why="NO EMPTY CLIP ON THIS TRACK · CLEAR ONE FIRST";
     recent.dataset.why=!targets.length?written.dataset.why:"AUDITION A WHOLE LENGTH FIRST · CAPTURE LAST WRITES WHAT WAS HEARD";
-    body.append(h("h2",{text:"Cycle sequencer · "+T.name}),col,h("div.arr-row",null,field("Start step",from),play,read),
+    body.append(h("h2",{text:"Cycle sequencer · "+T.name}),col,h("div.arr-row",null,field("Start · step",from),play,read),
       h("div.arr-row",null,field("Length · steps",len),field("Empty clip",dest),written,recent),
       status,h("p.dlg-tip",{text:"PITCH, ACCENT AND GATE LOOP ON CLOCKS OF THEIR OWN · PRINT WRITES THE NOTES"}));
     if(!targets.length)status.textContent="All eight clips on this track contain material.";

@@ -18,9 +18,9 @@
   const range = () => App.Ed.range?.() || {start:0, end:App.Live.length(App.P,App.P.sel.t,App.P.sel.p)};
 
   function valueText(v) {
-    if (key === "cutoff") return App.fHz(App.fromN(App.DEF.syn.cut,v)) + " HZ";
-    if (key === "filter") return v >= 1 ? "OPEN" : App.fHz(20 * ((App.E?.ctx.sampleRate || 48000) / 40) ** v) + " HZ";
-    if (key === "vol") return App.fDb(v * v) + " dB";
+    if (key === "cutoff") return App.sayHz(App.fromN(App.DEF.syn.cut,v));
+    if (key === "filter") return v >= 1 ? "OPEN" : App.sayHz(20 * ((App.E?.ctx.sampleRate || 48000) / 40) ** v);
+    if (key === "vol") return App.fDb(v * v) + " DB";
     if (key === "pan") return App.fmt(App.DEF.trk.pan, 2 * v - 1);
     return Math.round(v * 100) + "%";
   }
@@ -192,7 +192,7 @@
       shape.append(h("option", {value:id,text:label}));
     shape.value = settings.shape;
     const number = (name,value,min,max) => h("input", {type:"number", "aria-label":name, value, min, max, step:1, required:true});
-    const low = number("Minimum percent",settings.low,0,100), high = number("Maximum percent",settings.high,0,100);
+    const low = number("Minimum · %",settings.low,0,100), high = number("Maximum · %",settings.high,0,100);
     const steps = App.Live.length(App.P,App.P.sel.t,App.P.sel.p), maxCycles = Math.max(1,Math.min(16,Math.floor(steps/2)));
     if(steps===1){
       for(const option of shape.options){option.disabled=!["rise","fall"].includes(option.value);option.dataset.why="A ONE-STEP CLIP HAS ROOM FOR A RISE OR A FALL";}
@@ -200,7 +200,7 @@
     }
     const cycles = number("Cycles",Math.min(settings.cycles,maxCycles),1,maxCycles);
     const field = (label, input) => h("label", null, h("span",{text:label}),input);
-    form.append(field("Shape",shape),field("Low %",low),field("High %",high),field("Cycles",cycles),
+    form.append(field("Shape",shape),field("Low · %",low),field("High · %",high),field("Cycles",cycles),
       h("button.bt", {type:"submit",text:"Write whole lane", tip:"REPLACE THIS PARAMETER CURVE THROUGHOUT THE CURRENT CLIP · UNDO AVAILABLE"}));
     form.onsubmit = e => {
       e.preventDefault();

@@ -91,7 +91,7 @@
       case "pc": return Math.round(v * 100) + "%";
       case "pc1": return (v * 100).toFixed(1) + "%";
       case "st": return sign(v, String(v));
-      case "ct": return sign(v, Math.round(v) + "c");
+      case "ct": return sign(v, String(Math.round(v)));
       case "db": return sign(v, v.toFixed(1));
       case "oct": return sign(v, d.int ? String(v) : v.toFixed(2)); // whole octaves print whole
       case "gain": return fDb(v * v);
@@ -101,7 +101,11 @@
       default: return d.int ? String(v) : v.toFixed(d.dp ?? 2);
     }
   };
-  const UNIT = { hz: " Hz", gain: " dB", db: " dB", oct: " OCT", st: " ST", bpm: " BPM" };
+  const UNIT = { hz: " HZ", gain: " DB", db: " DB", oct: " OCT", st: " ST", ct: " CT", bpm: " BPM" };
+  // A value said in full, as the status line and a canvas print it: 2.20 S, 450 MS, 1.80 KHZ, -3.9 DB, +5 CT, 80%.
+  // The face keeps fmt's short form (2.20s, 1.80k).
+  const sayHz = (v) => { const s = fHz(v); return s.endsWith("k") ? s.slice(0, -1) + " KHZ" : s + " HZ"; };
+  const said = (d, v) => (d.f || d.opts || d.bool ? fmt(d, v) : d.u === "hz" ? sayHz(v) : d.u === "t" ? fTime(v).replace(/(m?s)$/, (u) => " " + u.toUpperCase()) : fmt(d, v) + (UNIT[d.u] || ""));
 
   // `shown` is the value on display: a bare number is read in its unit (3 typed over "2.20S" is three seconds).
   const parse = (d, s, shown) => {
@@ -190,7 +194,7 @@
   const lfo = [
     EN("lw", "WAVE", "LFO WAVEFORM", WAVES),
     N("lrate", "RATE", "LFO RATE", 0.02, 40, 4, { c: "exp", u: "hz" }),
-    EN("ldiv", "RATE", "LFO RATE (TEMPO SYNC)", ["8 BAR", "4 BAR", "2 BAR", "1 BAR", "1/2", "1/4", "1/8", "1/16"], 3),
+    EN("ldiv", "RATE", "LFO RATE (TEMPO SYNC)", ["8 BARS", "4 BARS", "2 BARS", "1 BAR", "1/2", "1/4", "1/8", "1/16"], 3),
     BO("lsync", "SYNC", "LFO TEMPO SYNC"),
     EN("ldest", "DEST", "LFO DESTINATION", ["OFF", "PITCH", "CUTOFF", "AMP", "PAN"]),
     N("ldep", "DEPTH", "LFO DEPTH", 0, 1, 0.3, { u: "pc" }),
@@ -227,7 +231,7 @@
       N("lv1", "LEVEL", "OSC 1 LEVEL", 0, 1, 0.8, { u: "pc" }),
       EN("w2", "WAVE", "OSC 2 WAVEFORM", WAVES, 2),
       N("semi2", "SEMI", "OSC 2 TRANSPOSE", -24, 24, 0, { int: 1, u: "st", bi: 1 }),
-      N("fine2", "FINE", "OSC 2 DETUNE (CENTS)", -50, 50, 0, { int: 1, u: "ct", bi: 1 }),
+      N("fine2", "FINE", "OSC 2 DETUNE", -50, 50, 0, { int: 1, u: "ct", bi: 1 }),
       N("lv2", "LEVEL", "OSC 2 LEVEL", 0, 1, 0, { u: "pc" }),
       N("sub", "SUB", "SUB OSCILLATOR LEVEL · SINE ONE OCTAVE DOWN", 0, 1, 0, { u: "pc" }),
       N("noise", "NOISE", "NOISE LEVEL", 0, 1, 0, { u: "pc" }),
@@ -288,9 +292,9 @@
       N("mixReverb", "ALL REV", "SEND THE WHOLE DRY MIX TO THE REVERB RETURN", 0, 1, 0, { u: "gain" }),
       N("rsize", "DECAY", "REVERB DECAY TIME", 0.2, 10, 2.2, { c: "exp", u: "t" }),
       N("rdamp", "DAMP", "REVERB HIGH DAMPING", 0, 1, 0.5, { u: "pc" }),
-      N("low", "LOW", "MASTER EQ · LOW SHELF 120 Hz", -12, 12, 0, { u: "db", bi: 1 }),
-      N("mid", "MID", "MASTER EQ · MID 1 kHz", -12, 12, 0, { u: "db", bi: 1 }),
-      N("high", "HIGH", "MASTER EQ · HIGH SHELF 6.5 kHz", -12, 12, 0, { u: "db", bi: 1 }),
+      N("low", "LOW", "MASTER EQ · LOW SHELF 120 HZ", -12, 12, 0, { u: "db", bi: 1 }),
+      N("mid", "MID", "MASTER EQ · MID 1 KHZ", -12, 12, 0, { u: "db", bi: 1 }),
+      N("high", "HIGH", "MASTER EQ · HIGH SHELF 6.5 KHZ", -12, 12, 0, { u: "db", bi: 1 }),
       N("comp", "COMP", "MASTER COMPRESSION AMOUNT", 0, 1, 0.2, { u: "pc" }),
       N("vol", "VOLUME", "MASTER VOLUME", 0, 1, 0.9, { u: "gain" }),
     ]),
@@ -752,7 +756,7 @@
 
   Object.assign(App, {
     clamp, NOTES, PATS, SCALES, SIGS, DEF, pc, noteName, mtof, uid, pad2, spb, beatSteps, maxBars, patSteps, inScale,
-    chordNotes, chordName, fmt, parse, toN, fromN, UNIT, fHz, fTime, fDb, defs, newProject, origin, newKit, newPad, drumMap, sanitize, wav, peaks, N,
+    chordNotes, chordName, fmt, parse, toN, fromN, UNIT, said, sayHz, fHz, fTime, fDb, defs, newProject, origin, newKit, newPad, drumMap, sanitize, wav, peaks, N,
     automationKeys, curveBase, curveValue, curveShape, MAX_STEPS, MAX_BARS, songPatterns, snap, nudge,
   });
 })();

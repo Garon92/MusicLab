@@ -14,7 +14,7 @@
   // key by the button on the screen that does the same. A hint that has no way for a finger is left off the map.
   const FINGER={"DRAG · WHEEL":"DRAG","CLICK · WHEEL":"TAP","RIGHT-CLICK · HOLD":"HOLD","RIGHT-CLICK NAME":"HOLD ITS NAME","ALT-CLICK":"HOLD M OR S","ALT-DRAG":"HOLD A PAD","SHIFT-CLICK":"HOLD A SLOT",
     "A–K · W E T Y U":"TAP THE ROW NAMES","Z · X":"","1–8 · UP DOWN":"TAP A TRACK","CTRL/CMD A":"HOLD SELECT","CTRL/CMD C · V":"HOLD SELECT","CTRL/CMD D":"DUP","DELETE":"DEL","ARROWS":"MOVE",
-    "LEFT RIGHT":"TAP A LETTER","\\":"HOLD FILL","CTRL/CMD K":"FIND","SPACE":"PLAY","CTRL/CMD Z":"UNDO","CTRL/CMD SHIFT Z":"REDO","CTRL/CMD S":"FILE",
+    "LEFT RIGHT":"TAP A LETTER","\\":"HOLD FILL","WHEEL OVER GRID":"SLIDE UP OR DOWN","CTRL/CMD K":"FIND","SPACE":"PLAY","CTRL/CMD Z":"UNDO","CTRL/CMD SHIFT Z":"REDO","CTRL/CMD S":"FILE",
     "Undo a music edit":"ZPĚT","Redo a music edit":"VPŘED","RIGHT CLICK":"HOLD","CLICK / ARROWS":"TAP","RYTMUS / ESC":"RYTMUS","K NOTÁM / ESC":"K NOTÁM","BACK / ESC":"BACK","ARROWS / HOLD":"ARROWS / HOLD"};
   const fingered=rows=>{
     if(!App.UI.touch)return rows;
@@ -104,10 +104,10 @@
     note("Studio","Choose one piece or the whole song beside Play","CLICK / ARROWS","kids loop playback menu keyboard dílek píseň Enter Escape");
     note("Studio","Save, open, delete or restore a song","PÍSNIČKY","kids shelf saved songs trash restore deletion moje písničky smazat vrátit smazání uložení");
     note("Studio","Back up every saved song to a file, or bring songs back from one (parents)","HOLD ZÁLOHA","kids backup restore file export import parents hold záloha obnovit ze zálohy");
-    note("Studio","Open a shelf song in console: hold its cover","HOLD 2 SEC","kids import parent hold cover rodiče open in console");
-    note("Studio","Return through the lock: hold it","HOLD 2 SEC","kids exit parent parents hold lock rodiče console studio");
+    note("Studio","Open a shelf song in console: hold its cover","HOLD 2 S","kids import parent hold cover rodiče open in console");
+    note("Studio","Return through the lock: hold it","HOLD 2 S","kids exit parent parents hold lock rodiče console studio");
     note("Studio","Bring the band to this tab when another one plays it","HRÁT TADY","kids one tab another tab take over jiná karta hrát tady");
-    note("Studio","This tab's console while another tab plays the band","HOLD 2 SEC","kids another tab console studio parents jiná karta zpátky do studia");
+    note("Studio","This tab's console while another tab plays the band","HOLD 2 S","kids another tab console studio parents jiná karta zpátky do studia");
     note("Studio","Taps count with a second finger or a resting hand","TOUCH","kids multi touch two fingers palm resting hand tap beats");
     add("Tap tempo","Transport / Tap","tap bpm tempo by hand vyťukat",()=>press("top","TAP"));
     // Switches go through their own buttons, so they say what they did as the buttons do.
@@ -143,10 +143,11 @@
     add("Spectral editor","Song / Audio","spectrogram selection isolate attenuate delta frequency spektrum",()=>App.AudioStudio.openSpectral());
 
     add("Draw notes","Edit / Draw","pencil tool kreslit",()=>press("ed","DRAW"));
-    add("Transpose / move","Edit / Move","transpose octave semitone pitch up down higher lower shift move clip notes wrap transponovat oktáva posunout výš níž",()=>{App.Workspace.focus("ed");focusControl(document.querySelector('#ed [aria-label="Move one row up"]'));},"MOVE");
+    add("Transpose / move","Edit / Move","transpose octave semitone pitch up down higher lower shift move clip notes wrap arrow menu hold right-click transponovat oktáva posunout výš níž",()=>{App.Workspace.focus("ed");focusControl(document.querySelector('#ed [aria-label="Move one row up"]'));},"MOVE");
     add("Select notes","Edit / Select","box marquee tool výběr several add remove tap",()=>press("ed","SELECT"));
     add("Clip automation","Edit / Automation","curve envelope fade automatizace křivka",()=>{App.Workspace.focus("ed");App.Automation.open();});
     add("Euclidean rhythm","Edit / Euclid","spread hits evenly generator rytmus",()=>press("ed","EUCLID"));
+    note("Edit","Scroll pitch","WHEEL OVER GRID","rows higher lower notes view octave slide swipe finger touch tablet posunout výšky řádky");
     add("Note values","Edit / Vel Prob Rpt Len","probability velocity repeat ratchet length note value default selected pravděpodobnost hlasitost délka noty výchozí",()=>{App.Workspace.focus("ed");document.querySelector("#ed .ed-note .pm")?.focus();});
     add("Cycle sequencer","Edit / Cycles","polymeter pitch gate accent rhythm phase generative polyrytmus",()=>App.Cycles.open());
     add("Groove & timing","Edit / Groove","microtiming clap swing timing tleskání",()=>App.Groove.open());
@@ -156,7 +157,7 @@
     add("Modulation matrix","Device / Modulation","LFO macros mappings envelope modulace makra",()=>App.Rack.modulate());
     add("Modular instrument","Device / Engine","patch graph oscillator noise envelope resonator kabely modulární",()=>instrument("graph"));
     add("Wavetable instrument","Device / Engine","resynthesis harmonic frames wave scan harmonické",()=>instrument("table"));
-    add("Sample warp & slices","Device / Edit","warp tempo stretch audio slice transient řezy vzorku natáhnout",()=>sampler(i=>{App.AudioStudio.editSample(i);within("Source BPM");}));
+    add("Sample warp & slices","Device / Edit","warp tempo stretch audio slice transient řezy vzorku natáhnout",()=>sampler(i=>{App.AudioStudio.editSample(i);within("Source · BPM");}));
     add("Multisample zones","Device / Mode","key velocity layers round robin multisampler zóny vrstvy",()=>sampler(i=>App.SamplerLab.zones(i)));
     add("Granular sampler","Device / Mode","grains density jitter granular zrno zrnka hustota",()=>sampler(i=>{App.Workspace.focus("dv");App.Dv.build();focusControl([...document.querySelectorAll("#dv [aria-label]")].find(e=>/PITCHED SAMPLE|sampler mode|playback mode/i.test(e.getAttribute("aria-label"))) || document.querySelector("#dv .pm.en"));App.UI.msg("CHOOSE GRAIN IN THE SAMPLER MODE CONTROL");}));
 
