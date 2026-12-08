@@ -2627,5 +2627,21 @@ module.exports = async function regressions(page) {
       assert.deepEqual(await rings(), ["kv-breathe", "kv-breathe", "kv-breathe"], "and every ring breathes when motion is allowed");
     } finally { await calm.close(); }
   }
+  // Firefox left the console's letter-spacing out of a closed list's width yet drew it, so a dialog list showing its
+  // longest choice ended in "…" there (Groove's CAPTURE INPUT read PAD / KEYS / MI…, the EQ's BAND list BAND…).
+  for (const open of ["App.Groove.open()", "App.ParametricEQ.open()"]) {
+    await close();
+    await state(code => { (0, eval)(code); }, open);
+    const short = await state(() => [...[...document.querySelectorAll("dialog[open]")].pop().querySelectorAll("select:not([size])")].filter(s => s.offsetWidth).map(s => {
+      const cs = getComputedStyle(s), probe = document.body.appendChild(document.createElement("span"));
+      Object.assign(probe.style, { position: "absolute", visibility: "hidden", whiteSpace: "pre", fontFamily: cs.fontFamily, fontSize: cs.fontSize, fontWeight: cs.fontWeight, letterSpacing: cs.letterSpacing, textTransform: cs.textTransform });
+      const need = Math.max(...[...s.options].map(o => { probe.textContent = o.text; return probe.getBoundingClientRect().width; }));
+      probe.remove();
+      const room = s.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+      return need > room + 1 ? s.getAttribute("aria-label") + " needs " + need.toFixed(1) + " px, has " + room.toFixed(1) : "";
+    }).filter(Boolean));
+    assert.deepEqual(short, [], open + ": every choice of a closed list fits it");
+  }
+  await close();
   console.log("Regressions ·arrow-key moves, untouched values, view outside undo, scheduled notes kept, modular patch finite, mix aligned with stems, last zone, MIDI rests, pieced project files, sample store cleared, input delay, note values, launcher hands the transport back, lists in popups, wheel grid, console number fields, long audio in a sampler, first recording on its frame, transport after a dialog, editor keys from anywhere, reasons on unavailable buttons, typed time unit, idle and lit controls, undo while playing, draft guard, duplicate on the beat, folded rows, song start slot, module wiring, loop export, page turn on drag, pad row menu, no console under a reload into the kids' face, kids' slow tap, unsaved song kept, piece name, replaced kids' sounds reach a browser that kept the old ones, kids' master volume, a recorded voice sings to its next note, console menus that change nothing, a loop kept by Add to song, the TYPE list on a click, every edit reported, reasons on disabled items, undo named after what it undoes, notes in view at 1100 × 620, list marks in their cells, dialog tips, one undo per tap run, PITCH on its octave, the kids' desk before all its sounds, its address and tab, a link pasted into an open tab, still screens rest, a full stage, links with a stray character, work never thrown away, downloads at full level, a shelf that fits, undo under a running loop, a pulse to play along to, a track menu that changes nothing, a manifest per face, offline with the worker and fresh after a deploy, one band per browser, a parents' gate, a count-in, the open song named, a change of order with nothing cut, Zpět of an order, a tick on every beat, the gate on every way out, a way back from a small window, a waiting tab that takes the band, a rename kept, a deletion kept, one copy of a link, sounds that did not come, reasons on every control out of use, SONG CLICK and takes reported, undo of several tracks named, transpose found, the remembered face kept by a takeover, the gate sheet on the waiting screen, a rename undone on the shelf too, a deleted song that says it went, a badge for sounds that did not come, Zpět across a reload, a shelf backup, no silent track jump, a deletion reported, FIND on one Escape, each track's own sound as its reset, copy and paste of notes, a tape that says it rolls, a WAV without its silent tail, hints set apart, recording over the music, menu hints, octaves, FILL beside a selection, the drawn length kept, a loop's true tail, FIND paths, one track EQ, moved notes said, plural bars, a whole song from a slow clock");
 };

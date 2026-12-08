@@ -76,8 +76,10 @@ dialog.console-dialog label > input:is([data-num], [type=number]) { width: 100%;
 :is(dialog.console-dialog, .pop) :is(input[type=text], input[type=search], input:not([type]), textarea) { cursor: text; }
 :is(dialog.console-dialog, .pop) textarea:not([hidden]) { height: auto; padding: 0.4em 0.55em; line-height: 1.45; resize: none; overflow: hidden; }
 /* a list carries the list mark and opens the console menu */
+/* A closed list is as wide as its longest choice. Firefox leaves letter-spacing out of that width but still draws it,
+   so there the longest choice ended in "…" (PAD / KEYS / MI…); with no letter-spacing every engine fits it. */
 :is(dialog.console-dialog, .pop) select:not([size]) {
-  padding-right: 1.7em; cursor: pointer;
+  padding-right: 1.7em; cursor: pointer; letter-spacing: 0;
   background-image: conic-gradient(from -45deg at 50% 100%, var(--t2) 0 90deg, transparent 0), linear-gradient(var(--ln3), var(--ln3));
   background-position: calc(100% - 0.6em) 52%, 0 100%; background-size: 0.62em 0.31em, 100% 2px;
 }
