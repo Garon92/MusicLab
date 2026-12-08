@@ -111,8 +111,8 @@
     note("Studio","Taps count with a second finger or a resting hand","TOUCH","kids multi touch two fingers palm resting hand tap beats");
     add("Tap tempo","Transport / Tap","tap bpm tempo by hand vyťukat",()=>press("top","TAP"));
     // Switches go through their own buttons, so they say what they did as the buttons do.
-    add("Record notes","Transport / Rec","arm overdub nahrávat noty",()=>flip(/^REC( FREE)?$/));
-    add("Tape the output","Transport / Tape","record master bounce live nahrát zvuk",()=>App.tape());
+    add("Record notes","Transport / Rec","arm overdub take nahrávat noty",()=>flip(/^REC( FREE)?$/));
+    add("Tape the output","Transport / Tape","record master bounce live tape save wav discard bring back take nahrát zvuk páska",()=>App.tape());
     add("Capture recent notes","Transport / Capture","retrospective recover playing zapomenuté nahrávání zpětně",()=>App.Retrospective.open());
     add("Metronome","Transport / Click","click count metronom",()=>flip(/^CLICK$/));
     add("MIDI connections & learn","Transport / MIDI","hardware clock sync controller CC learn zařízení",()=>App.MidiIO.open());
@@ -120,7 +120,7 @@
     add("Redo","Transport","again znovu ctrl y cmd y",()=>App.doUndo(1),"CTRL/CMD SHIFT Z");
 
     add("Clip launcher","Clip matrix / Live","launch scenes queue live session back to pattern song spustit klipy",()=>App.Live.open());
-    add("Recorded launches","Clip matrix / Live","capture edit recorded live performance záznam klipů",()=>App.Live.open("take"));
+    add("Replay of launches","Clip matrix / Live","recorded launches capture edit replay take live performance záznam klipů",()=>App.Live.open("take"));
     add("Batch edit & clean up","Clip matrix / Batch edit","clean reset selected tracks defaults notes batch quantize hromadně výchozí vyčistit",()=>App.Operations.open());
     add("Length, repeat, stretch","Clip matrix / Phrase","length repeat resize overlay stretch copy prodloužit zkrátit opakovat",()=>App.Phrases.open());
     add("Clear clip","Clip matrix / Right-click","delete erase empty smazat vyčistit klip",()=>App.clearClip(s.t,s.p));

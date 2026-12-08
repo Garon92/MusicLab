@@ -250,12 +250,12 @@ module.exports = async function consoleKit(page) {
     assert.deepEqual(await why("Earlier"), ["true", "THE FIRST CHORD · NOTHING COMES BEFORE IT"]);
     assert.ok(await b("Apply chords").isVisible(), "the main button is named after the dialog");
 
-    // The recorded take: an empty one cannot be made what PLAY plays.
+    // The replay: an empty one cannot be made what PLAY plays.
     await open(() => App.Live.open("take"));
-    assert.deepEqual(await why("Apply take"), ["true", "THE TAKE HAS NO LAUNCH · ADD ONE ABOVE FIRST"]);
+    assert.deepEqual(await why("Apply replay"), ["true", "THE REPLAY HAS NO LAUNCH · ADD ONE ABOVE FIRST"]);
     assert.equal(await b("Remove").getAttribute("aria-disabled"), "true");
     await b("Add").click();
-    assert.equal(await b("Apply take").getAttribute("aria-disabled"), null);
+    assert.equal(await b("Apply replay").getAttribute("aria-disabled"), null);
     assert.equal(await b("Remove").getAttribute("aria-disabled"), null);
     await open(() => App.Live.open());
     assert.deepEqual(await why("Stop all"), ["true", "NOTHING IS PLAYING · LAUNCH A CLIP FIRST"]);

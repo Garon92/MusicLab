@@ -59,7 +59,7 @@
     const rect=(a,b,y,h,color)=>{ctx.fillStyle=color;ctx.fillRect(x(a),y,Math.max(1,x(b)-x(a)-1),h);};
     ctx.clearRect(0,0,width,height);ctx.font="10px 'IBM Plex Mono', monospace";App.lettering?.(ctx,()=>chart(canvas,P,first,last,onPick,onMove));ctx.textBaseline="middle";
     const line=(r,text)=>{ctx.fillStyle=App.C.t2;ctx.fillText(text,2,(r+.5)*rh,margin-4);ctx.fillStyle=App.C.ln2;ctx.fillRect(margin,(r+1)*rh-1,span,1);};
-    line(0,"BARS");line(1,"SECTIONS");line(2,"CHORDS");P.tracks.forEach((t,i)=>line(i+3,t.name));line(11,"TAKE / CUES");line(12,"TEMPO / METER");
+    line(0,"BARS");line(1,"SECTIONS");line(2,"CHORDS");P.tracks.forEach((t,i)=>line(i+3,t.name));line(11,"REPLAY / CUES");line(12,"TEMPO / METER");
     for(const s of P.arrangement.sections){const a=slots[s.first],b=slots[s.first+s.count-1];if(!a||!b)continue;rect(a.from,b.end,rh+1,rh-2,App.C.ln2);ctx.fillStyle=App.C.t1;ctx.fillText(s.name,x(a.from)+2,rh*1.5,Math.max(1,x(b.end)-x(a.from)-4));}
     for(const c of App.Arrangement.chordList(P))if(!c.ch.rest){
       rect(c.from,c.end,2*rh+1,rh-2,App.C.ln2);ctx.fillStyle=App.C.t1;ctx.fillText(App.NOTES[c.ch.root]+" "+c.ch.type,x(c.from)+2,2.5*rh,Math.max(1,x(c.end)-x(c.from)-4));
@@ -125,7 +125,7 @@
     const P=App.P,D=copy(P), node=App.Workspace.begin("Song arrangement"), A=D.arrangement,C=App.Conductor;
     let first=App.clamp(App.Seq.start(),0,Math.max(0,D.chain.length-1)),last=first,anchor=first,dirty=false,tab=startTab==="conductor"?"map":startTab==="automation"?"automation":"song", resize;
     const body=h("div.dlg-body.song-editor"), center=h("div.arr-content"), summary=h("output.arr-summary"),status=h("output.arr-status",{role:"status"});
-    const grid=h("div.song-slots",{role:"group","aria-label":"Song slots"}), cv=h("canvas.arr-timeline",{role:"img","aria-label":"Song timeline with sections, chords, eight tracks, the recorded take, scene cues, tempo and meter",tip:"CLICK = SELECT A SLOT · SHIFT-CLICK = A RANGE · DRAG A SECTION OR THE SELECTED RANGE = MOVE IT ACROSS ALL LANES"});
+    const grid=h("div.song-slots",{role:"group","aria-label":"Song slots"}), cv=h("canvas.arr-timeline",{role:"img","aria-label":"Song timeline with sections, chords, eight tracks, the replay of recorded launches, scene cues, tempo and meter",tip:"CLICK = SELECT A SLOT · SHIFT-CLICK = A RANGE · DRAG A SECTION OR THE SELECTED RANGE = MOVE IT ACROSS ALL LANES"});
     const gap=selector("Insert position",[["after","After selection"],["before","Before selection"]]);
     const copies=num("Additional copies",1,31,1), blank=num("Empty · bars",1,16,4), cut=num("Split · bar",2,8192,2);
     const name=h("input",{type:"text",maxlength:32,placeholder:"Name","aria-label":"Section name"});

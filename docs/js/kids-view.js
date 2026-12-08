@@ -193,15 +193,18 @@
     ["rhythm","Doby","Jak silně zní každá z osmi dob dílku"],["loudness","Síla zvuku","Jak silně kapela hrála v posledních vteřinách"],["stereo","Vlevo a vpravo","Odkud zvuk zní, zleva nebo zprava"],["band","Kdo hraje","Jak nahlas hraje každý hudebník a sada"]];
   const reduced=matchMedia("(prefers-reduced-motion: reduce)");
   const memberKey=(part,row)=>part<4?String(part):part+":"+row;
-  // A picture plays its note: a squash, a hop and back, in the time of one beat.
+  // A picture plays its note: a squash, a hop and back, in the time of one beat. The hop before it on the same picture
+  // is kept to be cut short: asking the picture for its animations works out the style of the whole desk first, once for
+  // every picture that hops on a beat.
+  const bops=new WeakMap();
   function bop(el,height=11){
     if(!el?.animate)return;
     const beat=60/(App.KidsMusic.tempos[model?.tempo??1]||100)/2,duration=App.clamp(beat*900,140,320);
-    el.getAnimations?.().forEach(a=>{if(a.id==="kv-bop")a.cancel();});
+    const before=bops.get(el);if(before && before.playState!=="finished")before.cancel();
     const a=el.animate(reduced.matches?[{filter:"brightness(1.3)"},{filter:"none"}]:[
       {transform:"translateY(0) scale(1,1)"},{transform:"translateY(3%) scale(1.08,.9)",offset:.18},
       {transform:"translateY(-"+height+"%) scale(.95,1.07)",offset:.5},{transform:"translateY(0) scale(1,1)"}],{duration,easing:"ease-out"});
-    a.id="kv-bop";
+    a.id="kv-bop";bops.set(el,a);
   }
   // A note that rises from a member on stage as it plays.
   function sing(member,part){
@@ -457,7 +460,8 @@
     if(pageKind==="shelf"||pageKind==="replace"){if(soundTrouble[type])note(soundTrouble[type]);return;}
     // A refused microphone is allowed again where it was refused: in the Android app's settings (native.js), else in the browser.
     const allow=document.documentElement.classList.contains("android")?"v nastavení aplikace":"v prohlížeči";
-    const messages={linked:["share","Písnička z odkazu je otevřená"],kept:["shelf","Rozdělaná písnička je na poličce"],updated:["shelf","Změny jsou uložené na poličce"],gone:["trash","Smazaná písnička odešla"],saved:["star","Písnička uložena"],restored:["shelf","Písnička je zpátky"],recorded:["mic","Hlas nahrán"],
+    const messages={linked:["share","Písnička z odkazu je otevřená"],kept:["shelf","Rozdělaná písnička je na poličce"],updated:["shelf","Změny jsou uložené na poličce"],gone:["trash","Smazaná písnička odešla"],saved:["star","Písnička uložena"],restored:["shelf","Písnička je zpátky"],recorded:["mic","Hlas nahrán"],crossed:["shelf","Je otevřená jiná písnička"],blank:["shelf","Je otevřená prázdná písnička"],
+      wholeSong:["play","Přehrát teď zahraje celou písničku"],voiceLeft:["mic","Nahraný hlas zůstal u autora, noty zpívá hlas kapely"],
       downloaded:["download","Písnička je stažená"],downloadFailed:["warn","Stažení se nepovedlo"],error:["warn","Akce se nepovedla"],badLink:["share","Odkaz na písničku je neúplný"],
       micError:["mic","Mikrofon není dostupný"],micDenied:["mic","Mikrofon je zakázaný: povol ho "+allow],quiet:["mic","Nebyl slyšet žádný hlas"],
       // Storage the browser refuses (site data off, some private windows) or that is full: the songs or the voice stay only
@@ -467,8 +471,8 @@
       unloaded:["warn","Kapela se nenačetla celá: otevři ji znovu"],
       noAudio:["warn",soundTrouble.noAudio],audioFailed:["warn",soundTrouble.audioFailed],audioAsleep:["warn",soundTrouble.audioAsleep]};
     const [mark,message]=type==="erased"?["erase","Vymazáno · "+subject]:type==="seated"?["chair","Sedí: "+subject]:type==="standing"?["play","Hraje: "+subject]:type==="onlyOne"?["chair","Teď jen "+subject+"!"]:type==="startFrom"?["play","Přehrát začne od "+subject+". místa"]:type==="copied"?["copy","Dílek "+subject[0]+" je zkopírovaný do "+subject[1]]:type==="missing"?["warn",subject]:type==="emptyPiece"?["copy","Dílek "+subject+" je prázdný"]:messages[type]||["check","Hotovo"];
-    const named={kept:"Rozdělaná písnička je na poličce: ",updated:"Změny jsou uložené: "}[type]; // which song went where
-    const bad=["error","micError","micDenied","quiet","badLink","downloadFailed","missing","storageBlocked","storageFull","voiceBlocked","voiceFull","unloaded","noAudio","audioFailed","audioAsleep"].includes(type),long=bad||type==="kept"||type==="updated"||type==="gone";
+    const named={kept:"Rozdělaná písnička je na poličce: ",updated:"Změny jsou uložené: ",crossed:"Otevřená písnička: ",linked:"Písnička z odkazu je otevřená: "}[type]; // which song went where
+    const bad=["error","micError","micDenied","quiet","badLink","downloadFailed","missing","storageBlocked","storageFull","voiceBlocked","voiceFull","unloaded","noAudio","audioFailed","audioAsleep"].includes(type),long=bad||type==="kept"||type==="updated"||type==="gone"||["crossed","blank","linked","wholeSong","voiceLeft"].includes(type);
     toastHome();toast.innerHTML=icon(mark);const words=element("span","",toast);words.textContent=named&&subject?named+subject:message;
     if(named&&subject){toast.style.whiteSpace="nowrap";if(toast.scrollWidth>toast.clientWidth+1)words.textContent=message;toast.style.whiteSpace="";}
     toast.classList.toggle("bad",bad);toast.classList.remove("visible");
@@ -554,12 +558,15 @@
       });
       if(restoring)label(cancel,"Zrušit obnovení ze zálohy");
       if(replaceAt>=0 && replaceTarget===shelf[replaceAt]){
-        songAction(actions,"Přepsat písničku "+(replaceAt+1),"confirmReplace","keep",()=>{
+        // Writing over a song is a hold, as Smazat and Zahodit are: a tap only shakes the button.
+        const over=songAction(actions,"Přepsat písničku "+(replaceAt+1),"confirmReplace","keep",null,"kv-save");
+        hold(over,1200,()=>{nudge(over);note("Podrž Přepsat, až se kruh zaplní.");},()=>{
           if(restoring){call("restoreTo",replaceAt,replaceTarget);return;}
           if(!call("saveTo",replaceAt,replaceTarget))return;
           if(keeping){if(resume("kept"))closePanel();return;}
           pageKind="shelf";renderPanel();modal.querySelector('[data-k="save"]').focus();
-        },"kv-save");
+        });
+        label(over,"Přepsat písničku "+(replaceAt+1)+" · podržet");
       }
       if(keeping){
         // Letting the work go is a hold, as Smazat is: a tap only shakes the button.

@@ -97,7 +97,9 @@
     const status=h("p.tool-status",{role:"status"});let data;
     const play=btn("Audition","Listen to the recovered phrase",async()=>{try{if(data)await audition(+track.value,data);}catch(e){status.textContent=e.message;}});
     const insert=btn("Create clip","Write the recovered notes to this free clip",()=>{
-      try{if(!data || !target.value)throw Error("Select a free clip.");App.ClipWrite.write(+track.value,+target.value,data.notes,data.steps);node.close();App.UI.msg("RECENT PERFORMANCE CAPTURED");}
+      // What was written and where it landed: the notes, the clip, its length.
+      try{if(!data || !target.value)throw Error("Select a free clip.");const ti=+track.value,pi=+target.value,n=data.notes.length;App.ClipWrite.write(ti,pi,data.notes,data.steps);node.close();
+        App.UI.msg(n+(n===1?" PLAYED NOTE":" PLAYED NOTES")+" WRITTEN INTO "+App.pad2(ti+1)+"/"+App.PATS[pi]+" · "+data.steps+" STEPS · UNDO REVERTS");}
       catch(e){status.textContent=e.message;}
     },"confirm-action");
     function refresh(){

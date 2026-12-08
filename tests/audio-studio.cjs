@@ -120,6 +120,37 @@ module.exports=async function audioStudio(reference) {
       return {rms:Math.sqrt(en/(end-from)),hz:cross*b.sampleRate/(end-from),requests,duration:wav.duration};
     });
     assert.equal(mic.requests,1);assert.ok(mic.duration>.45 && mic.rms>.05 && Math.abs(mic.hz-311)<12,JSON.stringify(mic));
+    // Recording said nothing of its level (the studio covers the console's meters), an edit in the studio said nothing,
+    // Ctrl/Cmd Z there only said to close it first, and a layer made while the transport rolled landed on the next turn
+    // of the loop while the looper's cursor, its count and UNDO LAYER stayed where they were.
+    const said=()=>imported.evaluate(()=>[document.querySelector("dialog[open] .ast-status")?.textContent,document.querySelector(".st-m").textContent]);
+    const last=await imported.evaluate(()=>App.P.audio.regions.at(-1).name);
+    await ib("Mute").click();
+    assert.deepEqual(await said(),[last+" MUTED",last+" MUTED"],"an edit says what it did, in the studio and on the status line");
+    await imported.locator("dialog[open] canvas.ast-timeline").hover();await imported.keyboard.press("Control+z");
+    await imported.waitForFunction(()=>!App.P.audio.regions.at(-1).mute && document.querySelectorAll("dialog[open].ast-dialog").length===1);
+    assert.match(await imported.evaluate(()=>[...document.querySelectorAll("dialog[open]")].pop().dataset.st),/^UNDONE/,"Ctrl/Cmd Z steps back and stays in the studio");
+    await imported.evaluate(()=>{
+      const E=App.E,src=E.ctx.createOscillator(),g=E.ctx.createGain();src.frequency.value=180;g.gain.value=.2;
+      src.connect(g).connect(E.tracks[0].instrument);src.start();window.levelTone=src;App.AudioStudio.sync();
+    });
+    await imported.locator("dialog[open]").getByRole("combobox",{name:"Track",exact:true}).selectOption("0");
+    await imported.locator("dialog[open]").getByRole("combobox",{name:"Record source",exact:true}).selectOption("track");
+    await ib("Record region").click();
+    await imported.waitForFunction(()=>/^RECORDING · \d+\.\d S · PEAK -?\d+\.\d DB · STOP TO PLACE REGION/.test(document.querySelector("dialog[open] .ast-status").textContent),null,{timeout:15000});
+    await ib("Stop recording").click();
+    await imported.waitForFunction(()=>/^RECORDING ADDED AS PRINT 01 \d+ · 01 /.test(document.querySelector("dialog[open] .ast-status").textContent),null,{timeout:15000});
+    await ib("Play transport").click();await ib("Looper").click();
+    const cursor=imported.locator("dialog[open]").getByRole("spinbutton",{name:"Cursor · step",exact:true});await cursor.fill("6");await cursor.press("Tab");
+    await imported.waitForFunction(()=>App.Seq.frame()?.absoluteStep>=3,null,{timeout:15000});
+    const before=await imported.evaluate(()=>App.P.audio.regions.length);
+    await ib("Overdub layer").click();
+    await imported.waitForFunction(n=>App.P.audio.regions.length>n && /^LAYER RECORDED/.test(document.querySelector("dialog[open] .ast-status").textContent),before,{timeout:15000});
+    const layer=await imported.evaluate(()=>{const r=App.P.audio.regions.at(-1);return {at:r.at,cursor:+document.querySelector('dialog[open] input[aria-label="Cursor · step"]').value,
+      count:[...document.querySelectorAll("dialog[open] .ast-toolbar small")].pop().textContent,said:document.querySelector("dialog[open] .ast-status").textContent};});
+    assert.ok(layer.at!==6 && layer.cursor===layer.at && /^LAYER RECORDED · (\d+) LAYERS? IN THIS LOOP · 01 /.test(layer.said) && layer.said.split(" · ")[1]===layer.count+" IN THIS LOOP","the looper shows the loop the layer joined: "+JSON.stringify(layer));
+    assert.equal(await ib("Undo layer").getAttribute("aria-disabled"),null,"and UNDO LAYER reaches it");
+    await imported.evaluate(()=>{window.levelTone.stop();if(App.Seq.playing)App.Seq.stop();});
     assert.deepEqual(errors,[]);
     console.log(`Audio studio · comp / crossfade / loop overdub / WAV / project · rms ${mix.rms.toFixed(4)} peak ${mix.peak.toFixed(3)} · warp ${warp.hz.toFixed(1)} Hz · internal track + virtual mic ${mic.hz.toFixed(1)} Hz`);
   } finally {await imported?.close();await p.close();}

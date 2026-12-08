@@ -38,8 +38,10 @@
         const w = widths[i], jitter = seed(m.key), scale = 0.93 + 0.12 * seed(m.key + "s"), s = row.s * scale;
         const cx = x + w * 0.45 + (jitter - 0.5) * w * 0.12, feet = row.b + shift + (seed(m.key + "y") - 0.5) * 0.022;
         x += w * 0.9;
-        Object.assign(m.el.style, { left: (cx * 100).toFixed(3) + "%", top: ((feet - s) * 100).toFixed(3) + "%", height: (s * 100).toFixed(3) + "%", zIndex: String(10 + r * 10 + Math.round(feet * 5)) });
+        const left = (cx * 100).toFixed(3);
+        Object.assign(m.el.style, { left: left + "%", top: ((feet - s) * 100).toFixed(3) + "%", height: (s * 100).toFixed(3) + "%", zIndex: String(10 + r * 10 + Math.round(feet * 5)) });
         m.el.style.setProperty("--delay", (-seed(m.key + "d") * 2.8).toFixed(2) + "s");
+        m.el.style.setProperty("--toward", +left > 50 ? -1 : 1); // lunges go to the middle: the member stands centred on its left
         if (row.band) {
           const left = cx - (wide(m) * s * H) / W / 2, right = cx + (wide(m) * s * H) / W / 2;
           riserBox = riserBox ? { left: Math.min(riserBox.left, left), right: Math.max(riserBox.right, right), feet: Math.max(riserBox.feet, feet) } : { left, right, feet };
@@ -185,16 +187,17 @@
     waves: () => '<path d="M14 10q8 10 0 20m8-26q13 16 0 32" fill="none" stroke="#273a40" stroke-width="3" stroke-linecap="round"/>',
   };
   const soundOf = Object.fromEntries(App.KidsWorld.groups.flatMap((g, gi) => g.sounds.map((s, row) => [4 + gi + ":" + row, s.id])));
+  const acting = new WeakMap();
   function act(member, part, row, beatSeconds) {
     if (reduced.matches || !member?.animate) return null;
     const [motion, left] = ACTS[part < 4 ? part : soundOf[part + ":" + row]] || ["hop"];
     const figure = member.firstElementChild, frames = MOTIONS[motion] || MOTIONS.hop;
-    const stage = member.closest(".kv-stage-floor"), box = stage?.getBoundingClientRect(), mine = member.getBoundingClientRect();
-    member.style.setProperty("--toward", box && mine.left + mine.width / 2 > box.left + box.width / 2 ? -1 : 1); // lunges go to the middle
     const long = ["spin", "turn", "lift", "boing", "rear", "laugh", "robot", "drive", "float"].includes(motion);
-    figure.getAnimations?.().forEach((a) => { if (a.id === "kv-act") a.cancel(); });
+    // The motion before is kept to be cut short, and the way to the middle was set where the member was placed (arrange):
+    // measuring the member or asking it for its animations lays out the whole desk first, for every member on every beat.
+    const before = acting.get(figure); if (before && before.playState !== "finished") before.cancel();
     const a = figure.animate(frames, { duration: Math.max(240, Math.min(long ? 720 : 420, beatSeconds * 1000 * (long ? 2.4 : 1.5))), easing: "ease-out" });
-    a.id = "kv-act";
+    a.id = "kv-act"; acting.set(figure, a);
     if (left && LEFTS[left]) {
       const bit = document.createElement("i"); bit.className = "kv-left kv-left-" + left;
       bit.innerHTML = svg(LEFTS[left](part === 9 && left === "puff" ? "#c4dd95" : null));

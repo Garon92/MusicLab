@@ -1,7 +1,9 @@
 /* A song in a link, as short as it can be without losing anything the kids' face can make.
    Format "A" is a bit stream; "B" is the same stream compressed, used when that is shorter; "J" is the song as
    compressed JSON, used only when it holds a note the kids' face itself does not make. The link is the page's
-   address followed by #s, the format letter and the data in base64url. Every version ever shared must stay readable. */
+   address followed by #s, the format letter and the data in base64url. Every version ever shared must stay readable.
+   The recorded voice never travels; one bit after the notes (a "voice" of 1 in J) says the song had one, so the band
+   that opens it can say that the voice stayed with its author. A reader before it leaves that bit unread. */
 (() => {
   "use strict";
   const M = () => App.KidsMusic;
@@ -36,11 +38,12 @@
   const inflate = (bytes) => through(bytes, new DecompressionStream("deflate-raw"));
   const PARTS = 12, PIECES = 4, ROWS = 6, COLS = 8;
   const plainName = (name) => ["POCKET BAND", "UNTITLED"].includes(name);
+  const recorded = (P) => (P.tracks[M().tracks[3]].smp.id ? 1 : 0);
 
   // The song as the plain object the reader in kids.js builds a project from (the version-1 shape).
   function data(P) {
     const m = M(), strip = P.rack.strips[m.tracks[0]], spin = strip.routes.find((r) => r.source === "lfo" && r.target === "pan");
-    return { v: 1, name: P.name, tempo: m.tempoIndex(P), song: P.song ? 1 : 0, chain: P.chain.slice(0, 32), costumes: m.costumes(P), piece: App.clamp(P.sel.p, 0, 3),
+    return { v: 1, name: P.name, tempo: m.tempoIndex(P), song: P.song ? 1 : 0, chain: P.chain.slice(0, 32), costumes: m.costumes(P), piece: App.clamp(P.sel.p, 0, 3), voice: recorded(P),
       notes: [...new Set(m.tracks)].map((ti) => P.tracks[ti].clips.slice(0, 4).map((c) => c.map((n) => [n.s, n.n, n.l, n.v, n.p ?? 1, n.r || 1]))),
       fx: [P.fx.mixDelay, P.fx.mixReverb, P.fx.dtime, P.fx.dfb], macros: strip.macros.slice(), spin: spin ? [strip.lfoRate, spin.high] : null };
   }
@@ -90,6 +93,7 @@
       w.put(list.length / 2 - 1, 6);
       for (let i = 0; i < list.length; i += 2) { w.put(list[i], 6); w.put(list[i + 1], 2); }
     }
+    w.put(recorded(P), 1);
     return w.done();
   }
   // The shortest exact code: the bit stream, compressed when that is shorter, or JSON for a song the face cannot make.
@@ -124,6 +128,7 @@
       }
     }
     for (const track of out.notes) for (const clip of track) clip.sort((a, b) => a[0] - b[0] || a[1] - b[1]); // as clips are kept
+    out.voice = r.n < bytes.length * 8 ? r.get(1) : 0; // an earlier link ends here, or pads with 0
     return out;
   }
   // The plain object of a code, for the reader in kids.js to check value by value and build the song from.

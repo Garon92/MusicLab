@@ -120,7 +120,7 @@ dialog.console-dialog .bt:is(:disabled, [aria-disabled=true]), dialog.console-di
 dialog.console-dialog .bt.confirm-action { border-color: var(--t1); box-shadow: inset 0 0 0 1px var(--t1); background: transparent; color: var(--t1); }
 dialog.console-dialog .bt.confirm-action:hover { background: var(--t1); color: #000; }
 dialog.console-dialog .bt.confirm-action:is(:disabled, [aria-disabled=true]), dialog.console-dialog .bt.confirm-action[aria-disabled=true]:hover { border-color: var(--ln3); box-shadow: inset 0 0 0 1px var(--ln3); background: transparent; color: var(--t3); opacity: 1; }
-dialog.console-dialog .bt.rec, dialog.console-dialog .bt.pf-record { border-color: var(--rd); color: var(--rd); }
+dialog.console-dialog .bt.rec { border-color: var(--rd); color: var(--rd); }
 dialog.console-dialog .bt.rec.on { background: var(--rd); color: #000; }
 dialog.console-dialog .bt.sq::before { content: ""; width: 0.6em; height: 0.6em; background: currentColor; }
 /* lit: a switch that is on, or the tab that is open. A button that holds a state on its own is a switch and carries the lamp */

@@ -899,7 +899,7 @@ module.exports = async function regressions(page) {
   await page.waitForFunction(() => App.Seq.playing && App.Seq.now(App.P.sel.t)); // keys count once the playhead has a place
   for (const k of ["a", "d", "g"]) { await page.keyboard.down(k); await page.waitForTimeout(150); await page.keyboard.up(k); await page.waitForTimeout(120); }
   await page.keyboard.press("Space");
-  assert.equal(await saidNow(), "TAKE · 3 NOTES INTO 03/C · UNDO REVERTS");
+  assert.equal(await saidNow(), "RECORDED 3 NOTES INTO 03/C · UNDO REVERTS");
   await page.keyboard.press("Space");
   await page.waitForFunction(() => App.Seq.playing);
   await page.keyboard.press("Space");
@@ -999,11 +999,11 @@ module.exports = async function regressions(page) {
   // TAPE did not say it was rolling, and its tip's "STOP = TAKE" read as the transport's stop, which does not end it.
   await page.getByRole("button", { name: "TAPE", exact: true }).click();
   await page.waitForFunction(() => !!App.taping);
-  assert.match(await saidNow(), /^TAPE ROLLING · TAPE AGAIN = TAKE/);
+  assert.match(await saidNow(), /^TAPE ROLLING · TAPE AGAIN STOPS AND KEEPS IT/);
   await page.keyboard.press("Space");
   await page.waitForFunction(() => App.Seq.playing);
   await page.keyboard.press("Space");
-  assert.equal(await saidNow(), "TAPE STILL ROLLING · TAPE AGAIN = TAKE", "a stop of the transport says the tape goes on");
+  assert.equal(await saidNow(), "TAPE STILL ROLLING · TAPE AGAIN STOPS AND KEEPS IT", "a stop of the transport says the tape goes on");
   await page.locator("#top .bt.rec", { hasText: "TAPE" }).click();
   await page.waitForFunction(() => !App.taping && App.take);
   // A WAV ran on for seconds of near silence after the music: the tail below about -90 dBFS goes, the loop stays exact.
@@ -1266,7 +1266,7 @@ module.exports = async function regressions(page) {
     await key("cancelReplace").click();
     assert.equal(await p.evaluate(() => App.KidsMusic.grid(App.P, App.KidsMusic.part(App.P), 0)[4][6]), 1, "Zrušit keeps the work on the desk");
     await key("shelf").click(); await key("new").click();
-    await key("slot", '[data-index="5"]').click(); await key("confirmReplace").click();
+    await key("slot", '[data-index="5"]').click(); await held(key("confirmReplace"), 1400); // writing over a song is a hold
     await said("Rozdělaná písnička je na poličce: 6 · ");
     assert.deepEqual([await p.evaluate(() => { const kept = App.KidsStore.read(5); return App.KidsMusic.grid(kept, App.KidsMusic.part(kept), 0)[4][6]; }), await p.evaluate(() => App.KidsStore.slot)], [1, -1], "the work went into the chosen place and a new song opened");
     await key("note", '[data-row="0"][data-col="7"]').click();
@@ -1369,7 +1369,8 @@ module.exports = async function regressions(page) {
     await p.goto(at.href);
     await p.waitForFunction(() => App.Kids.active && document.querySelector("#kids-root .kv-cell"));
     await p.mouse.click(5, 5);
-    await p.evaluate(() => { const d = App.Kids.dispatch; d("track", 0); d("stamp", 0, 0); d("stamp", 2, 4); d("chain", [0, 0]); });
+    // The piece's loop, chosen in Co přehrát: a second place in Pořadí makes PLAY play the whole song.
+    await p.evaluate(() => { const d = App.Kids.dispatch; d("track", 0); d("stamp", 0, 0); d("stamp", 2, 4); d("chain", [0, 0]); d("song", false); });
     await key("play").click();
     await p.waitForFunction(() => App.Seq.playing);
     const running = await transport();
@@ -1782,7 +1783,7 @@ module.exports = async function regressions(page) {
       const [chooser] = await Promise.all([q.waitForEvent("filechooser"), bandKey(q, "restoreBackup").click()]);
       await chooser.setFiles(await file.path());
       await q.waitForFunction(() => document.querySelector(".kv-sheet-replace:not([hidden]) .kv-sheet-title")?.textContent.startsWith("Kam dát písničku ze zálohy?"), null, { timeout: 10000 });
-      await bandKey(q, "slot", '[data-index="2"]').click(); await bandKey(q, "confirmReplace").click();
+      await bandKey(q, "slot", '[data-index="2"]').click(); await pressFor(q, bandKey(q, "confirmReplace"), 1400);
       await q.waitForFunction(() => document.querySelector(".kv-song-status")?.textContent === "Písničky ze zálohy jsou na poličce: 8 a 3.", null, { timeout: 5000 });
       assert.ok(await q.evaluate(async () => { const id = App.KidsStore.read(7).tracks[App.KidsMusic.tracks[3]].smp.id; await App.restoreSample(id); return !!id && App.samples.has(id); }), "the recorded voice comes back with its song");
     } finally { await q.context().close(); }
@@ -1890,10 +1891,10 @@ module.exports = async function regressions(page) {
     });
     assert.ok(landed6.at === 2 && landed6.track === 0 && landed6.peak > 0.05 && Math.abs(landed6.late) < 3 && !landed6.playing,
       "the region holds the beat where it was made over, and the transport stopped with it: " + JSON.stringify(landed6));
-    assert.match(landed6.said, /^RECORDING ADDED · 01 DRUMS AT 1\.1\.3 · \d+\.\d S$/, "it says where it landed");
+    assert.match(landed6.said, /^RECORDING ADDED AS PRINT 01 1 · 01 DRUMS AT 1\.1\.3 · \d+\.\d S$/, "it says what it made and where it landed");
     await cursor6.fill("64"); await cursor6.press("Tab");
     await sb6("Record region").click();
-    await rec6.waitForFunction(() => /^RECORDING · \d+\.\d S · STOP TO PLACE REGION · PAST THE END OF THE MUSIC/.test(document.querySelector("dialog[open] .ast-status").textContent), null, { timeout: 15000 });
+    await rec6.waitForFunction(() => /^RECORDING · \d+\.\d S · NOTHING HEARD YET · STOP TO PLACE REGION · PAST THE END OF THE MUSIC/.test(document.querySelector("dialog[open] .ast-status").textContent), null, { timeout: 15000 });
     assert.equal(await rec6.evaluate(() => App.Seq.playing), false, "past the end of the music nothing plays along");
     await sb6("Stop recording").click();
     await rec6.waitForFunction(() => /^NOTHING WAS PLAYING/.test(document.querySelector("dialog[open] .ast-status").textContent), null, { timeout: 15000 });
@@ -2498,6 +2499,58 @@ module.exports = async function regressions(page) {
       } finally { await q.context().close(); }
     } finally { await bands10.close(); }
     await reset();
+  }
+  {
+    // An idle console drew all five SIGNAL displays on every frame of silence, a third of a slow phone's time spent on
+    // pictures that did not change. Once silence has settled they rest: what they show is what a frame would draw, and a
+    // sound wakes them.
+    const idle11 = await page.context().browser().newContext({ viewport: { width: 1366, height: 768 } });
+    try {
+      const p = await idle11.newPage();
+      await p.goto(page.url()); await p.waitForFunction(() => App.P && document.querySelector("#sg canvas"));
+      await p.evaluate(() => {
+        window.sgDraws = 0;
+        const C = CanvasRenderingContext2D.prototype;
+        for (const k of ["fillRect", "putImageData", "drawImage", "stroke", "fillText"]) { const f = C[k]; C[k] = function (...a) { if (this.canvas.closest("#sg")) window.sgDraws++; return f.apply(this, a); }; }
+        App.audio();
+      });
+      const draws = () => p.evaluate(() => window.sgDraws);
+      let rested = false;
+      for (let i = 0; i < 60 && !rested; i++) { const n = await draws(); await p.waitForTimeout(500); rested = n > 0 && (await draws()) === n; }
+      assert.ok(rested, "the SIGNAL displays rest in settled silence");
+      const pictures = () => p.evaluate(() => [...document.querySelectorAll("#sg canvas")].map(c => c.toDataURL()));
+      const still = await pictures();
+      await p.evaluate(() => new Promise(r => { App.Sg.sync(); requestAnimationFrame(() => requestAnimationFrame(r)); })); // drawn once more from silence
+      assert.deepEqual(await pictures(), still, "a resting display shows what a frame of silence draws");
+      const before = await draws();
+      await p.evaluate(() => App.E.play(1, 60, 0.9));
+      await p.waitForFunction(n => window.sgDraws > n, before, { timeout: 4000 });
+    } finally { await idle11.close(); }
+    // Every picture that hopped on a beat asked the page for its animations, and every member on stage measured itself:
+    // each of those laid the whole desk out again, many times a beat (the band at a laptop's size fell to 4 frames a second).
+    const band11 = await page.context().browser().newContext({ viewport: { width: 1366, height: 768 } });
+    try {
+      const p = await band11.newPage();
+      await p.goto(bandAt()); await onDesk(p);
+      await p.evaluate(async () => {
+        await Promise.all(App.KidsWorld.groups.map((_, g) => App.KidsWorld.hurry(g)));
+        const d = App.Kids.dispatch;
+        for (let t = 0; t < App.KidsMusic.tracks.length; t++) { d("track", t); for (let c = 0; c < 8; c++) d("stamp", (c + t) % 3, c); }
+        d("track", 0);
+        // Only a hop counts: a scene the members act out may measure where they stand, once a scene.
+        window.measured11 = 0; const by = /(?:^|\s)(?:at )?(?:act|bop)(?: \(|@)/m;
+        for (const k of ["getAnimations", "getBoundingClientRect"]) { const f = Element.prototype[k]; Element.prototype[k] = function (...a) { if (App.Seq.playing && by.test(new Error().stack)) window.measured11++; return f.apply(this, a); }; }
+        window.hops11 = 0;
+        const animate = Element.prototype.animate;
+        Element.prototype.animate = function (...a) { const x = animate.apply(this, a); queueMicrotask(() => { if (x.id === "kv-bop" || x.id === "kv-act") window.hops11++; }); return x; };
+        d("play");
+      });
+      await p.waitForFunction(() => window.hops11 > 20, null, { timeout: 8000 });
+      await bandKey(p, "stage").first().click();
+      await p.evaluate(() => { window.hops11 = 0; });
+      await p.waitForFunction(() => window.hops11 > 20, null, { timeout: 8000 });
+      assert.equal(await p.evaluate(() => { App.Kids.dispatch("play"); return window.measured11; }), 0, "the band hops on the desk and on stage without measuring the page");
+    } finally { await band11.close(); }
   }
   console.log("Regressions · arrow-key moves, untouched values, view outside undo, scheduled notes kept, modular patch finite, mix aligned with stems, last zone, MIDI rests, pieced project files, sample store cleared, input delay, note values, launcher hands the transport back, lists in popups, wheel grid, console number fields, long audio in a sampler, first recording on its frame, transport after a dialog, editor keys from anywhere, reasons on unavailable buttons, typed time unit, idle and lit controls, undo while playing, draft guard, duplicate on the beat, folded rows, song start slot, module wiring, loop export, page turn on drag, pad row menu, no console under a reload into the kids' face, kids' slow tap, unsaved song kept, piece name, replaced kids' sounds reach a browser that kept the old ones, kids' master volume, a recorded voice sings to its next note, console menus that change nothing, a loop kept by Add to song, the TYPE list on a click, every edit reported, reasons on disabled items, undo named after what it undoes, notes in view at 1100 × 620, list marks in their cells, dialog tips, one undo per tap run, PITCH on its octave, the kids' desk before all its sounds, its address and tab, a link pasted into an open tab, still screens rest, a full stage, links with a stray character, work never thrown away, downloads at full level, a shelf that fits, undo under a running loop, a pulse to play along to, a track menu that changes nothing, a manifest per face, offline with the worker and fresh after a deploy, one band per browser, a parents' gate, a count-in, the open song named, a change of order with nothing cut, Zpět of an order, a tick on every beat, the gate on every way out, a way back from a small window, a waiting tab that takes the band, a rename kept, a deletion kept, one copy of a link, sounds that did not come, reasons on every control out of use, SONG CLICK and takes reported, undo of several tracks named, transpose found, the remembered face kept by a takeover, the gate sheet on the waiting screen, a rename undone on the shelf too, a deleted song that says it went, a badge for sounds that did not come, Zpět across a reload, a shelf backup, no silent track jump, a deletion reported, FIND on one Escape, each track's own sound as its reset, copy and paste of notes, a tape that says it rolls, a WAV without its silent tail, hints set apart, recording over the music, menu hints, octaves, FILL beside a selection, the drawn length kept, a loop's true tail, FIND paths, one track EQ, moved notes said, plural bars, a whole song from a slow clock");
 };

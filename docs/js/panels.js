@@ -102,7 +102,7 @@
   /* ═════ TOP BAR ═════ */
   App.Top = (() => {
     const ICON = { play: '<svg viewBox="0 0 10 10"><path d="M2 1v8l7-4z"/></svg>', stop: '<svg viewBox="0 0 10 10"><path d="M2 2h6v6H2z"/></svg>' };
-    const buf = new Float32Array(1024), pk = [0, 0];
+    const buf = new Float32Array(1024), pk = [0, 0], scaled = ["", ""]; // the meters' widths as last written
     let meterT = 0, holdT = 0; // the meter falls by the clock; the figure holds its peak as SIGNAL's LEVEL does
     let undoB, redoB, nameEl, playB, recB, tapeB, posEl, clickB, takeEl, sampEl, midiB, om, omL, omR, omT, pms = [], lastPos = "", hold = 0, taps = [];
 
@@ -142,7 +142,7 @@
         const keys = UI.touch ? "TAP THE ROW NAMES IN EDIT OR PLAY A MIDI KEYBOARD" : "PLAY THE KEYS"; // a phone has no keys to play
         UI.msg(!App.recArm ? "REC OFF" : App.Seq.playing ? "RECORDING · " + keys + " · NOTES LAND IN THE PLAYING CLIP" : "REC ARMED · PRESS PLAY, THEN " + keys);
       }, "rec.tog");
-      tapeB = btn("TAPE", "RECORD WHAT YOU HEAR · CLICK = START · CLICK AGAIN = STOP AND KEEP THE TAKE · THE TRANSPORT'S STOP DOES NOT END IT", () => App.tape(), "rec.tog.tape");
+      tapeB = btn("TAPE", "RECORD WHAT YOU HEAR · CLICK = START · CLICK AGAIN = STOP AND KEEP THE TAPE · THE TRANSPORT'S STOP DOES NOT END IT", () => App.tape(), "rec.tog.tape");
       posEl = h("div.tc.pos", { tip: "POSITION · PATTERN  BAR . BEAT . STEP" });
       const redraw = () => { App.Ed.sync(); App.Mx.sync(); };
       const tonal = { cls: "in", done: () => App.Dv.build() }; // note names (Eb or D#) follow key + scale everywhere
@@ -155,12 +155,13 @@
         UI.param(DEF.top.scale, P, () => { redraw(); pms[3].paint(); }, { ...tonal, cls: "in.scale" }),
       ];
       clickB = btn("CLICK", "METRONOME · NOT RECORDED", () => { P().click ^= 1; App.commit(); sync(); UI.msg(P().click ? "CLICK ON · NOT RECORDED" : "CLICK OFF"); }, "tog");
-      takeEl = h("div.tc.take.dg", { tip: "LAST TAPE TAKE · CLICK = SAVE WAV · DRAG ONTO A TRACK OR PAD = USE AS SAMPLE · RIGHT-CLICK = MENU" });
-      takeEl.onpointerdown = (e) => { if (e.button === 0) UI.drag(e, { type: "take", data: 0, label: "TAKE", hint: "DROP ON A TRACK, A PAD OR THE SAMPLE VIEW = USE THE TAKE AS A SAMPLE", click: () => App.saveTake() }); };
-      // A take is the only copy of what was played: discarding or replacing it keeps the one before within reach.
-      const bringBack = { label: "Bring back the take before", value: "back", get disabled() { return !App.takeBefore; }, why: "NO EARLIER TAKE IN THIS TAB", tip: "SWAP IN THE TAKE THAT WAS LAST DISCARDED OR RECORDED OVER" };
-      takeEl.oncontextmenu = () => UI.menu(takeEl, [{ label: "Save WAV", value: "save", key: "24-BIT", tip: "SAVE THE TAKE AS A 24-BIT WAV FILE" }, { label: "Discard take", value: "drop", tip: "REMOVE THE TAKE FROM THE TOP BAR · RIGHT-CLICK TAPE BRINGS IT BACK" }, bringBack], (v) => {
-        if (v === "save") App.saveTake(); else if (v === "back") App.swapTake(); else { App.takeBefore = App.take; App.take = null; sync(); UI.msg("TAKE DISCARDED · RIGHT-CLICK TAPE = BRING IT BACK"); }
+      // What TAPE recorded is the tape: kept here until the next one, saved by a click, dragged onto a track or pad.
+      takeEl = h("div.tc.take.dg", { tip: "THE LAST TAPE · CLICK = SAVE WAV · DRAG ONTO A TRACK OR PAD = USE AS SAMPLE · RIGHT-CLICK = MENU" });
+      takeEl.onpointerdown = (e) => { if (e.button === 0) UI.drag(e, { type: "take", data: 0, label: "TAPE", hint: "DROP ON A TRACK, A PAD OR THE SAMPLE VIEW = USE THE TAPE AS A SAMPLE", click: () => App.saveTake() }); };
+      // A tape is the only copy of what was played: discarding or replacing it keeps the one before within reach.
+      const bringBack = { label: "Bring back the tape before", value: "back", get disabled() { return !App.takeBefore; }, why: "NO EARLIER TAPE IN THIS TAB", tip: "SWAP IN THE TAPE THAT WAS LAST DISCARDED OR RECORDED OVER" };
+      takeEl.oncontextmenu = () => UI.menu(takeEl, [{ label: "Save WAV", value: "save", key: "24-BIT", tip: "SAVE THE TAPE AS A 24-BIT WAV FILE" }, { label: "Discard tape", value: "drop", tip: "REMOVE THE TAPE FROM THE TOP BAR · RIGHT-CLICK TAPE BRINGS IT BACK" }, bringBack], (v) => {
+        if (v === "save") App.saveTake(); else if (v === "back") App.swapTake(); else { App.takeBefore = App.take; App.take = null; sync(); UI.msg("TAPE DISCARDED · RIGHT-CLICK TAPE = BRING IT BACK"); }
       });
       tapeB.oncontextmenu = () => UI.menu(tapeB, [bringBack], () => App.swapTake(), { label: "Tape" });
       // A recording into a sampler runs on whatever is selected: it shows here, and a click here ends it.
@@ -210,7 +211,7 @@
       sampEl.hidden = !App.recTo; sampTick();
       $("top").classList.toggle("busy", !!(App.take || App.taping || App.recTo)); // recordings in the bar: at laptop sizes the output bar makes room
       takeEl.hidden = !App.take;
-      if (App.take) takeEl.textContent = "TAKE " + mmss(App.take.duration);
+      if (App.take) takeEl.textContent = "TAPE " + mmss(App.take.duration);
       midiB.classList.toggle("on", App.midiN > 0);
       // A clock that is not the console's own decides when things play: it is named on the button.
       const clock = App.MidiIO?.mode?.() || "internal";
@@ -243,8 +244,8 @@
       };
       live(0, !!(c && a.tempo.length), c ? App.Conductor.bpm(p, c.absoluteStep).toFixed(1) : "");
       live(2, !!(c && a.meters.length), c ? App.SIGS[App.Conductor.meter(p, c.absoluteStep).sig].join("/") : "");
-      // The letter is the pattern that plays. Launched clips and a recorded take play no one pattern, and say so here.
-      const src = p.performance.source, what = src === "live" ? "LIVE" : src === "take" ? "TAKE" : PATS[c ? c.pat : p.sel.p];
+      // The letter is the pattern that plays. Launched clips and the replay of recorded launches play no one pattern, and say so here.
+      const src = p.performance.source, what = src === "live" ? "LIVE" : src === "take" ? "REPLAY" : PATS[c ? c.pat : p.sel.p];
       const t = what + " " + String((c ? c.bar : 0) + 1).padStart(3, "0") + "." + (Math.floor(s / BS) + 1) + "." + ((s % BS) + 1);
       if (t !== lastPos) posEl.textContent = lastPos = t;
     }
@@ -261,7 +262,8 @@
         for (let i = 0; i < 1024; i++) { const a = buf[i] < 0 ? -buf[i] : buf[i]; if (a > m) m = a; }
         pk[k] = Math.max(m, pk[k] * 0.9 ** fall);
         if (m > top) top = m;
-        (k ? omR : omL).style.transform = "scaleX(" + dbN(pk[k], 60).toFixed(3) + ")";
+        const w = dbN(pk[k], 60).toFixed(3);
+        if (w !== scaled[k]) { scaled[k] = w; (k ? omR : omL).style.transform = "scaleX(" + w + ")"; }
       });
       // The highest peak of the last 2.5 s, as SIGNAL's LEVEL figure reads the same output: one signal, one number.
       if (top >= hold || now - holdT > 2500) { hold = top; holdT = now; }
@@ -376,7 +378,7 @@
       cx = cv.getContext("2d");
 
       // What the transport follows is always readable here: SONG (lit = the chain, unlit = the selected pattern), or
-      // LIVE / TAKE while launched clips or a recorded take have taken it over. One click gives it back.
+      // LIVE / REPLAY while launched clips or the replay of recorded launches have taken it over. One click gives it back.
       songB = btn("SONG", "", () => {
         const p = P();
         if (p.performance.source !== "arrangement") {
@@ -467,7 +469,7 @@
     // nothing would have changed, so it turns song mode on. A click on a slot with song mode off selects its pattern.
     const slotSaid = (i, turnedOn) => {
       const p = P(), what = "SLOT " + pad2(i + 1) + " (" + (p.arrangement?.slots?.[i]?.rest ? "EMPTY BARS" : PATS[p.chain[i]]) + ")";
-      if (p.performance.source !== "arrangement") UI.msg((p.performance.source === "live" ? "LIVE" : "THE RECORDED TAKE") + " HAS THE TRANSPORT · THE SONG STARTS AT " + what + " WHEN IT HANDS IT BACK");
+      if (p.performance.source !== "arrangement") UI.msg((p.performance.source === "live" ? "LIVE" : "THE REPLAY") + " HAS THE TRANSPORT · THE SONG STARTS AT " + what + " WHEN IT HANDS IT BACK");
       else if (!App.Seq.songOn()) UI.msg(what + " · SONG MODE IS OFF, SO PLAY LOOPS PATTERN " + PATS[p.sel.p] + " · START HERE IN THE SLOT'S MENU PLAYS THE SONG FROM IT");
       else UI.msg((turnedOn ? "SONG MODE ON · " : "") + "PLAY STARTS AT " + what + (App.Seq.playing ? " · PLAYING FROM THERE" : ""));
     };
@@ -510,17 +512,17 @@
         r.vol.paint(); r.pan.paint();
         r.cl.forEach((c, k) => { c.classList.toggle("sel", on && k === s.p); c.classList.toggle("dg", T.clips[k].length > 0 || Object.keys(T.automation[k]).length > 0); });
       });
-      // Lit only while the transport really follows the song; launched clips or a take have taken it over otherwise.
-      const src = p.performance.source, arranged = src === "arrangement", other = src === "take" ? "A RECORDED TAKE" : "CLIPS LAUNCHED IN LIVE…";
-      songB.textContent = arranged ? "SONG" : src === "take" ? "TAKE" : "LIVE";
+      // Lit only while the transport really follows the song; launched clips or the replay have taken it over otherwise.
+      const src = p.performance.source, arranged = src === "arrangement", other = src === "take" ? "THE REPLAY OF LAUNCHES RECORDED IN LIVE…" : "CLIPS LAUNCHED IN LIVE…";
+      songB.textContent = arranged ? "SONG" : src === "take" ? "REPLAY" : "LIVE";
       songB.classList.toggle("on", !arranged || (!!p.song && p.chain.length > 0));
       songB.classList.toggle("over", !arranged);
-      songB.setAttribute("aria-label", arranged ? "Song mode" : "Transport source: " + src + ". Back to patterns");
+      songB.setAttribute("aria-label", arranged ? "Song mode" : "Transport source: " + (src === "take" ? "replay" : src) + ". Back to patterns");
       songB.dataset.tip = arranged ? (p.chain.length ? "SONG MODE · ON = PLAY THE CHAIN · OFF = LOOP THE SELECTED PATTERN" : "NO SONG YET · DROP PATTERN LETTERS ON THE SLOTS · THE SELECTED PATTERN LOOPS")
         : "THE TRANSPORT PLAYS " + other + ", NOT THE SELECTED PATTERN · CLICK = BACK TO PATTERN AND SONG";
       liveB.classList.toggle("on", !arranged); liveB.classList.toggle("over", !arranged); liveB.setAttribute("aria-pressed", String(!arranged));
-      liveB.dataset.tip = arranged ? "LAUNCH CLIPS PER TRACK AND RECORD A PERFORMANCE · TAKES OVER THE TRANSPORT UNTIL YOU CLICK LIVE IN THE SONG ROW"
-        : "THE TRANSPORT PLAYS " + other + " · OPEN THE LAUNCHER · LIVE IN THE SONG ROW = BACK TO PATTERNS";
+      liveB.dataset.tip = arranged ? "LAUNCH CLIPS PER TRACK AND RECORD THE LAUNCHES · TAKES OVER THE TRANSPORT UNTIL IT STOPS"
+        : "THE TRANSPORT PLAYS " + other + " · OPEN THE LAUNCHER · " + songB.textContent + " IN THE SONG ROW = BACK TO PATTERNS";
       songEl.classList.toggle("off", !p.song || !arranged);
       const spans=App.Conductor.layout(p,p.chain);
       slots.forEach((e, i) => {
@@ -582,9 +584,15 @@
       cx.globalAlpha = 1;
     }
 
+    // Where the playhead stands among the clip cells, from the layout.
+    const measure = (p) => ({ top: cells[0].offsetTop, bottom: cells[56].offsetTop + cells[56].offsetHeight, left: cells[p].offsetLeft, width: cells[p].offsetWidth });
     function frame(c) {
       const E = App.E, now = performance.now(), fall = 0.86 ** (clamp(now - (meterT || now), 0, 250) / (1000 / 60)), heard = App.heard();
       meterT = now;
+      const independent = c && (P().performance.source !== "arrangement" || c.lanes?.some(l => l && l.n !== App.patSteps(P(),c.pat)));
+      // Read before anything is written in this frame (main.js calls this first): a size read after a write lays the
+      // page out once more.
+      let at = c && !independent ? measure(c.pat) : null;
       if (E) for (let t = 0; t < 8; t++) {
         E.tracks[t].an.getFloatTimeDomainData(mbuf);
         let m = 0;
@@ -593,7 +601,6 @@
         const w = dbN(lv[t], 54);
         if (w !== shown[t]) { shown[t] = w; rows[t].vol.meter.style.transform = "scaleX(" + w.toFixed(3) + ")"; }
       }
-      const independent = c && (P().performance.source !== "arrangement" || c.lanes?.some(l => l && l.n !== App.patSteps(P(),c.pat)));
       for (let ti=0;ti<8;ti++) {
         const row=rows[ti], lane=independent && c.lanes?.[ti];
         if (row.playCell && (!lane || row.playCell!==row.cl[lane.p])) {row.playCell.classList.remove("running-clip");row.playCell=null;}
@@ -603,14 +610,13 @@
         }
       }
       const pat = c && !independent ? c.pat : -1, slot = c && App.Seq.songOn() ? c.si : -1;
-      if (pat !== runPat) { heads[runPat] && heads[runPat].classList.remove("run"); heads[pat] && heads[pat].classList.add("run"); runPat = pat; sync(); }
+      if (pat !== runPat) { heads[runPat] && heads[runPat].classList.remove("run"); heads[pat] && heads[pat].classList.add("run"); runPat = pat; sync(); if (at) at = measure(c.pat); }
       if (slot !== runSlot) { slots[runSlot] && slots[runSlot].classList.remove("now"); slots[slot] && slots[slot].classList.add("now"); runSlot = slot; }
       if (!c || independent) { if (phOn) { ph.style.display = "none"; phOn = false; } return; }
-      const cell = cells[c.pat], f = (c.step + clamp((heard - c.t) / c.sd, 0, 1)) / App.patSteps(P(), c.pat);
-      const bottom = cells[56].offsetTop + cells[56].offsetHeight;
+      const f = (c.step + clamp((heard - c.t) / c.sd, 0, 1)) / App.patSteps(P(), c.pat);
       if (!phOn) { ph.style.display = "block"; phOn = true; }
-      ph.style.height = bottom - cells[0].offsetTop + "px";
-      ph.style.transform = `translate(${cell.offsetLeft + cell.offsetWidth * Math.min(f, 0.999)}px,${cells[0].offsetTop}px)`;
+      ph.style.height = at.bottom - at.top + "px";
+      ph.style.transform = `translate(${at.left + at.width * Math.min(f, 0.999)}px,${at.top}px)`;
     }
 
     return { build, sync, draw, frame, barsDef, patMenu }; // a pattern's menu, wherever its letter stands (the pocket song view)

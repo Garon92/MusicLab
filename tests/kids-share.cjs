@@ -90,6 +90,59 @@ module.exports = async function kidsShare(reference) {
     await page.waitForFunction(() => App.Kids.active && App.P.chain.length === 4);
     assert.equal(await page.evaluate(() => App.KidsStore.slots().filter(Boolean).length), shelfBefore + 1, "the unsaved song went on the shelf");
     assert.deepEqual(errors, []);
+    // What a grandparent sees when the link opens: the piece and the player with notes, not the empty grid of the first
+    // set, and the name the song was given, said long enough to be read.
+    {
+      const sent = await page.evaluate(async () => {
+        const M = App.KidsMusic, P = M.newProject(); P.name = "Od babičky"; M.edit(P, 1, 1, 2, 3); M.edit(P, 1, 1, 4, 6); P.sel.p = 3;
+        return location.origin + location.pathname + "#s" + await App.KidsLink.encode(P);
+      });
+      const grandparent = await browser.newContext({ viewport: { width: 1100, height: 620 } });
+      try {
+        const there = await grandparent.newPage(); there.on("pageerror", e => errors.push("grandparent: " + e.message));
+        await there.goto(sent);
+        await there.waitForFunction(() => App.Kids?.active && App.P.name === "Od babičky" && document.querySelector("#kids-root .kv-cell"));
+        assert.deepEqual(await there.evaluate(() => [App.P.sel.p, App.KidsMusic.part(App.P)]), [1, 1], "piece B and the bass, where the notes are");
+        assert.equal(await there.locator('#kids-root .kv-cell[aria-label$="odebrat"]').filter({ visible: true }).count(), 2, "the two notes stand on the board");
+        await there.waitForFunction(() => document.querySelector(".kv-flash.visible")?.textContent === "Písnička z odkazu je otevřená: Od babičky", null, { timeout: 6000 });
+        await there.waitForTimeout(1600);
+        assert.equal(await there.locator(".kv-flash.visible").count(), 1, "and the words stay to be read");
+        // Zpět at once takes the grandparent to the empty song the band had before: it says so, and Vpřed brings the link back.
+        await there.locator('#kids-root [data-k="undo"]').filter({ visible: true }).click();
+        await there.waitForFunction(() => document.querySelector(".kv-flash.visible")?.textContent === "Je otevřená prázdná písnička");
+        await there.locator('#kids-root [data-k="redo"]').filter({ visible: true }).click();
+        await there.waitForFunction(() => document.querySelector(".kv-flash.visible")?.textContent === "Otevřená písnička: Od babičky" && App.P.name === "Od babičky");
+      } finally { await grandparent.close(); }
+      assert.deepEqual(errors, []);
+    }
+    // Pořadí's second place makes a song of the pieces: PLAY plays it whole and says so, once. A link to such a song opens
+    // on the whole song, as its WAV plays it, even when it was shared with one piece chosen; and a link whose song had a
+    // recorded voice says that the voice stayed with its author.
+    {
+      const own = await browser.newContext({ viewport: { width: 1100, height: 620 } }), far = await browser.newContext({ viewport: { width: 1100, height: 620 } });
+      try {
+        const q = await own.newPage(); q.on("pageerror", e => errors.push("order: " + e.message));
+        await q.goto(url.href); await q.waitForFunction(() => App.Kids?.active && document.querySelector("#kids-root .kv-cell"));
+        const k = name => q.locator('#kids-root [data-k="' + name + '"]').filter({ visible: true });
+        await k("note").first().click();
+        if (!await k("appendSlot").count()) await k("orderOpen").click();
+        await k("appendSlot").click();
+        await q.waitForFunction(() => App.P.chain.length === 2 && App.P.song === 1 && document.querySelector(".kv-flash.visible")?.textContent === "Přehrát teď zahraje celou písničku");
+        await q.waitForFunction(() => !document.querySelector(".kv-flash.visible"), null, { timeout: 6000 });
+        await k("appendSlot").click(); await q.waitForTimeout(400);
+        assert.deepEqual(await q.evaluate(() => [App.P.chain.length, App.P.song, !!document.querySelector(".kv-flash.visible")]), [3, 1, false], "said once, at the second place");
+        const sent = await q.evaluate(async () => {
+          App.Kids.dispatch("song", false); const P = App.sanitize(App.P); P.tracks[App.KidsMusic.tracks[3]].smp.id = "voice-at-home";
+          return location.origin + location.pathname + "#s" + await App.KidsLink.encode(P);
+        });
+        const r = await far.newPage(); r.on("pageerror", e => errors.push("far: " + e.message));
+        await r.goto(sent); await r.waitForFunction(() => App.Kids?.active && App.P.chain.length === 3);
+        assert.equal(await r.evaluate(() => App.P.song), 1, "the link opens on the whole song");
+        await r.waitForFunction(() => document.querySelector(".kv-flash.visible")?.textContent === "Nahraný hlas zůstal u autora, noty zpívá hlas kapely", null, { timeout: 9000 });
+        assert.equal(await r.evaluate(async () => (await App.KidsLink.decode((await App.KidsLink.encode(App.P)))).voice), 0, "and its own link has no voice to speak of");
+      } finally { await own.close(); await far.close(); }
+      assert.deepEqual(errors, []);
+    }
     console.log("Kids sharing · rename in place on the shelf copy, the song as a WAV, a " + link.length + "-character link that opens the same song elsewhere, the earlier link form, broken links refused, unsaved work kept");
   } finally { await context.close(); }
 };

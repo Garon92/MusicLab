@@ -123,9 +123,9 @@
     if(ct)s.pad=Math.min(s.pad,App.P.tracks[t].kit.pads.length-1);
     App.touch();
     if (cp) Seq.cue(p);
-    // Launched clips and a take do not follow the selection: say what plays and how to get the pattern back.
+    // Launched clips and the replay do not follow the selection: say what plays and how to get the pattern back.
     if (cp && Seq.playing && App.P.performance.source !== "arrangement")
-      UI.msg((App.P.performance.source === "take" ? "THE RECORDED TAKE" : "THE LAUNCHED CLIPS") + " KEEP PLAYING · CLICK " + (App.P.performance.source === "take" ? "TAKE" : "LIVE") + " IN THE SONG ROW TO PLAY PATTERN " + App.PATS[p]);
+      UI.msg((App.P.performance.source === "take" ? "THE REPLAY KEEPS" : "THE LAUNCHED CLIPS KEEP") + " PLAYING · CLICK " + (App.P.performance.source === "take" ? "REPLAY" : "LIVE") + " IN THE SONG ROW TO PLAY PATTERN " + App.PATS[p]);
     App.Mx.sync(); App.Ed.sync(); App.Top.pos(Seq.frame(App.heard()));
     if (ct) { App.Dv.build(); App.Sg.source(); }
     App.lamps();
@@ -334,13 +334,13 @@
         App.taping = null;
         const take = await r.stop();
         if (generation !== session) return;
-        if (App.take) App.takeBefore = App.take; // the one it replaces stays within reach (right-click the take or TAPE)
+        if (App.take) App.takeBefore = App.take; // the one it replaces stays within reach (right-click the tape or TAPE)
         App.take = take; App.takeKept = false;
-        UI.msg("TAKE READY · CLICK IT = SAVE WAV · DRAG IT ONTO A TRACK OR PAD = SAMPLE" + (App.takeBefore ? " · RIGHT-CLICK = THE TAKE BEFORE" : ""));
+        UI.msg("TAPE " + pad2(Math.floor(take.duration / 60)) + ":" + pad2(Math.floor(take.duration % 60)) + " KEPT AT THE RIGHT OF THE TOP BAR · CLICK IT = SAVE WAV · DRAG IT ONTO A TRACK OR PAD = SAMPLE" + (App.takeBefore ? " · RIGHT-CLICK = THE TAPE BEFORE" : ""));
       } else {
         const rec = await E.record(E.out);
         if (generation !== session) await rec.stop();
-        else { App.taping = rec; UI.msg("TAPE ROLLING · TAPE AGAIN = TAKE · STOPPING THE TRANSPORT DOES NOT END IT"); }
+        else { App.taping = rec; UI.msg("TAPE ROLLING · TAPE AGAIN STOPS AND KEEPS IT · STOPPING THE TRANSPORT DOES NOT END IT"); }
       }
     } catch { UI.msg("TAPE RECORDING FAILED"); }
   }
@@ -362,14 +362,14 @@
     }
     try { await navigator.clipboard.writeText(url); return "copied"; } catch { return "shown"; }
   };
-  App.saveTake = () => { if (App.take) { const file = download(App.wav(App.take), App.P.name + " TAKE " + clock() + ".wav"); App.takeKept = true; UI.msg("TAKE SAVED · " + file); } };
-  App.swapTake = () => { if (!App.takeBefore) return; [App.take, App.takeBefore] = [App.takeBefore, App.take]; App.takeKept = false; App.Top.sync(); UI.msg("THE TAKE BEFORE IS BACK · RIGHT-CLICK AGAIN SWAPS THEM"); };
+  App.saveTake = () => { if (App.take) { const file = download(App.wav(App.take), App.P.name + " TAPE " + clock() + ".wav"); App.takeKept = true; UI.msg("TAPE SAVED · " + file); } };
+  App.swapTake = () => { if (!App.takeBefore) return; [App.take, App.takeBefore] = [App.takeBefore, App.take]; App.takeKept = false; App.Top.sync(); UI.msg("THE TAPE BEFORE IS BACK · RIGHT-CLICK AGAIN SWAPS THEM"); };
   App.dropTake = (tg) => {
     if (!App.take) return;
     tg = resolve(tg);
-    assign(tg, App.addBuffer("TAKE " + clock(), App.take));
+    assign(tg, App.addBuffer("TAPE " + clock(), App.take));
     landed(tg); App.takeKept = true;
-    UI.msg("TAKE IS NOW THE SAMPLE OF TRACK " + pad2(tg.ti + 1) + (tg.pad != null ? " PAD " + (tg.pad + 1) : "") + " · UNDO REVERTS");
+    UI.msg("TAPE IS NOW THE SAMPLE OF TRACK " + pad2(tg.ti + 1) + (tg.pad != null ? " PAD " + (tg.pad + 1) : "") + " · UNDO REVERTS");
   };
 
   // Record straight into a sampler or pad. Leading silence is cut so the sample starts on the sound.
@@ -731,9 +731,9 @@
       else if (v === "import-midi") App.pickFile(".mid,.midi,audio/midi", f=>openFile(f[0],true),false);
       else if (v === "save") await saveProject();
       else if (v === "mid" || v === "wav" || v === "loop") {
-        // An export says what it took: the song, one pattern, launched clips or a take. An empty source is not exported.
+        // An export says what it took: the song, one pattern, launched clips or the replay. An empty source is not exported.
         const P = App.P, src = P.performance.source, song = Seq.songOn(), bank = song ? App.songPatterns(P) : [P.sel.p];
-        const what = src === "live" ? "LAUNCHED CLIPS · " + P.performance.bars + (P.performance.bars === 1 ? " BAR" : " BARS") : src === "take" ? "RECORDED TAKE" : song ? "SONG · " + P.chain.length + (P.chain.length === 1 ? " SLOT" : " SLOTS") : "PATTERN " + App.PATS[P.sel.p];
+        const what = src === "live" ? "LAUNCHED CLIPS · " + P.performance.bars + (P.performance.bars === 1 ? " BAR" : " BARS") : src === "take" ? "REPLAY · " + P.performance.take.steps + " STEPS" : song ? "SONG · " + P.chain.length + (P.chain.length === 1 ? " SLOT" : " SLOTS") : "PATTERN " + App.PATS[P.sel.p];
         const empty = src === "arrangement" && !bank.some(p => P.tracks.some(t => t.clips[p].length)) && !(v !== "mid" && App.AudioStudio.durationSteps(P));
         if (empty) { UI.msg("NOTHING TO EXPORT · " + (song ? "THE SONG'S PATTERNS ARE" : "PATTERN " + App.PATS[P.sel.p] + " IS") + " EMPTY"); return; }
         if (v === "mid") {
@@ -794,7 +794,7 @@
     const t = written; written = null;
     if (!t) return "NOTHING RECORDED · REC STAYS ARMED";
     const what = [t.notes && t.notes + (t.notes === 1 ? " NOTE" : " NOTES"), t.points && t.points + (t.points === 1 ? " CONTROLLER POINT" : " CONTROLLER POINTS")].filter(Boolean).join(" AND ");
-    return "TAKE · " + what + " INTO " + [...t.clips].join(", ") + (t.passes > 1 ? " IN " + t.passes + " PASSES · UNDO TAKES BACK ONE PASS AT A TIME" : " · UNDO REVERTS");
+    return "RECORDED " + what + " INTO " + [...t.clips].join(", ") + (t.passes > 1 ? " IN " + t.passes + " PASSES · UNDO TAKES BACK ONE PASS AT A TIME" : " · UNDO REVERTS");
   };
   App.noteOn = (note, vel, id) => {
     const E = App.audio();
@@ -837,14 +837,18 @@
       const P = App.P, bank = Seq.songOn() ? App.songPatterns(P) : [P.sel.p];
       if (!bank.some(p => P.tracks.some(t => t.clips[p].length)) && !P.click && !App.AudioStudio.durationSteps(P) && P.performance.source === "arrangement")
         UI.msg(App.recArm ? "RECORDING INTO PATTERN " + App.PATS[P.sel.p] + " · " + (UI.touch ? "TAP THE ROW NAMES IN EDIT OR PLAY A MIDI KEYBOARD" : "PLAY THE KEYS") : "EMPTY " + (Seq.songOn() ? "SONG" : "PATTERN") + " · CLICK THE NOTE GRID OR ARM REC AND PLAY");
-      // The launcher and a recorded take replace the song as what PLAY plays. Say so, since nothing else on the console does.
-      else if (P.performance.source === "take") UI.msg("PLAYING THE RECORDED TAKE · CLICK TAKE IN THE SONG ROW TO PLAY PATTERNS AGAIN");
+      // The launcher and the replay replace the song as what PLAY plays. Say so, since nothing else on the console does.
+      else if (P.performance.source === "take") UI.msg("PLAYING THE REPLAY · CLICK REPLAY IN THE SONG ROW TO PLAY PATTERNS AGAIN");
+      // With REC armed the line said to press play: once it plays, it says it records, and where the notes land.
+      else if (App.recArm) UI.msg("RECORDING · " + (UI.touch ? "TAP THE ROW NAMES IN EDIT OR PLAY A MIDI KEYBOARD" : "PLAY THE KEYS") + " · NOTES LAND IN THE PLAYING CLIP OF " + pad2(P.sel.t + 1) + " " + P.tracks[P.sel.t].name);
     }
     const recording = Seq.playing && App.recArm;
     if (Seq.playing) App.recClose(); // stopping closes the recording pass
     if (!Seq.playing) written = null; // a new run with REC armed counts afresh
-    const now = Seq.toggle(), rolling = now !== "playing" && App.taping ? " · TAPE STILL ROLLING · TAPE AGAIN = TAKE" : "";
-    if (now === "rested") UI.msg("LIVE ENDED · PLAY IS " + (Seq.songOn() ? "THE SONG" : "PATTERN " + App.PATS[App.P.sel.p]) + " AGAIN" + rolling);
+    const took = App.Live.took(), now = Seq.toggle(), rolling = now !== "playing" && App.taping ? " · TAPE STILL ROLLING · TAPE AGAIN STOPS AND KEEPS IT" : "";
+    // A stop that ended a recording of launches says what it kept before what plays now.
+    const kept = App.Live.took() !== took ? App.Live.took().text + " · " : "";
+    if (now === "rested") UI.msg(kept + "LIVE ENDED · PLAY IS " + (Seq.songOn() ? "THE SONG" : "PATTERN " + App.PATS[App.P.sel.p]) + " AGAIN" + rolling);
     else if (recording) UI.msg(taken() + rolling);
     else if (rolling) UI.msg(rolling.slice(3)); // the tape outlives the transport: said at the stop, where one expects a take
   };
@@ -939,7 +943,9 @@
     requestAnimationFrame(frame);
     if(App.Kids?.active){App.Kids.frame(Seq.frame(App.heard()),ts);return;} // the band too draws the place heard
     const c = Seq.frame(App.heard()); // the console draws the place that is heard, not the one the clock has rendered
-    App.Top.pos(c); App.Top.frame(); App.Mx.frame(c); App.Ed.frame(c); App.Fx.frame(); App.Sg.frame();
+    // What is read from the layout is read before anything is written: a read after a write lays the page out again.
+    const signal = App.Sg.shown();
+    App.Mx.frame(c); App.Top.pos(c); App.Top.frame(); App.Ed.frame(c); App.Fx.frame(); App.Sg.frame(signal);
     if (ts - sysT < 500) return;
     sysT = ts;
     const E = App.E;

@@ -39,12 +39,13 @@ module.exports = async function kidsStorage(reference) {
       // Follow the child's sequence: keep the recording, undo the note, save a second copy, and redo.
       check(S.undo() && !App.P.tracks[6].smp.id && !App.P.tracks[6].clips[0].length && !S.canUndo(),
         "Undo immediately after Save undoes the recording edit");
-      check(S.slot===0 && JSON.stringify(S.read(0))===firstSave, "Undo leaves the saved take and its slot intact");
+      // Each step belongs to the song it was made in: the step before the first save is the unsaved draft again.
+      check(S.slot===-1 && JSON.stringify(S.read(0))===firstSave, "Undo past the first save opens the unsaved draft, and the saved take stays intact");
       check(S.save(2) && S.canRedo() && !S.canUndo(), "Saving an undone draft in another slot keeps its forward history");
-      check(S.redo() && !S.canRedo() && App.P.tracks[6].smp.id===voice && App.P.tracks[6].clips[0].length===1 && S.slot===2,
-        "Redo recovers the recording in the draft");
+      check(S.redo() && !S.canRedo() && App.P.tracks[6].smp.id===voice && App.P.tracks[6].clips[0].length===1 && S.slot===0,
+        "Redo recovers the recording, the song of the first place");
       check(!S.read(2).tracks[6].smp.id && JSON.stringify(S.read(0))===firstSave, "Redo leaves both saved copies intact");
-      check(S.remove(2,S.slots()[2]) && S.slot===-1 && S.save(0), "Return the recorded draft to its first slot");
+      check(S.remove(2,S.slots()[2]) && S.slot===0 && S.save(0), "The empty copy goes, and the recording stays the song of its first place");
 
       App.P.bpm = 121; App.commit();
       check(S.read(0).bpm===120 && S.save(0) && S.read(0).bpm===121, "Overwriting updates the shelf only on Save");
@@ -284,7 +285,11 @@ module.exports = async function kidsStorage(reference) {
     const replace=kids.getByRole("region",{name:"Vyber písničku k přepsání",exact:true});
     await replace.locator('[data-k="slot"][data-index="0"]').click();
     assert.equal(await older.evaluate(()=>App.KidsStore.read(0).name),"BAND");
-    await replace.getByRole("button",{name:"Přepsat písničku 1",exact:true}).click();
+    const over=replace.getByRole("button",{name:"Přepsat písničku 1 · podržet",exact:true});
+    await over.click(); // writing over a song is a hold: a tap only shakes the button
+    assert.equal(await older.evaluate(()=>App.KidsStore.read(0).name),"BAND");
+    {const b=await over.boundingBox(),pg=over.page();await pg.mouse.move(b.x+b.width/2,b.y+b.height/2);await pg.mouse.down();await pg.waitForTimeout(1400);await pg.mouse.up();}
+    await older.waitForFunction(()=>App.KidsStore.read(0).name==="POCKET BAND");
     assert.equal(await older.evaluate(()=>App.KidsStore.read(0).name),"POCKET BAND");
     assert.deepEqual(await older.evaluate(()=>App.KidsStore.slots()[0].sounds),[]);
     assert.deepEqual(errors,[]);
@@ -338,6 +343,61 @@ module.exports = async function kidsStorage(reference) {
       } finally {await refused.close();}
     }
     assert.deepEqual(errors,[]);
+    // The family's way from one screen to the next: Zpět over another song says which song is open, a backup says what it
+    // leaves out, a reload just after a note keeps Zpět, and a restored backup shows the covers it names.
+    {
+      const story = await reference.context().browser().newContext({viewport:{width:1100,height:620},acceptDownloads:true});
+      try {
+        const band = new URL(reference.url()); band.search = "?kids";
+        const visit = async () => { const q = await story.browser().newPage({viewport:{width:1100,height:620},acceptDownloads:true}); q.on("pageerror", e => errors.push("story: " + e.message));
+          await q.goto(band.href); await q.waitForFunction(() => App.Kids?.active && document.querySelector("#kids-root .kv-cell")); return q; };
+        const p = await story.newPage(); p.on("pageerror", e => errors.push("story: " + e.message));
+        await p.goto(band.href); await p.waitForFunction(() => App.Kids?.active && document.querySelector("#kids-root .kv-cell"));
+        const key = (q, k, more = "") => q.locator('#kids-root [data-k="' + k + '"]' + more).filter({visible:true});
+        const told = (q, text) => q.waitForFunction(t => document.querySelector(".kv-flash.visible")?.textContent === t, text, {timeout:5000});
+        await p.evaluate(() => { const d = App.Kids.dispatch; d("track", 0); d("stamp", 0, 0); d("rename", "Kravička"); d("save"); d("new"); d("track", 1); d("stamp", 2, 2); d("load", 0); });
+        await key(p, "undo").click(); await told(p, "Otevřená písnička: 2 · Basa");
+        await key(p, "redo").click(); await told(p, "Otevřená písnička: 1 · Kravička");
+        await p.evaluate(() => App.Kids.dispatch("stamp", 5, 7));
+        const [, changed] = await Promise.all([p.waitForEvent("download"), p.evaluate(() => App.Kids.dispatch("backup"))]);
+        assert.equal(changed, "Záloha je stažená: 2 písničky. Změny písničky 1 v ní nejsou: nejdřív je ulož.");
+        await p.evaluate(() => { const d = App.Kids.dispatch; d("new"); d("track", 4); d("stamp", 0, 0); });
+        const [file, fresh] = await Promise.all([p.waitForEvent("download"), p.evaluate(() => App.Kids.dispatch("backup"))]);
+        assert.equal(fresh, "Záloha je stažená: 2 písničky. Rozdělaná písnička v ní není: nejdřív ji ulož.");
+        // (Once every collection has come: a fetch a reload cuts off is an error of its own in WebKit.)
+        await p.waitForFunction(() => App.KidsWorld.groups.every((_, g) => App.KidsWorld.loaded(g)), null, {timeout:20000});
+        await p.evaluate(() => { const d = App.Kids.dispatch; d("track", 2); d("stamp", 1, 1); d("stamp", 3, 5); });
+        await p.reload(); await p.waitForFunction(() => App.Kids?.active && document.querySelector("#kids-root .kv-cell"));
+        assert.deepEqual(await p.evaluate(() => [App.KidsStore.canUndo(), App.Kids.dispatch("undo"), App.KidsMusic.grid(App.P, 2, App.P.sel.p).flat().filter(Boolean).length]), [true, true, 1],
+          "a reload at once after two notes keeps the steps: Zpět takes back the last one");
+        const q = await visit();
+        await key(q, "shelf").click();
+        const hold = await key(q, "backup").boundingBox();
+        await q.mouse.move(hold.x + hold.width / 2, hold.y + hold.height / 2); await q.mouse.down(); await q.waitForTimeout(2200); await q.mouse.up();
+        const [chooser] = await Promise.all([q.waitForEvent("filechooser"), key(q, "restoreBackup").click()]);
+        await chooser.setFiles(await file.path());
+        await q.waitForFunction(() => document.querySelector(".kv-song-status")?.textContent === "Písničky ze zálohy jsou na poličce: 1 a 2.", null, {timeout:10000});
+        assert.deepEqual(await key(q, "slot").evaluateAll(b => b.map(x => x.querySelector(".kv-song-info strong").textContent)), ["1 · Kravička", "2 · Basa"], "the shelf shows the covers it names");
+        // Zpět all the way back past a saved song, a new note, then Nová písnička: the saved song stays as it was saved
+        // (the start belongs to the unsaved draft), and the new start goes onto a free place of its own.
+        const r = await visit();
+        await r.evaluate(() => { const d = App.Kids.dispatch; d("track", 0); for (let c = 0; c < 6; c++) d("stamp", c % 6, c); d("rename", "Moje první"); d("save"); });
+        const notes = q => q.evaluate(i => { const s = App.KidsStore.read(i); return s && s.name + " " + s.tracks.reduce((a, t) => a + t.clips.reduce((b, c) => b + c.length, 0), 0); }, 0);
+        while (await r.evaluate(() => App.KidsStore.canUndo())) await key(r, "undo").click();
+        assert.deepEqual(await r.evaluate(() => [App.KidsStore.slot, App.P.name]), [-1, "POCKET BAND"], "the start is the unsaved draft, not the first place");
+        await key(r, "note", '[data-row="2"][data-col="2"]').click();
+        await key(r, "shelf").click(); await key(r, "new").click();
+        await told(r, "Rozdělaná písnička je na poličce: 2 · Bubny");
+        assert.deepEqual([await notes(r), await r.evaluate(() => App.KidsStore.read(1).tracks[0].clips[0].length)], ["Moje první 6", 1], "the saved song is whole, the new start is song 2");
+        await r.evaluate(() => { while (App.KidsStore.canUndo()) App.Kids.dispatch("undo"); App.Kids.dispatch("new"); });
+        assert.equal(await notes(r), "Moje první 6", "nor does an emptied start write over it");
+        await r.evaluate(() => { const d = App.Kids.dispatch; d("new"); d("track", 1); d("stamp", 1, 1); d("save"); d("undo"); });
+        assert.equal(await r.evaluate(() => App.KidsStore.slot), -1, "Zpět past a first save is the unsaved draft");
+        await key(r, "redo").click();
+        assert.deepEqual(await r.evaluate(() => [App.KidsStore.slot, App.KidsStore.changed(2)]), [2, false], "and Vpřed to the saved step opens its place again");
+        assert.deepEqual(errors,[]);
+      } finally { await story.close(); }
+    }
     console.log("Kids songbook · durable saves and overwrites, independent draft undo/redo, reversible shelf deletion, eight songs, multi-tab conflicts, streamed file and voice recovery, storage refused or full said once");
   } finally { await context.close(); }
 };

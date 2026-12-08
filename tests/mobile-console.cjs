@@ -219,7 +219,7 @@ module.exports = async function mobileConsole(reference) {
         await page.waitForFunction(() => !App.Seq.playing);
         const took = await page.evaluate(() => App.P.tracks[0].clips[2].filter((n) => n.n === 36).length);
         assert.ok(took >= 3, "the tapped row is recorded" + at + ": " + took + " notes");
-        assert.equal(await said(page), "TAKE · " + took + " NOTES INTO 01/C · UNDO REVERTS");
+        assert.equal(await said(page), "RECORDED " + took + " NOTES INTO 01/C · UNDO REVERTS");
         await finger.press(page.locator("#top .bt", { hasText: /^REC$/ }));
         await page.evaluate(() => App.select(0, 0));
       }

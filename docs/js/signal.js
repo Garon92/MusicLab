@@ -16,6 +16,13 @@
     let frozen = null, inputRequest = 0;
     let mode = "out", hold = false, mon = false, tick = 0, cur = null, D = 1, binOf = null, lastHz = 0;
     const lvl = { pk: [0, 0], rms: [0, 0], hold: [0, 0], holdT: [0, 0] };
+    // Silence that has settled is not drawn again. Once every display shows what silence shows (a flat scope, the
+    // spectrum and its peaks on the floor, a black spectrogram, a still phase dot, the level at the floor, no note), a
+    // frame of silence would draw the same pixels, and the spectrum analyser, whose state has stopped changing, has
+    // nothing new to say. Any sample that is not silent, a gap in the frames longer than the scope's window (a sound
+    // could hide in it), a new size, the pointer on a display or a change of source draws again.
+    const before = new Float32Array(N);
+    let settled = false, quietFrames = 0, blank = 0, readAt = 0;
 
     const fx = (f, w) => (Math.log(f / FMIN) / Math.log(FMAX / FMIN)) * w;
     const xf = (x, w) => FMIN * (FMAX / FMIN) ** (x / w);
@@ -55,8 +62,8 @@
         wF, wG, h("div.sg-bt", null, wP, wM),
       );
       const track = (cv, kind) => {
-        cv.addEventListener("pointermove", (e) => { const r = cv.getBoundingClientRect(); cur = { kind, x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height }; overlaySpectrogram(); if (hold || !App.E) redrawStatic(); });
-        cv.addEventListener("pointerleave", () => { cur = null; UI.hint(null); overlaySpectrogram(); if (hold || !App.E) redrawStatic(); });
+        cv.addEventListener("pointermove", (e) => { const r = cv.getBoundingClientRect(); cur = { kind, x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height }; settled = false; overlaySpectrogram(); if (hold || !App.E) redrawStatic(); });
+        cv.addEventListener("pointerleave", () => { cur = null; settled = false; UI.hint(null); overlaySpectrogram(); if (hold || !App.E) redrawStatic(); });
       };
       track(cvF, "f"); track(cvG, "g");
       lut = new Uint8ClampedArray(256 * 3);
@@ -85,11 +92,13 @@
     }
     function source() {
       const E = App.E;
+      settled = false;
       if (!E) return;
       E.source(mode, App.P.sel.t);
       E.monitor(mon && mode === "in");
     }
     function sync() {
+      settled = false;
       for (const k in srcB) { srcB[k].classList.toggle("on", k === mode); srcB[k].setAttribute("aria-pressed", String(k === mode)); } // which one is analysed
       monB.classList.toggle("on", mon && mode === "in"); // lit only while the input is really heard
       monB.disabled = mode !== "in"; monB.dataset.why = "MONITORING NEEDS INPUT AS THE SOURCE · CLICK INPUT";
@@ -97,11 +106,12 @@
     }
 
     function resize() {
+      settled = false;
       if (!cvS || !cvS.clientWidth) return;
       for (const c of [cvS, cvF, cvG, cvP, cvM]) D = UI.fit(c);
       binOf = null; col = null;
       if (hold && frozen) { redrawStatic(); return; }
-      xG.fillStyle = "#000"; xG.fillRect(0, 0, cvG.width, cvG.height);
+      xG.fillStyle = "#000"; xG.fillRect(0, 0, cvG.width, cvG.height); blank = cvG.width;
       xP.fillStyle = App.C.pn; xP.fillRect(0, 0, cvP.width, cvP.height);
       redrawStatic();
     }
@@ -250,15 +260,18 @@
       if (!col || col.height !== H) col = xG.createImageData(step, H);
       xG.drawImage(cvG, -step, 0);
       const d = col.data;
+      let dark = true;
       for (let y = 0; y < H; y++) {
         const b0 = (xf(H - 1 - y, H) / (sr / 2)) * nb, b1 = (xf(H - y, H) / (sr / 2)) * nb;
         let v;
         if (b1 - b0 < 1) { const i = Math.min(nb - 2, Math.floor(b0)); v = spec[i] + (spec[i + 1] - spec[i]) * (b0 - i); }
         else { v = -200; for (let i = Math.floor(b0); i < b1 && i < nb; i++) if (spec[i] > v) v = spec[i]; }
         const k = Math.round((v > -78 ? Math.min(1, (v + 78) / 80) : 0) * 255) * 3;
+        if (k) dark = false;
         for (let s = 0; s < step; s++) { const o = (y * step + s) * 4; d[o] = lut[k]; d[o + 1] = lut[k + 1]; d[o + 2] = lut[k + 2]; d[o + 3] = 255; }
       }
       xG.putImageData(col, W - step, 0);
+      blank = dark ? blank + step : 0; // device pixels of black at the right; the whole width of it is a black display
     }
     const overlaySpectrogram = () => {
       if (cur && cur.kind === "g") {
@@ -293,15 +306,24 @@
       }
     }
 
-    function frame() {
+    // shown: whether the displays take room, read by the frame loop before it writes anything.
+    const shown = () => !!cvS && cvS.clientWidth > 0;
+    function frame(on = shown()) {
       const E = App.E;
-      if (!E || hold || !cvS || !cvS.clientWidth) return;
+      if (!E || hold || !cvS || !on) return;
       tick++;
       const sr = E.ctx.sampleRate, C = App.C, l = Math.max(1, Math.round(D));
       E.anL.getFloatTimeDomainData(L); E.anR.getFloatTimeDomainData(Rr);
+      let silent = true;
+      for (let i = 0; i < N; i++) if (L[i] !== 0 || Rr[i] !== 0) { silent = false; break; }
+      const at = E.ctx.currentTime, near = at - readAt < (N - 256) / sr; // this window joins the last one: nothing slipped between
+      readAt = at;
+      const resting = settled && silent && near && !cur;
       if (!spec) spec = new Float32Array(E.anF.frequencyBinCount);
-      E.anF.getFloatFrequencyData(spec);
-      for (let i = 0; i < spec.length; i++) spec[i] += SINE;
+      if (!resting) {
+        E.anF.getFloatFrequencyData(spec);
+        for (let i = 0; i < spec.length; i++) spec[i] += SINE;
+      }
 
       // level + correlation over the newest 2048 samples
       let sl = 0, srr = 0, slr = 0, pl = 0, pr = 0;
@@ -319,6 +341,7 @@
       });
       // Silence on both sides has no correlation to show; one silent side reads 0, as unrelated sides do.
       const corr = sl > 1e-9 && srr > 1e-9 ? slr / Math.sqrt(sl * srr) : 0, quiet = sl <= 1e-9 && srr <= 1e-9;
+      if (resting) return;
 
       // scope: start at a rising zero crossing
       {
@@ -374,22 +397,32 @@
         xP.fillText(quiet ? "--" : (corr >= 0 ? "+" : "") + corr.toFixed(2), W - 0.7 * App.rem * D, 0.55 * App.rem * D);
       }
       drawLevel();
+      // Settled: the analyser gave what it gave last time (silence keeps it there), the peaks lie on the floor, the
+      // spectrogram is black across, the phosphor of the phase display has faded for a second, the level shows the floor.
+      quietFrames = silent ? quietFrames + 1 : 0;
+      let same = silent && quietFrames > 1 && spec.length === N;
+      for (let i = 0; same && i < N; i++) if (spec[i] !== before[i]) same = false;
+      if (spec.length === N) before.set(spec);
+      let floor = same && blank >= cvG.width && quietFrames >= 60 && !lastHz && !cur;
+      for (let x = 0; floor && x < peakHold.length; x++) if (peakHold[x] !== DBMIN) floor = false;
+      for (let k = 0; floor && k < 2; k++) if (lvl.pk[k] > 1e-3 || lvl.hold[k] !== 0 || lvl.rms[k] !== 0) floor = false;
+      settled = floor;
     }
 
     function reset() {
       inputRequest++;
       mode = "out"; hold = mon = false; frozen = cur = spec = peakHold = binOf = vals = null;
-      tick = lastHz = lastT = 0;
+      tick = lastHz = lastT = 0; settled = false; quietFrames = blank = 0;
       for (const pair of Object.values(lvl)) pair.fill(0);
       if (App.E) source();
       if (!cvS) return;
       ptN.textContent = "--"; ptC.textContent = ptH.textContent = fRd.textContent = "";
       ptM.style.display = "none";
-      xG.fillStyle = "#000"; xG.fillRect(0, 0, cvG.width, cvG.height);
+      xG.fillStyle = "#000"; xG.fillRect(0, 0, cvG.width, cvG.height); blank = cvG.width;
       redrawStatic(true); sync();
     }
 
     // pitch: the detector behind the PITCH readout, for tests that measure it on a rendered note.
-    return { build, frame, resize, source, sync, reset, mode: () => mode, pitch };
+    return { build, frame, shown, resize, source, sync, reset, mode: () => mode, pitch };
   })();
 })();

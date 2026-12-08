@@ -31,6 +31,7 @@
      or a space that a message left behind it is not part of it. The early script in index.html reads it the same way. */
   const sharedCode=()=>{const m=location.hash.match(/^#s(?:([ABJ][\w-]+)|ong=([zj][\w-]+))/);return m?m[1]||m[2]:null;};
   const shareable=()=>[...new Set(music.tracks)];
+  const voiceLeft=new WeakSet(); // songs from links whose recorded voice stayed with their author
   const EFFECT_ROUTES=[["macro2","tone",-1],["macro1","drive",.85],["macro4","vibratoRate",1],["macro3","vibratoDepth",1]];
   async function shareLink(){
     const url=new URL(App.siteAddress||location.pathname,location.origin); // the app's own address is private (native.js)
@@ -45,7 +46,7 @@
     if(int(data.tempo,4))music.tempo(P,data.tempo);
     (Array.isArray(data.costumes)?data.costumes:[]).slice(0,4).forEach((c,i)=>{if(int(c,4)&&c)music.costume(P,i,c);});
     P.chain=(Array.isArray(data.chain)?data.chain:[]).filter(p=>int(p,4)).slice(0,32);
-    P.song=data.song && P.chain.length?1:0;P.arrangement.slots=P.chain.map(()=>null);
+    P.song=P.chain.length>1 || data.song && P.chain.length?1:0;P.arrangement.slots=P.chain.map(()=>null); // an order plays whole, as its WAV does
     if(int(data.piece,4))P.sel.p=data.piece;
     shareable().forEach((ti,k)=>{
       for(let p=0;p<4;p++){
@@ -54,6 +55,11 @@
           .map(([s,n,l,v,pr,r])=>({s,n,l:Math.round(num(l,1,64,1)),v:num(v,.05,1,.8),p:num(pr,0,1,1),...(int(r,9)&&r>1?{r}:{})}));
       }
     });
+    // A link opens on music to see, not on an empty grid: the piece that was on the board, else the first piece of the
+    // song that has notes, and on it the first musician or set that plays there.
+    const plays=(p,k)=>P.tracks[music.tracks[k]].clips[p].some(n=>music.owns(k,n.n)),heard=p=>music.tracks.some((_,k)=>plays(p,k));
+    if(!heard(P.sel.p))P.sel.p=[...P.chain,...pieces].find(heard)??P.sel.p;
+    const who=music.tracks.findIndex((_,k)=>plays(P.sel.p,k));if(who>=0)music.select(P,who);
     const fx=Array.isArray(data.fx)?data.fx:[];
     P.fx.mixDelay=num(fx[0],0,1,0);P.fx.mixReverb=num(fx[1],0,1,0);if(int(fx[2],10))P.fx.dtime=fx[2];P.fx.dfb=num(fx[3],0,.95,P.fx.dfb);
     const macros=[0,1,2,3].map(j=>num(data.macros?.[j],0,1,0)),spin=Array.isArray(data.spin)?[num(data.spin[0],.25,6,1),num(data.spin[1],0,1,0)]:null;
@@ -68,7 +74,7 @@
     // A reload does not open the link again, nor say again that it was broken.
     history.replaceState(history.state,"",location.pathname+location.search);
     let P;
-    try{P=songFrom(await App.KidsLink.decode(code));}catch{flash("badLink");return false;}
+    try{const data=await App.KidsLink.decode(code);P=songFrom(data);if(data.voice===1)voiceLeft.add(P);}catch{flash("badLink");return false;}
     return dispatch("openShared",P);
   }
   // The loudest moment of a file at -1 dBFS: what the file holds no longer depends on how loud the band was set.
@@ -120,7 +126,10 @@
     const {blob,missing}=await App.ProjectFiles.blob(carrier),day=new Date();
     const date=day.getFullYear()+"-"+String(day.getMonth()+1).padStart(2,"0")+"-"+String(day.getDate()).padStart(2,"0");
     App.download(blob,"Pocket Band – záloha "+date+".json");
-    return "Záloha je stažená: "+count(carrier.bandShelf.length)+(missing.length?" · "+voices(missing.length)+" v ní chybí":"")+".";
+    // The open song is in it as the shelf holds it: work not saved there yet is not, and the parent is told so.
+    const slot=store.slot,left=slot>=0?(store.changed(slot)?" Změny písničky "+(slot+1)+" v ní nejsou: nejdřív je ulož.":""):
+      worth(App.P) && store.onShelf(App.P)<0?" Rozdělaná písnička v ní není: nejdřív ji ulož.":"";
+    return "Záloha je stažená: "+count(carrier.bandShelf.length)+(missing.length?" · "+voices(missing.length)+" v ní chybí":"")+"."+left;
   }
   let restoring=null; // a backup's songs still to be placed, and the places they took
   async function restoreBackup(file){
@@ -138,7 +147,7 @@
       const song=restoring.songs[0];
       if(store.onShelf(song)>=0){restoring.songs.shift();restoring.skipped++;continue;}
       const free=shelves.findIndex((x,k)=>!x && k!==store.lastRemoval);
-      if(free<0){App.KidsView.keep("restore",store.describe(song));return null;}
+      if(free<0){paint();App.KidsView.keep("restore",store.describe(song));return null;} // the covers placed so far show
       if(!store.place(free,song,null)){restoring=null;updateShelves();return "Písničky se nepodařilo změnit.";}
       restoring.placed.push(free);restoring.songs.shift();updateShelves();
     }
@@ -586,9 +595,17 @@
       case "chain":{
         if(!Array.isArray(i)||i.length>32||!i.every(v=>valid(v,4)))return;
         const running=App.Seq.playing && P.song,ahead=running?App.Seq.ahead():null;
+        // The second place on the strip makes a song of the pieces: PLAY plays it whole from then on, and says so once.
+        // Co přehrát still picks one piece; Hrát na obrázky keeps its piece until Hotovo gives the song back to PLAY.
+        const whole=!P.song && !armSong && P.chain.length<2 && i.length>1;
         P.chain=i.slice();changeSong(!!P.song && i.length>0);
         if(running && !P.song)stop(); // with no place left the song stops, as before
         else if(running && ahead)playOn(ahead,j);
+        if(whole){
+          if(armed)armSong=true;
+          else {const loop=App.Seq.playing;changeSong(true);if(loop)carryOn();}
+          flash("wholeSong");
+        }
         break;
       }
       case "random":if(unheard(who)){whyUnheard(who);return;}music.variation(P,who,pi);music.audition(who,2);break;
@@ -692,6 +709,9 @@
         }
         else if(running){App.E?.panic(true);App.Seq.play(slot);}
         updateShelves();paint();hydrate();
+        // Another whole song came back (before a new one, a cover or a link): the band says which, as it does when one
+        // goes onto the shelf, or that it is empty (Zpět just after a link opened), so Vpřed is seen as the way back.
+        if(App.historyCrossedProject)flash(worth(App.P)?{type:"crossed",subject:store.slot>=0?coverName(store.slot):openTitle()}:"blank");
         return true;
       }
       case "new":case "load":case "openShared":{
@@ -706,7 +726,11 @@
         store.letGo(null);
         prepare();updateShelves();paint();hydrate();
         if(kept.note)setTimeout(()=>flash(kept.place>=0?{type:kept.note,subject:coverName(kept.place)}:kept.note)); // which song went where
-        if(action==="openShared")setTimeout(()=>flash("linked"),kept.note?3300:1200); // after the message of what was kept, not over it
+        // After the message of what was kept, not over it; with the name the song was given, which a phone shows only
+        // behind Pořadí.
+        const given=["POCKET BAND","UNTITLED"].includes(App.P.name)?"":App.P.name;
+        if(action==="openShared")setTimeout(()=>flash({type:"linked",subject:given}),kept.note?3300:1200);
+        if(action==="openShared" && voiceLeft.has(i))setTimeout(()=>flash("voiceLeft"),kept.note?6600:4500); // its voice notes sing in the band's voice
         return true;
       }
       case "save":case "saveTo":{
@@ -716,7 +740,7 @@
         updateShelves();flash("saved");return true;
       }
       case "backup":return backup().catch(()=>"Zálohu se nepodařilo uložit.");
-      case "restoreBackup":return i instanceof Blob?restoreBackup(i):undefined;
+      case "restoreBackup":return i instanceof Blob?restoreBackup(i).finally(paint):undefined; // the shelf shows the songs it names
       case "restoreTo":case "restoreSkip":case "restoreStop":{
         // The shelf asked where a backup's song goes: over the chosen cover, nowhere (Zahodit), or no further (Zrušit).
         if(!restoring)return;

@@ -110,7 +110,7 @@
   let studio = null, sampleDialog = null, capture = null, captureTimer, generation = 0, selected = "", track = 0, cursor = 0;
   let snap = 1, loopBars = 1, src = "mic", zoom = 0, viewportStart = 0, notice = "", view = "timeline";
   const find = () => pool().find(r => r.id===selected);
-  // A take from the microphone is late by the way out and the way in. It moves earlier by what the browser reports,
+  // A recording from the microphone is late by the way out and the way in. It moves earlier by what the browser reports,
   // or by what the player set after a clap landed off the click. The setting belongs to this browser and its devices.
   const DELAY="musiclab.input-delay", reported=()=>Math.round(1000*(App.E?.inputLag() || 0));
   function inputDelay() {
@@ -126,11 +126,13 @@
     const r = reg({name:S.name,track:ti,at,len:S.buffer.duration,takes:[{sample:id,offset:0}],...more});
     pool().push(r); selected=r.id; track=r.track; return r;
   }
-  function edit(fn) {
-    try { fn(); App.commit(); refreshPlayback(); notice=""; }
+  // An edit says what it did and where, in the studio and on the status line that is there once the studio closes.
+  function edit(fn,said) {
+    try { fn(); App.commit(); refreshPlayback(); notice=said?.() || ""; if(notice)App.UI.msg(notice); }
     catch(e) {notice=e.message;}
     render();
   }
+  const named=r=>r.name+" ON "+App.pad2(r.track+1)+" "+App.P.tracks[r.track].name+" AT "+placeOf(r.at);
   function split(r,step) {
     if (!r) throw Error("SELECT A REGION");
     const cut=beatTime(step)-beatTime(r.at);
@@ -178,6 +180,7 @@
     if(c?.awaitingNewInput)c.E.closeInput();
     if(c?.started && App.Seq.playing)App.Seq.stop();
     if(c?.rec && !c.stopping) c.rec.stop().catch(()=>{});
+    c?.meter?.disconnect();
     if(App.E) stopSources(App.E);
     if (studio?.open) studio.close();
     if (sampleDialog?.open) sampleDialog.close();
@@ -196,7 +199,7 @@
     if(!c.rec){
       capture=null;
       if(c.awaitingNewInput)c.E.closeInput();
-      notice="RECORDING CANCELLED";render();return;
+      notice="RECORDING CANCELLED · NOTHING ADDED";App.UI.msg(notice);render();return;
     }
     c.stopping=finishRecording(c);
     return c.stopping;
@@ -206,6 +209,7 @@
     try {
       const lag=c.lag || 0, now=c.E.ctx.currentTime, end=Math.min(c.end!=null ? c.end+lag : now,now);
       const raw=await c.rec.stop();
+      c.meter?.disconnect();
       if (c!==capture || c.project!==App.P) return;
       const first=c.rec.firstTime() ?? c.connected, from=c.when+lag, length=end-from;
       if(length<.005 || raw.length<2 || raw.duration+first<from+.01) throw Error("RECORDING TOO SHORT");
@@ -227,9 +231,14 @@
           if(skip>=0 && skip<loopClock.len) voice(c.E,layer,now+.005,skip+.005);
         }
       }
+      // A layer made while the transport rolls lands on the next turn of the loop: the looper's cursor goes there, so
+      // its count and UNDO LAYER are of the loop it joined.
+      if(c.mode==="loop")cursor=c.at;
       App.commit(); refreshPlayback();
-      notice=(c.mode==="loop"?"LAYER RECORDED":c.mode==="take"?"TAKE ADDED":"RECORDING ADDED")+" · "+App.pad2(c.track+1)+" "+App.P.tracks[c.track].name+" AT "+placeOf(c.at)+" · "+buffer.duration.toFixed(1)+" S"+(lag ? " · MOVED "+Math.round(lag*1000)+" MS EARLIER FOR INPUT DELAY" : "");
-    } catch(e) {if(c===capture) notice=e.message;}
+      const r=find(),layers=c.mode==="loop"?layersAt(c.at,loopLength(c.at)).length:0;
+      notice=(c.mode==="loop"?"LAYER RECORDED · "+layers+(layers===1?" LAYER":" LAYERS")+" IN THIS LOOP":c.mode==="take"?"TAKE "+r.takes.length+" ADDED TO "+r.name+" · IT PLAYS NOW":"RECORDING ADDED AS "+r.name)+" · "+App.pad2(c.track+1)+" "+App.P.tracks[c.track].name+" AT "+placeOf(c.at)+" · "+buffer.duration.toFixed(1)+" S"+(lag ? " · MOVED "+Math.round(lag*1000)+" MS EARLIER FOR INPUT DELAY" : "");
+      App.UI.msg(notice);
+    } catch(e) {if(c===capture){notice=e.message;App.UI.msg(notice);}}
     finally { if(c===capture){ capture=null;render(); } }
   }
   async function record(mode) {
@@ -239,13 +248,15 @@
     const c=capture={E,mode,src,project:App.P,track:mode==="take"?r.track:track,
       at:mode==="take"?r.at:cursor,regionId:r?.id,group:"",connected:0,awaitingNewInput:src==="mic" && !E.input};
     try {
-      notice="ARMING INPUT";render();
+      notice=src==="mic"?"OPENING THE MICROPHONE · ALLOW IT IF THE BROWSER ASKS":"ARMING";render();
       const node=src==="mic"?await E.openInput():src==="track"?(E.tracks[c.track].instrument || E.tracks[c.track].pan):E.out;
       if(capture!==c)return;
       c.awaitingNewInput=false;
       c.lag=src==="mic" ? inputDelay()/1000 : 0; // read once the input is open: only then is its own delay known
       c.rec=await E.record(node);
       if(capture!==c){await c.rec.stop();return;}
+      // What is recorded is metered as it comes in: the studio covers the console's meters.
+      c.meter=E.ctx.createAnalyser();c.meter.fftSize=2048;c.peak=0;node.connect(c.meter);
       c.connected=E.ctx.currentTime;
       const loopSteps=App.Conductor.barsAfter(App.P,cursor,loopBars)-cursor;
       if(mode==="loop") {
@@ -303,6 +314,15 @@
         render();
       }
     }
+  }
+  // The loudest sample come in since the input was armed, read from the signal recorded: silence or clipping is seen
+  // while it records, not once it is over. The studio covers the console's own meters.
+  const wave=new Float32Array(2048);
+  function heard(c) {
+    if(!c.meter)return "";
+    c.meter.getFloatTimeDomainData(wave);
+    for(const x of wave)if(Math.abs(x)>c.peak)c.peak=Math.abs(x);
+    return c.peak<.0005?"NOTHING HEARD YET":"PEAK "+App.fDb(c.peak)+" DB"+(c.peak>=.999?" · CLIPPING":"");
   }
   let loopClock=null, loopTimer, raf, canvas, paintStamp=0;
   function stopLoop() {
@@ -421,6 +441,14 @@
       }
       if(hh>13 && w>42){ctx.fillStyle=C.r0;ctx.fillRect(Math.max(x,b.left)+2,y+1,Math.min(w-3,r.name.length*6+3),11);ctx.fillStyle=on?C.am:C.t1;ctx.fillText(r.name,Math.max(x,b.left)+3,y+7,w-5);}
     }
+    // What is being recorded, in red where it lands: as far as it has come, inside the pass it fills when it has an end.
+    const c=capture;
+    if(c?.rec && c.when && !c.stopping){
+      const x=b.left+(c.at-b.start)*b.scale,y=b.top+c.track*b.row,t=clamp(c.E.ctx.currentTime-c.when,0,c.end?c.end-c.when:Infinity);
+      ctx.strokeStyle=ctx.fillStyle=C.rd;
+      if(c.end)ctx.strokeRect(x+.5,y+1.5,Math.max(0,(after(c.at,c.end-c.when)-c.at)*b.scale-1),b.row-3);
+      ctx.globalAlpha=.3;ctx.fillRect(x,y+1,(after(c.at,t)-c.at)*b.scale,b.row-2);ctx.globalAlpha=1;
+    }
     const line=(step,color)=>{const x=b.left+(step-b.start)*b.scale;ctx.fillStyle=color;ctx.fillRect(x,b.top,1,b.height-b.top);};
     line(cursor,C.am);
     if(App.Seq.playing){const now=App.heard(),p=App.Seq.frame(now);if(p)line(p.absoluteStep+clamp((now-p.straightTime)/p.sd,0,1),C.t1);}
@@ -448,7 +476,7 @@
       const end=ev=>{
         cv.onpointermove=cv.onpointerup=cv.onpointercancel=null;
         if(moved && ev.type==="pointercancel")Object.assign(r,old);
-        if(moved && ev.type==="pointerup"){App.commit();refreshPlayback();}render();
+        if(moved && ev.type==="pointerup"){App.commit();refreshPlayback();notice=r.name+" MOVED TO "+App.pad2(r.track+1)+" "+App.P.tracks[r.track].name+" AT "+placeOf(r.at);App.UI.msg(notice);}render();
       };
       cv.onpointerup=cv.onpointercancel=end;
     };
@@ -474,7 +502,7 @@
     if(view==="looper" && src==="mix")src="track";
     const sourceCtl=select("Record source",[["mic","MIC / LINE"],["track","TRACK INSTRUMENT"],...(view==="timeline"?[["mix","MASTER OUTPUT"]]:[])],src,v=>{src=v;render();});
     const delayCtl=src==="mic" ? number("Input delay · ms",inputDelay(),0,500,1,v=>{setInputDelay(v);render();}) : null;
-    if(delayCtl) Object.assign(delayCtl.querySelector("input").dataset,{reset:Math.min(500,reported()),tip:"A MIC TAKE MOVES THIS MUCH EARLIER · RIGHT-CLICK = WHAT THE BROWSER REPORTS · CLAP ON THE CLICK AND TRIM UNTIL IT SITS"});
+    if(delayCtl) Object.assign(delayCtl.querySelector("input").dataset,{reset:Math.min(500,reported()),tip:"A MIC RECORDING MOVES THIS MUCH EARLIER · RIGHT-CLICK = WHAT THE BROWSER REPORTS · CLAP ON THE CLICK AND TRIM UNTIL IT SITS"});
     if(delayCtl) App.UI.able(delayCtl.querySelector("input"),idle,BUSY);
     if(view==="timeline"){
       body.append(h("div.ast-toolbar",null,action("Resample…","RENDER A TRACK OR BUS RANGE INTO A REGION OR SAMPLER",openResample,!idle && BUSY),
@@ -488,30 +516,31 @@
       body.append(h("div.ast-toolbar",null,sourceCtl,delayCtl,loopCtl,
         action(loopClock?"Stop loop":"Play loop","AUDITION LAYERS AT THE CURSOR IN A CONTINUOUS LOOP",()=>startLoop(),!idle && BUSY),
         action("Overdub layer","CAPTURE ONE BAR-ALIGNED PASS AND KEEP PREVIOUS LAYERS",()=>record("loop"),!idle && BUSY,"rec"),
-        action("Undo layer","REMOVE THE LAST OVERDUB AT THIS CURSOR AND LOOP LENGTH",()=>edit(()=>{pool().splice(pool().indexOf(group.at(-1)),1);selected="";}),!idle && BUSY || !group.length && "NO LAYER AT THIS CURSOR AND LOOP LENGTH"),
-        h("small",{text:group.length+" LAYERS"})));
+        action("Undo layer","REMOVE THE LAST OVERDUB AT THIS CURSOR AND LOOP LENGTH",()=>edit(()=>{pool().splice(pool().indexOf(group.at(-1)),1);selected="";},()=>{const left=group.length-1;return group.at(-1).name+" REMOVED · "+left+(left===1?" LAYER":" LAYERS")+" LEFT AT "+placeOf(cursor)+" · PROJECT UNDO BRINGS IT BACK";}),!idle && BUSY || !group.length && "NO LAYER AT THIS CURSOR AND LOOP LENGTH"),
+        h("small",{text:group.length+(group.length===1?" LAYER":" LAYERS")})));
     }
     const opts=pool().map((x,i)=>[x.id,(i+1)+" · "+App.pad2(x.track+1)+" "+x.name]);
     body.append(h("div.ast-inspect",null,select("Region",[["","SELECT REGION"],...opts],r?.id || "",v=>{selected=v;const x=find();if(x){track=x.track;cursor=x.at;}render();}),
-      r? select("Take",r.takes.map((t,i)=>[i,(i+1)+" · "+(App.samples.get(t.sample)?.name || "MISSING")]),r.take,v=>edit(()=>r.take=+v)):null,
+      r? select("Take",r.takes.map((t,i)=>[i,(i+1)+" · "+(App.samples.get(t.sample)?.name || "MISSING")]),r.take,v=>edit(()=>r.take=+v,()=>"TAKE "+(r.take+1)+" OF "+r.takes.length+" PLAYS IN "+named(r))):null,
       r?action("Audition","PLAY SELECTED TAKE THROUGH ITS OUTPUT STRIP",()=>{const E=App.audio();if(E)voice(E,{...r,mute:false},E.ctx.currentTime+.02);}):null,
       r?action("Spectrum…","EDIT A TIME AND FREQUENCY SELECTION IN THIS TAKE",()=>App.SignalWorkshop.openSpectral(r),!idle && BUSY):null,
       r?action("Transcribe…","CONVERT THIS SINGLE-NOTE MELODY TO EDITABLE NOTES",openTranscription,!idle && BUSY):null));
     if(r) {
       const source=r.takes[r.take],end=source.offset+r.len;
-      body.append(h("div.ast-toolbar.ast-params",null,number("Start · step",r.at,0,MAX,.001,v=>edit(()=>r.at=v)),
-        number("Trim in · s",source.offset,0,7200,"any",v=>edit(()=>setTrim(r,v,end)),0),
-        number("Trim out · s",end,.001,7200,"any",v=>edit(()=>setTrim(r,source.offset,v))),
-        number("Fade in · s",r.fin,0,r.len,"any",v=>edit(()=>r.fin=v),0),number("Fade out · s",r.fout,0,r.len,"any",v=>edit(()=>r.fout=v),0),
+      const trimmed=()=>named(r)+" · PLAYS "+r.len.toFixed(3)+" S FROM "+r.takes[r.take].offset.toFixed(3)+" S OF ITS TAKE";
+      body.append(h("div.ast-toolbar.ast-params",null,number("Start · step",r.at,0,MAX,.001,v=>edit(()=>r.at=v,()=>r.name+" MOVED TO "+placeOf(r.at))),
+        number("Trim in · s",source.offset,0,7200,"any",v=>edit(()=>setTrim(r,v,end),trimmed),0),
+        number("Trim out · s",end,.001,7200,"any",v=>edit(()=>setTrim(r,source.offset,v),trimmed)),
+        number("Fade in · s",r.fin,0,r.len,"any",v=>edit(()=>r.fin=v,()=>r.name+" FADES IN OVER "+(+r.fin.toFixed(3))+" S"),0),number("Fade out · s",r.fout,0,r.len,"any",v=>edit(()=>r.fout=v,()=>r.name+" FADES OUT OVER "+(+r.fout.toFixed(3))+" S"),0),
         // Level in dB, as everywhere on the console: 0 dB plays the take as it was recorded.
-        tipped("LEVEL OF THIS REGION · 0 DB = AS IT WAS RECORDED",number("Gain · dB",r.gain>0?Math.max(-60,+(20*Math.log10(r.gain)).toFixed(1)):-60,-60,6,.1,v=>edit(()=>r.gain=v<=-60?0:App.clamp(10**(v/20),0,2)),0)),
-        tipped("THE REGION PLAYS THIS MANY TIMES IN A ROW",number("Repeats",r.repeats,1,128,1,v=>edit(()=>r.repeats=v),1))));
-      body.append(h("div.ast-toolbar",null,select("Route",trackOptions(),r.track,v=>edit(()=>{r.track=+v;track=r.track;})),
-        action("Split at cursor","SPLIT ALL TAKES AT THE CURSOR · CHOOSE A TAKE FOR EACH PIECE",()=>edit(()=>split(r,cursor))),
-        action("Crossfade","FADE BETWEEN OVERLAPPING REGIONS ON THIS TRACK",()=>edit(()=>crossfade(r))),
-        action("Duplicate","PLACE A COPY IMMEDIATELY AFTER THIS REGION",()=>edit(()=>{const at=endOf(r);if(at>MAX || pool().length>=2048)throw Error("TIMELINE LIMIT REACHED");const n=reg({...r,id:App.uid(),at});pool().push(n);selected=n.id;})),
-        action(r.mute?"Unmute":"Mute","TOGGLE REGION IN THE MIX",()=>edit(()=>r.mute=!r.mute)),
-        action("Remove","REMOVE REGION · PROJECT UNDO RESTORES IT",()=>edit(()=>{pool().splice(pool().indexOf(r),1);selected="";}))));
+        tipped("LEVEL OF THIS REGION · 0 DB = AS IT WAS RECORDED",number("Gain · dB",r.gain>0?Math.max(-60,+(20*Math.log10(r.gain)).toFixed(1)):-60,-60,6,.1,v=>edit(()=>r.gain=v<=-60?0:App.clamp(10**(v/20),0,2),()=>r.name+" PLAYS AT "+App.fDb(r.gain)+" DB"),0)),
+        tipped("THE REGION PLAYS THIS MANY TIMES IN A ROW",number("Repeats",r.repeats,1,128,1,v=>edit(()=>r.repeats=v,()=>r.name+" PLAYS "+r.repeats+(r.repeats===1?" TIME":" TIMES IN A ROW")),1))));
+      body.append(h("div.ast-toolbar",null,select("Route",trackOptions(),r.track,v=>edit(()=>{r.track=+v;track=r.track;},()=>r.name+" NOW PLAYS THROUGH "+App.pad2(r.track+1)+" "+App.P.tracks[r.track].name)),
+        action("Split at cursor","SPLIT ALL TAKES AT THE CURSOR · CHOOSE A TAKE FOR EACH PIECE",()=>edit(()=>split(r,cursor),()=>r.name+" SPLIT AT "+placeOf(cursor)+" · CHOOSE A TAKE FOR EACH PIECE")),
+        action("Crossfade","FADE BETWEEN OVERLAPPING REGIONS ON THIS TRACK",()=>edit(()=>crossfade(r),()=>"CROSSFADE OF "+(+r.fin.toFixed(3))+" S INTO "+named(r))),
+        action("Duplicate","PLACE A COPY IMMEDIATELY AFTER THIS REGION",()=>edit(()=>{const at=endOf(r);if(at>MAX || pool().length>=2048)throw Error("TIMELINE LIMIT REACHED");const n=reg({...r,id:App.uid(),at});pool().push(n);selected=n.id;},()=>"COPY OF "+r.name+" PLACED AT "+placeOf(find().at))),
+        action(r.mute?"Unmute":"Mute","TOGGLE REGION IN THE MIX",()=>edit(()=>r.mute=!r.mute,()=>r.name+(r.mute?" MUTED":" PLAYS AGAIN"))),
+        action("Remove","REMOVE REGION · PROJECT UNDO RESTORES IT",()=>{const was=named(r);edit(()=>{pool().splice(pool().indexOf(r),1);selected="";},()=>was+" REMOVED · UNDO PUTS IT BACK");})));
     }
     body.append(h("output.ast-status",{role:"status",text:notice || (r ? r.name+" · "+r.len.toFixed(3)+" S · "+r.takes.length+" TAKE"+(r.takes.length===1?"":"S") : "")})) // how to use the timeline is its hint in the strip;
     if(capture)for(const el of body.querySelectorAll("input,select,button")){
@@ -521,9 +550,18 @@
     const next=[...body.querySelectorAll("button,select,input")].find(el=>el.tagName===tag && !el.disabled && !App.UI.off(el) && (el.getAttribute("aria-label") || el.textContent)===label);
     (next || studio).focus({preventScroll:true});draw();
   }
-  function open() {
-    track=App.P.sel.t;view="timeline";notice="";
-    const dlg=studio=App.Workspace.begin("Audio studio");dlg.classList.add("ast-dialog");dlg.setAttribute("data-instrument-keys","");dlg.tabIndex=-1;dlg.showModal();
+  // Every edit here is committed at once: Ctrl/Cmd Z steps back and opens the studio again as it was (again), except
+  // while it records, which it says.
+  function open(again) {
+    if(!again){track=App.P.sel.t;view="timeline";}
+    notice="";
+    const dlg=studio=App.Workspace.begin("Audio studio");dlg.classList.add("ast-dialog");dlg.setAttribute("data-instrument-keys","");dlg.tabIndex=-1;
+    dlg.again=()=>{open(true);return studio;};
+    dlg.addEventListener("keydown",e=>{
+      if(!capture || !(e.ctrlKey || e.metaKey) || e.altKey || !/^[zy]$/i.test(e.key))return;
+      e.preventDefault();App.Workspace.tell(dlg,"WHILE RECORDING · STOP RECORDING FIRST, THEN UNDO");
+    },true);
+    dlg.showModal();
     dlg.addEventListener("close",()=>{if(studio!==dlg)return;stopLoop();cancelAnimationFrame(raf);studio=null;canvas=null;
       if(capture && (!capture.rec || capture.mode==="region"))finishCapture();
       App.releaseAll();},{once:true});
@@ -534,9 +572,9 @@
         draw();paintStamp=now;width=canvas.clientWidth;height=canvas.clientHeight;
         if(capture?.when && !capture.stopping){
           const t=capture.E.ctx.currentTime-capture.when,out=studio.querySelector(".ast-status");
-          let label=t<0?"ARMED · RECORDING IN "+(-t).toFixed(1)+" S":
+          let label=(t<0?"ARMED · RECORDING IN "+(-t).toFixed(1)+" S":
             capture.end?"RECORDING · "+t.toFixed(1)+" / "+(capture.end-capture.when).toFixed(1)+" S":
-            "RECORDING · "+t.toFixed(1)+" S · STOP TO PLACE REGION";
+            "RECORDING · "+t.toFixed(1)+" S")+" · "+heard(capture)+(t<0 || capture.end?"":" · STOP TO PLACE REGION");
           if(capture.warn)label+=" · "+capture.warn; // a warning stays while it applies
           if(out.textContent!==label)out.textContent=label;
         }

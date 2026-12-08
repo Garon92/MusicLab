@@ -179,6 +179,11 @@
     stepsWritten = null;
   }
   const soonSteps = () => { clearTimeout(stepsTimer); stepsTimer = setTimeout(writeSteps, 400); };
+  // A page closed or put away just after a step (a reload, the app swiped off the screen) keeps that step: the steps are
+  // written with the draft at once, or a draft they no longer lead to would leave Zpět with nothing after the reload.
+  const keepNow = () => { if (adult) { App.flush(); writeSteps(); } };
+  window.addEventListener("pagehide", keepNow);
+  document.addEventListener("visibilitychange", () => { if (document.hidden) keepNow(); });
   // The kept steps as history entries again, when they still lead to this draft; else none.
   function readSteps(project) {
     try {
@@ -257,7 +262,11 @@
     if (state.value!==null && home.slot===index && home.version===oldVersion) {
       updateVersion(index,oldVersion,version);
     }
-    home.slot=index;home.version=version;
+    // Each step belongs to the song it was made in: a song that comes to a place (its first save, or a save into
+    // another place) takes it from this step on, and the steps before stay with what they were (the unsaved draft,
+    // another place). Zpět back past this save opens that again, so no later save or switch writes it over this place.
+    if (home.slot!==index && journal?.st[journal.i]) { home={slot:index,version}; journal.st[journal.i].destination=home; }
+    else { home.slot=index;home.version=version; }
     removals.delete(index);
     return true;
   }
