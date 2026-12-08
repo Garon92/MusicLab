@@ -313,18 +313,19 @@
       const channels=[...P.tracks.map((t,i)=>App.pad2(i+1)+" "+t.name),...P.rack.groups.map(g=>g.name)];
       mask(tx,channels.map((_,i)=>i),tracks,channels);
       mask(gx,Object.keys(parts),groups,Object.values(parts));buttons();
+      // A cue's place reads as every place on the console does: bar.beat.step.
       list.replaceChildren(...S.cues.map((c,j)=>{
-        const n=S.items.find(s=>s.id===c.id);const pos=App.Conductor?.position(P,c.at);
-        return h("div.scene-cue",null,h("span",{text:"Bar "+((pos?.bar ?? Math.floor(c.at/App.spb(P)))+1)+" · step "+(c.at+1)}),
-          h("span",{text:n?.name||"Scene"}),h("span",{text:c.bars?c.bars+" bars":"Instant"}),btn("×","Remove scene cue",()=>{
-            S.cues.splice(j,1);App.commit();restartCues();render();
+        const n=S.items.find(s=>s.id===c.id),place=App.UI.barOf(c.at);
+        return h("div.scene-cue",null,h("span",{text:place}),
+          h("span",{text:n?.name||"Scene"}),h("span",{text:c.bars?c.bars+(c.bars===1?" bar":" bars"):"Instant"}),btn("×","Remove scene cue",()=>{
+            S.cues.splice(j,1);App.commit();restartCues();render();message("Cue of "+(n?.name||"Scene")+" at "+place.toLowerCase()+" removed");
           }));
       }));
     }
     function restartCues() {
       if(App.Seq.playing){const step=App.Seq.frame()?.absoluteStep||0;App.Seq.play(undefined,step);}
     }
-    const store=btn("Save scene","Store the checked controls with a name",()=>{
+    const store=btn("Save scene","Store the ticked tracks and settings under this name",()=>{
       const values=capture(P,[...tracks],[...groups]);
       if(!Object.keys(values).length)return;
       const s=saved(),label=name.value.trim().slice(0,36);
@@ -334,21 +335,25 @@
         if(S.items.length>=32){message("Scene bank full · 32 scenes");return;}
         id=App.uid();S.items.push({id,name:label,values});
       }
-      App.commit();if(S.cues.some(c=>c.id===id))restartCues();message("Saved "+label);render();
+      const k=Object.keys(values).length;
+      App.commit();if(S.cues.some(c=>c.id===id))restartCues();message("Saved "+label+" · "+k+(k===1?" setting":" settings"));render();
     });
-    const call=btn("Recall","Recall the checked settings; morph while transport plays · switches flip at the morph's end",()=>{
+    const call=btn("Recall","Recall the ticked settings now · while playing they morph over the transition · switches flip at its end",()=>{
       const s=saved();if(!s)return;
       recall(s,+bars.value,selection());message(App.Seq.playing && +bars.value ? "Morphing to "+s.name+" over "+bars.value+" bars" : "Recalled "+s.name);
     },"confirm-action");
-    const del=btn("Delete","Remove this scene and its song cues; Undo restores it",()=>{
+    const del=btn("Delete","Remove this scene and its song cues · undo brings them back",()=>{
       const s=saved();if(!s)return;
-      S.items=S.items.filter(v=>v.id!==id);S.cues=S.cues.filter(c=>c.id!==id);id="";name.value="";App.commit();restartCues();message("Deleted "+s.name);render();
+      const cues=S.cues.filter(c=>c.id===id).length;
+      S.items=S.items.filter(v=>v.id!==id);S.cues=S.cues.filter(c=>c.id!==id);id="";name.value="";App.commit();restartCues();
+      message("Deleted "+s.name+(cues?" and its "+cues+(cues===1?" cue":" cues"):"")+" · undo brings it back");render();
     });
     const add=btn("Add song cue","Schedule the stored scene and its saved scope at this bar · a cue keeps the scope it was saved with",()=>{
       if(!start.reportValidity() || !Number.isInteger(start.valueAsNumber) || start.valueAsNumber<1 || !saved())return;
       const at=App.Conductor?.barStart(P,+start.value-1)??(+start.value-1)*App.spb(P);
       if(S.cues.some(c=>c.at===at && c.id===id)){message("This scene already has a cue at this bar");return;}
-      S.cues.push({at,id,bars:+bars.value});S.cues.sort((a,b)=>a.at-b.at);App.commit();restartCues();render();message("Song cue added");
+      S.cues.push({at,id,bars:+bars.value});S.cues.sort((a,b)=>a.at-b.at);App.commit();restartCues();render();
+      message(saved().name+" cued at bar "+start.value+" · "+(+bars.value?"morph over "+bars.selectedOptions[0].text:"instant"));
     });
     const play=btn("Play","Toggle transport for live scene morphs",()=>{App.Seq.toggle();});
     name.oninput=buttons;pick.onchange=changeScene;
@@ -357,7 +362,7 @@
       h("section.rack-section",null,h("h3",{text:"Recall scope"}),tx,gx),
       h("div.rack-row",null,field("Transition",bars),call,play),
       h("section.rack-section",null,h("h3",{text:"Song cues"}),h("div.rack-row",null,field("At · bar",start),add),list),
-      h("p.dlg-tip",{text:"SNAPSHOTS OF CHANNEL SETTINGS · RECALL OR MORPH TO ONE NOW, OR CUE IT IN THE SONG"}),status);
+      h("p.dlg-tip",{text:"SETTINGS OF TRACKS, BUSES AND MASTER · RECALL OR MORPH NOW, OR CUE IN THE SONG"}),status);
     render();node.showModal();
     const timer=setInterval(()=>{if(P!==App.P){node.close();return;}play.textContent=App.Seq.playing?"Stop":"Play";if(!manual && status.textContent.startsWith("Morphing to "))message("Recall complete");},180);
     node.addEventListener("close",()=>clearInterval(timer),{once:true});

@@ -64,6 +64,49 @@ module.exports=async function compositionLab(reference){
     const reopened=await page.evaluate(()=>({cycles:App.P.cycles,songCurves:App.P.songCurves,notes:App.P.tracks[1].clips[0]}));
     assert.deepEqual(reopened.cycles,before.cycles);assert.deepEqual(reopened.songCurves,before.songCurves);assert.deepEqual(reopened.notes,generated);
     assert.equal(await page.evaluate(()=>{const draft=structuredClone(App.P);draft.tracks[1].clips[0][0].v=.01;return App.sanitize(draft).tracks[1].clips[0][0].v;}),.01);
+    // A song lane is named as the same clip lane is, its lists say where the points are, a click lands on the grid its
+    // value field shows and the value also reads in its own unit, and Clear lane takes the whole lane away in one press.
+    {
+      await page.evaluate(()=>{const P=App.P;P.songCurves.forEach(b=>{for(const k of Object.keys(b))delete b[k];});P.songCurves[1].filter=[{s:0,v:.2,bend:0},{s:20,v:.8,bend:0}];App.select(1,0);App.commit();App.refresh();});
+      await button("ARRANGE…").click();const song=page.getByRole("dialog",{name:"Song arrangement"});
+      await button("Song automation",song).click();
+      const texts=label=>song.getByLabel(label,{exact:true}).evaluate(s=>[...s.options].map(o=>o.textContent));
+      assert.equal((await texts("Automation track"))[1],"02 BASS · 1 lane");
+      assert.deepEqual((await texts("Song automation target")).slice(0,3),["Level","Pan","Low-pass · 2 points"],"the clip editor's names, and where the points are");
+      assert.equal(await song.getByLabel("Song automation target").inputValue(),"filter","it opens on the track's lane");
+      const plot=await song.locator("canvas.song-curve-plot").boundingBox();
+      await page.mouse.click(plot.x+plot.width*.6,plot.y+plot.height*.37);
+      const value=await song.getByLabel("Point value · %").inputValue();
+      assert.equal(+(+value).toFixed(1),+value,"a clicked value sits on tenths of a percent: "+value);
+      assert.match(await song.locator("output.arr-status").first().textContent(),/^3 points · bar [\d.]+ · step \d+ · [\d.]+% = [\d.]+ K?HZ$/);
+      const clear=button("Clear lane",song);
+      await clear.click();
+      assert.equal(await song.locator("output.arr-status").nth(1).textContent(),"Low-pass lane of 02 BASS cleared · 3 points · Apply arrangement keeps it");
+      assert.deepEqual([await clear.getAttribute("aria-disabled"),await clear.getAttribute("data-why")],["true","THIS LANE HAS NO POINT YET · NOTHING TO CLEAR"]);
+      assert.equal((await texts("Automation track"))[1],"02 BASS");
+      await button("Apply arrangement",song).click();
+      assert.deepEqual(await page.evaluate(()=>App.P.songCurves[1]),{});
+      await page.evaluate(()=>App.doUndo(-1));
+      assert.equal(await page.evaluate(()=>App.P.songCurves[1].filter.length),2,"undo brings the lane back");
+    }
+    // Audition and Print range play the pitch clock: with no note in it they stay within reach and say where one goes,
+    // a press says it again instead of starting, and a typed note wakes both before it is committed.
+    {
+      await page.evaluate(()=>{App.P.cycles[1].pitch.values=[];App.select(1,0);App.commit();App.refresh();});
+      assert.ok(await page.evaluate(()=>App.ClipWrite.targets(1).length>0),"an empty clip to print into");
+      await page.evaluate(()=>App.Cycles.open());
+      const cycles=page.getByRole("dialog",{name:"Cycle sequencer"}),why="NO NOTE IN THE PITCH SEQUENCE YET · TYPE ONE ABOVE";
+      const state=name=>Promise.all([button(name,cycles).getAttribute("aria-disabled"),button(name,cycles).getAttribute("data-why")]);
+      for(const name of ["Audition","Print range"])assert.deepEqual(await state(name),["true",why],name+" waits for a pitch");
+      await button("Audition",cycles).click({force:true});
+      await page.waitForFunction(w=>document.querySelector(".st-m")?.textContent.startsWith(w),why);
+      assert.equal(await cycles.getByRole("button",{name:"Stop audition",exact:true}).count(),0,"a press does not start it");
+      await cycles.getByLabel("Pitch steps").fill("- -");
+      assert.deepEqual(await state("Audition"),["true",why],"rests are no note");
+      await cycles.getByLabel("Pitch steps").fill("C3 -");
+      for(const name of ["Audition","Print range"])assert.deepEqual(await state(name),[null,null],name+" wakes on a typed note");
+      await page.evaluate(()=>[...document.querySelectorAll("dialog[open]")].pop().close());
+    }
     assert.deepEqual(errors,[]);console.log("  Cycle capture, curved song automation, section edits, JSON and MIDI round trips",measured);
   }finally{await ctx.close();}
 };

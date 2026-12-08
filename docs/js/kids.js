@@ -110,23 +110,26 @@
      (ProjectFiles writes and reads it in pieces). Restoring puts each song onto a free place, as unsaved work goes there,
      skips one the shelf holds already, and asks, as for unsaved work, when no place is free. */
   const count=n=>n+" "+(n===1?"písnička":n>1&&n<5?"písničky":"písniček");
+  const voices=n=>n+" "+(n===1?"nahraný hlas":n>1&&n<5?"nahrané hlasy":"nahraných hlasů");
+  // A recorded voice this browser no longer has does not stop the backup, nor one the browser cannot read stop the
+  // restore: every song goes, and the page says how many voices stayed behind.
   async function backup(){
     const carrier=App.newProject();carrier.name="POCKET BAND – ZÁLOHA";carrier.bandShelf=[];
     for(let i=0;i<8;i++){const song=store.read(i);if(song)carrier.bandShelf.push({slot:i,project:song});}
     if(!carrier.bandShelf.length)return "Na poličce zatím není co zálohovat.";
-    const {blob}=await App.ProjectFiles.blob(carrier),day=new Date();
+    const {blob,missing}=await App.ProjectFiles.blob(carrier),day=new Date();
     const date=day.getFullYear()+"-"+String(day.getMonth()+1).padStart(2,"0")+"-"+String(day.getDate()).padStart(2,"0");
     App.download(blob,"Pocket Band – záloha "+date+".json");
-    return "Záloha je stažená: "+count(carrier.bandShelf.length)+".";
+    return "Záloha je stažená: "+count(carrier.bandShelf.length)+(missing.length?" · "+voices(missing.length)+" v ní chybí":"")+".";
   }
   let restoring=null; // a backup's songs still to be placed, and the places they took
   async function restoreBackup(file){
     let raw,entries;
     try{({raw,entries}=await App.ProjectFiles.read(file));}catch{return "Tenhle soubor se nepodařilo přečíst.";}
     if(raw?.app!=="MUSICLAB" || !Array.isArray(raw.bandShelf))return "Tohle není záloha Pocket Band.";
-    const carrier={...App.newProject(),bandShelf:raw.bandShelf.slice(0,8).map(x=>({project:App.sanitize(x?.project)})).filter(x=>x.project)};
-    try{await App.ProjectFiles.importSamples(carrier,entries);}catch{return "Nahrané hlasy ze zálohy se nepodařilo načíst.";}
-    restoring={songs:carrier.bandShelf.map(x=>{music.prepare(x.project);return x.project;}),placed:[],skipped:0};
+    const carrier={...App.newProject(),bandShelf:raw.bandShelf.slice(0,8).map(x=>({project:App.sanitize(x?.project)})).filter(x=>x.project)},report={};
+    try{await App.ProjectFiles.importSamples(carrier,entries,report);}catch{return "Nahrané hlasy ze zálohy se nepodařilo načíst.";}
+    restoring={songs:carrier.bandShelf.map(x=>{music.prepare(x.project);return x.project;}),placed:[],skipped:0,lost:new Set([...report.missing,...report.unreadable])};
     return restoreNext();
   }
   // The next of a backup's songs onto the shelf; null while the shelf asks where one goes.
@@ -140,10 +143,11 @@
       restoring.placed.push(free);restoring.songs.shift();updateShelves();
     }
     if(!restoring)return null;
-    const {placed,skipped}=restoring;restoring=null;
+    const {placed,skipped,lost}=restoring;restoring=null;
+    const unheard=new Set(placed.flatMap(i=>{const song=store.read(i);return song?[...App.sampleIds(song)].filter(id=>lost.has(id)):[];})).size; // voices of songs now on the shelf
     const where=placed.map(i=>i+1),list=where.length>1?where.slice(0,-1).join(", ")+" a "+where.at(-1):String(where[0]);
     return (placed.length===1?"Písnička ze zálohy je na poličce: "+coverName(placed[0]):placed.length?"Písničky ze zálohy jsou na poličce: "+list:"Ze zálohy nepřibylo nic nového")+
-      (skipped?" · "+count(skipped)+" už tam "+(skipped===1?"byla":skipped<5?"byly":"bylo"):"")+".";
+      (skipped?" · "+count(skipped)+" už tam "+(skipped===1?"byla":skipped<5?"byly":"bylo"):"")+(unheard?" · "+voices(unheard)+" se nepodařilo načíst":"")+".";
   }
   function state(){
     const P=App.P,who=part(),pi=pattern(),grid=music.grid(P,who,pi);

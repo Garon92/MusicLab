@@ -44,12 +44,16 @@
     for(let grew=true;grew;){grew=false;for(const c of graph.cables)if(seen.has(c.to) && !seen.has(c.from)){seen.add(c.from);grew=true;}}
     seen.delete("out");return seen;
   };
+  // A low- or high-pass filter's resonance is a Q, as on a band-pass, a notch and a resonator (0.71 = flat, 10 = a sharp
+  // peak). Before graphs carried v 2 the browser read that number as a peak in dB, so 0.71 peaked and 90 screamed at
+  // +90 dB: such a value is read as the Q that sounded, and an older patch keeps its sound.
+  const peaked=m=>m.type==="filter" && (m.mode==="lowpass" || m.mode==="highpass");
   function graphOf(raw) {
-    if(!Array.isArray(raw?.nodes))return {nodes:[moduleOf("osc","osc1")],cables:[{from:"osc1",to:"out",port:"audio",amount:.7}]};
-    const g={nodes:[],cables:[]};
+    if(!Array.isArray(raw?.nodes))return {v:2,nodes:[moduleOf("osc","osc1")],cables:[{from:"osc1",to:"out",port:"audio",amount:.7}]};
+    const g={v:2,nodes:[],cables:[]}, older=raw.v!==2;
     for(const node of raw.nodes.slice(0,16)) {
       if(!node || !Object.hasOwn(moduleTypes,node.type) || !/^[a-z][a-z0-9]{0,20}$/.test(node.id) || node.id==="out" || g.nodes.some(n=>n.id===node.id))continue;
-      g.nodes.push(moduleOf(node.type,node.id,g.nodes.length,node));
+      g.nodes.push(moduleOf(node.type,node.id,g.nodes.length,older && peaked(node) && Number.isFinite(node.q) ? {...node,q:Math.round(10**(clamp(node.q,.1,90)/20)*100)/100} : node));
     }
     if(Array.isArray(raw.cables))for(const c of raw.cables.slice(0,48)) {
       if(c && validCable(g,c))g.cables.push({from:c.from,to:c.to,port:c.port,amount:bounded(c.amount,-2,2,1)});
@@ -170,7 +174,8 @@
         n=ctx.createGain();n.gain.value=m.level;
       } else {
         n=ctx.createBiquadFilter();n.type=m.type==="reson"?"bandpass":m.mode;
-        n.frequency.value=Math.min(ctx.sampleRate/2,m.type==="reson"?hz*m.ratio:m.hz);n.Q.value=m.q;
+        // The browser takes a low- or high-pass Q as the peak at the cutoff in dB.
+        n.frequency.value=Math.min(ctx.sampleRate/2,m.type==="reson"?hz*m.ratio:m.hz);n.Q.value=peaked(m)?20*Math.log10(m.q):m.q;
         if(m.type==="reson"){
           tune(n.detune);
           output=ctx.createGain();output.gain.value=Math.sqrt(m.q);

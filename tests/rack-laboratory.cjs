@@ -117,6 +117,115 @@ module.exports=async function rackLaboratory(reference) {
     await dlg.getByRole("button",{name:"Clear A"}).click();
     assert.equal(await dlg.locator(".ref").count(),0);
     assert.deepEqual(errors,[]);
+    // The delay's repeats land where its time says in every engine. Chromium and WebKit feed a feedback loop a block
+    // late, so each trip round the loop took 128 frames more and a 1/4 at 120 BPM drifted 13 ms off the beat by the fifth
+    // repeat; the loop's second delay now leaves room for that (App.loopLag, measured). A 1/2 at 40 BPM is the full 3 s,
+    // not cut to 2.4. Feedback at 95 % stays finite and dies away; TONE says it does nothing while FEEDBACK is 0.
+    const echo=await page.evaluate(async()=>{
+      await App.compLagReady;
+      const sr=48000,T=5,project=(bpm,dtime,dfb)=>{
+        const P=App.newProject();P.bpm=bpm;P.tracks.forEach(t=>{t.dly=0;t.rev=0;});P.tracks[T].dly=1;
+        Object.assign(P.tracks[T].syn,{w1:0,lv1:1,lv2:0,cut:20000,fenv:0,aa:.001,ad:.005,as:1,ar:.003,mode:0});
+        Object.assign(P.fx,{dtime,dfb,dtone:16000,dwid:1});return P;
+      };
+      const repeats=async(bpm,dtime)=>{
+        const dt=Math.min(3,[.125,1/6,.25,1/3,.375,.5,2/3,.75,1,2][dtime]*60/bpm),P=project(bpm,dtime,.7);
+        const ctx=new OfflineAudioContext(2,Math.ceil((.2+dt*(dt>1?4.2:9))*sr),sr),E=App.Engine(ctx,()=>P,{offline:true,stems:[{type:"returns",index:0}]});
+        E.syncAll();E.play(T,81,1,.1,.01);
+        const b=await ctx.startRendering(),late=[];
+        for(const c of [0,1]){
+          const x=b.getChannelData(c);let i=0;
+          for(let k=0;;k++){
+            while(i<x.length && Math.abs(x[i])<1e-4)i++;if(i>=x.length)break;
+            let pk=0;for(let j=i;j<Math.min(x.length,i+.03*sr);j++)pk=Math.max(pk,Math.abs(x[j]));
+            let j=i;while(Math.abs(x[j])<pk/2)j++;
+            late.push(j-Math.round((.1+(2*k+1+c)*dt)*sr));i+=Math.floor(dt*1.5*sr);
+          }
+        }
+        return late;
+      };
+      const quarter=await repeats(120,8),short=await repeats(120,0),slow=await repeats(40,9);
+      const P=project(120,0,.95),ctx=new OfflineAudioContext(2,12*sr,sr),E=App.Engine(ctx,()=>P,{offline:true});
+      E.syncAll();for(let k=0;k<8;k++)E.play(T,60+k,1,.1+k*.05,.03);
+      const b=await ctx.startRendering(),x=b.getChannelData(0),rms=(a,z)=>{let q=0;for(let i=a*sr;i<z*sr;i++)q+=x[i]*x[i];return Math.sqrt(q/((z-a)*sr));};
+      let peak=0,finite=true;for(const v of x){if(!Number.isFinite(v))finite=false;peak=Math.max(peak,Math.abs(v));}
+      App.P.fx.dfb=0;App.Fx.build();const idle=[...document.querySelectorAll("#fx .pm.idle")].map(e=>e.getAttribute("aria-label"));
+      App.P.fx.dfb=.4;App.Fx.build();
+      return {lag:App.loopLag,quarter,short,slow,finite,peak:20*Math.log10(peak),rms:20*Math.log10(rms(0,12)),first:rms(.5,1.5),last:rms(11,12),idle};
+    });
+    for(const [name,late] of [["1/4 at 120",echo.quarter],["1/32 at 120",echo.short],["1/2 at 40",echo.slow]]){
+      assert.ok(late.length>=4 && Math.max(...late)-Math.min(...late)<=3 && Math.min(...late)>=0 && Math.max(...late)<=24,name+" repeats drift off their time: "+JSON.stringify(late)+" frames");
+    }
+    assert.ok(echo.finite && echo.peak<0 && echo.last<echo.first*.1,"feedback 95 % runs away: "+JSON.stringify(echo));
+    assert.deepEqual(echo.idle,["DELAY FEEDBACK LOW-PASS"]);
+    // A route's destination says what 100 % reaches there, and it does: the strip's low-pass stands open, so only a
+    // route below 0 closes it (-100 % = 5 octaves under the top, -3 dB at 750 Hz); voice pitch 100 % = 2 octaves up.
+    const reach=await page.evaluate(async()=>{
+      const sr=48000,T=5,render=async(routes,hz)=>{
+        const P=App.newProject();P.tracks.forEach(t=>{t.dly=0;t.rev=0;});P.rack.strips[T].routes=routes;P.rack.strips[T].macros[0]=1;
+        Object.assign(P.tracks[T].syn,{w1:0,lv1:1,lv2:0,cut:20000,res:0,fenv:0,aa:.001,as:1,ar:.005,mode:0});
+        const ctx=new OfflineAudioContext(2,1.2*sr,sr),E=App.Engine(ctx,()=>P,{offline:true,stems:[{type:"track",index:T,point:"post"}]});
+        E.syncAll();E.play(T,69+12*Math.log2(hz/440),1,.1,1);const x=(await ctx.startRendering()).getChannelData(0);
+        let q=0,up=0,first=-1,last=0;for(let i=.4*sr;i<sr;i++){q+=x[i]*x[i];if(x[i-1]<0 && x[i]>=0){const t=i-1-x[i-1]/(x[i]-x[i-1]);if(first<0)first=t;else up++;last=t;}}
+        return {rms:Math.sqrt(q/(.6*sr)),hz:up*sr/(last-first)};
+      };
+      const open=(await render([],750)).rms,db=v=>20*Math.log10(v/open);
+      const route=(target,high)=>[{source:"macro1",target,low:0,high}];
+      App.P.rack.strips[T].routes=route("tone",1);const dlg=App.Rack.modulate(T),tip=dlg.querySelector('[aria-label="Route 1 destination"]').dataset.tip;dlg.close();App.P.rack.strips[T].routes=[];
+      return {raise:db((await render(route("tone",1),750)).rms),close:db((await render(route("tone",-1),750)).rms),pitch:(await render(route("pitch",1),440)).hz,tip};
+    });
+    assert.ok(Math.abs(reach.raise)<.05 && Math.abs(reach.close+3)<.2 && Math.abs(reach.pitch-1760)<1 && /BELOW 0 CLOSES IT/.test(reach.tip),JSON.stringify(reach));
+    assert.deepEqual(errors,[]);
+    console.log("  Delay repeats on time · loop lag "+echo.lag+" frames · feedback 95 % peak "+echo.peak.toFixed(1)+" dBFS, RMS "+echo.rms.toFixed(1)+" dBFS");
+    // Each insert's number says what it is, and the claim holds: a filter is 3 dB down at its cutoff and 12 dB an octave
+    // past it, a shelf gives half its gain at its corner, the saturation leaves -12 dBFS where it came in.
+    const says=await page.evaluate(async()=>{
+      const sr=48000,T=5,types=["lowpass","highpass","lowshelf","highshelf","saturate","compress"];
+      App.P.rack.strips[T].chain=types.map(type=>({type,value:.5,on:true}));
+      const dlg=App.Rack.mixer(T),tips=types.map((_,j)=>dlg.querySelector('[aria-label^="Insert '+(j+1)+' · "]')?.dataset.tip||"");dlg.close();
+      App.P.rack.strips[T].chain=[];
+      const level=async(chain,hz,amp=1)=>{
+        const P=App.newProject();P.tracks.forEach(t=>{t.dly=0;t.rev=0;});P.rack.strips[T].chain=chain;
+        Object.assign(P.tracks[T].syn,{w1:0,lv1:amp,lv2:0,cut:20000,res:0,fenv:0,aa:.001,as:1,ar:.005,mode:0});
+        const ctx=new OfflineAudioContext(2,1.2*sr,sr),E=App.Engine(ctx,()=>P,{offline:true,stems:[{type:"track",index:T,point:"post"}]});
+        E.syncAll();E.play(T,69+12*Math.log2(hz/440),1,.1,1);const x=(await ctx.startRendering()).getChannelData(0);
+        let q=0,p=0;for(let i=.4*sr;i<sr;i++){q+=x[i]*x[i];p=Math.max(p,Math.abs(x[i]));}return {rms:Math.sqrt(q/(.6*sr)),peak:p};
+      };
+      const gain=async(type,value,hz)=>20*Math.log10((await level([{type,value,on:true}],hz)).rms/(await level([],hz)).rms);
+      const corner=30*600**.5,dry=(await level([],440)).peak,amp=.25/dry;
+      return {tips,lp:[await gain("lowpass",.5,corner),await gain("lowpass",.5,2*corner)],hs:[await gain("highshelf",.7,4000),await gain("highshelf",.7,16000)],
+        sat:20*Math.log10((await level([{type:"saturate",value:1,on:true}],440,amp)).peak/.25)};
+    });
+    assert.ok(says.tips.every(Boolean) && /3 DB DOWN HERE/.test(says.tips[0]) && /HALF THE DB AT 4 KHZ/.test(says.tips[3]) && /16:1 AT -48 DB/.test(says.tips[5]),JSON.stringify(says.tips));
+    assert.ok(Math.abs(says.lp[0]+3)<.2 && Math.abs(says.lp[1]+12)<.6 && Math.abs(says.hs[0]-3)<.2 && Math.abs(says.hs[1]-6)<.2 && Math.abs(says.sat)<.2,JSON.stringify(says));
+    // REDUCE's hint gives the make-up gain the browser adds at every level, and it is what is heard: the compressor's
+    // part through the engine (COMP against 0, a quiet note, so nothing is reduced), the limiter's on its own node.
+    const makeup=await page.evaluate(async()=>{
+      const sr=48000,T=5,render=async comp=>{
+        const P=App.newProject();P.tracks.forEach(t=>{t.dly=0;t.rev=0;});Object.assign(P.fx,{comp,mixDelay:0,mixReverb:0});
+        Object.assign(P.tracks[T].syn,{w1:0,lv1:.01,lv2:0,cut:20000,res:0,fenv:0,aa:.001,as:1,ar:.005,mode:0});
+        const ctx=new OfflineAudioContext(2,1.6*sr,sr),E=App.Engine(ctx,()=>P,{offline:true});
+        E.syncAll();E.play(T,69,1,.1,1.4);const x=(await ctx.startRendering()).getChannelData(0);
+        let q=0;for(let i=.8*sr;i<1.4*sr;i++)q+=x[i]*x[i];return Math.sqrt(q/(.6*sr));
+      };
+      const flat=await render(0),comp=[];
+      for(const c of [.2,.5,1])comp.push([App.masterMakeup(c).comp,20*Math.log10(await render(c)/flat)]);
+      const ctx=new OfflineAudioContext(1,sr,sr),o=ctx.createOscillator(),g=ctx.createGain(),lim=ctx.createDynamicsCompressor();
+      g.gain.value=.003;lim.threshold.value=-2;lim.knee.value=0;lim.ratio.value=20;lim.attack.value=.001;lim.release.value=.08;
+      o.connect(g).connect(lim).connect(ctx.destination);o.start();const y=(await ctx.startRendering()).getChannelData(0);
+      let q=0;for(let i=.5*sr;i<sr;i++)q+=y[i]*y[i];
+      const was=App.P.fx.comp;App.P.fx.comp=.2;App.Fx.build();const tip=document.querySelector("#fx .pm.ro")._tip();App.P.fx.comp=was;App.Fx.build();
+      // Track sends are levels on the square law of LEVEL and ALL DLY: said and typed in dB, -INF at 0, stored as before.
+      const d=App.DEF.trk.dly,sends={shown:[App.fmt(d,.3),App.fmt(d,0),App.fmt(App.DEF.trk.rev,.45)],typed:+App.parse(d,"-20.9").toFixed(3),inf:App.parse(d,"-INF"),lane:App.Automation.say("dly",.3)};
+      App.P.rack.groups[0].level=.5;const dlg=App.Rack.mixer(0,"b0"),f=dlg.querySelector('[aria-label="Bus level"]'),bus=[f.closest("label").textContent,f.value];
+      f.value="-80";f.dispatchEvent(new Event("change",{bubbles:true}));bus.push(App.P.rack.groups[0].level);dlg.close();App.P.rack.groups[0].level=1;
+      return {comp,lim:[App.masterMakeup(0).lim,20*Math.log10(Math.sqrt(q/(.5*sr))/(.003/Math.SQRT2))],tip,sends,bus};
+    });
+    assert.ok(makeup.comp.every(([said,heard])=>Math.abs(said-heard)<.1) && Math.abs(makeup.lim[0]-makeup.lim[1])<.1,JSON.stringify(makeup));
+    assert.match(makeup.tip,/MAKE-UP \+1\.7 DB \(COMP \+0\.6, LIMITER \+1\.1\)/);
+    assert.deepEqual(makeup.sends,{shown:["-20.9","-INF","-13.9"],typed:.3,inf:0,lane:"-20.9 DB"});
+    assert.deepEqual(makeup.bus,["Level · dB","-12",0]);
+    console.log("  Master make-up "+makeup.comp.map(([s,h])=>s.toFixed(1)+"/"+h.toFixed(1)).join(" ")+" dB said/heard · limiter "+makeup.lim.map(v=>v.toFixed(2)).join("/")+" dB");
     console.log("  Rack and measurement bench: stereo reconstruction, branch DSP, transfer, harmonics, group delay and reference overlay", {peak:metrics.neutral[2].peak,rms:metrics.neutral[2].rms,compressorMs:metrics.buffered.latency});
   }finally{await page.close();}
 };

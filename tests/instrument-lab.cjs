@@ -105,6 +105,37 @@ module.exports=async function instrumentLab(reference) {
     assert.ok(captured.rms>.001 && captured.peak<1 && captured.peak>.01 && captured.sourceRecovered && captured.independent && captured.kind==="smp" && captured.notes===1,JSON.stringify(captured));
     console.log("Graph → post-FX region → spectral isolation → sampler audition → portable project",captured);
     assert.deepEqual(errors,[]);
+    // A modular filter's resonance is a Q on every type: the browser reads a low- or high-pass Q as a peak in dB, so 0.71
+    // peaked and 90 rang at +90 dB while a band-pass took the same number as its width. A graph saved before v 2 is read
+    // as the Q it sounded with. Values with nothing to act on read idle: OSC 1's wave, octave and FM while it is silent
+    // (measured: they change nothing), SCAN over a table of one frame.
+    const modular=await p.evaluate(async()=>{
+      const L=App.InstrumentLab,sr=48000,T=5,level=async graph=>{
+        const P=App.newProject();Object.assign(P.tracks[T].syn,{design:1,cut:20000,fenv:0,aa:.001,as:1,ar:.005,mode:0});P.tracks[T].syn.graph=graph;
+        const ctx=new OfflineAudioContext(2,1.4*sr,sr),E=App.Engine(ctx,()=>P,{offline:true,stems:[{type:"track",index:T,point:"post"}]});
+        E.syncAll();E.play(T,81,1,.1,1.2);const x=(await ctx.startRendering()).getChannelData(0);
+        let q=0,finite=true;for(let i=.5*sr;i<sr;i++){q+=x[i]*x[i];if(!Number.isFinite(x[i]))finite=false;}return finite?Math.sqrt(q/(.5*sr)):NaN;
+      };
+      const osc={id:"osc1",type:"osc",wave:"sine"},graph=(mode,q,v)=>L.graphOf({...(v?{v}:{}),nodes:[osc,{id:"filter1",type:"filter",mode,hz:880,q}],
+        cables:[{from:"osc1",to:"filter1",port:"audio",amount:.5},{from:"filter1",to:"out",port:"audio",amount:1}]});
+      const ref=await level(L.graphOf({nodes:[osc],cables:[{from:"osc1",to:"out",port:"audio",amount:.5}]})),db=async g=>20*Math.log10(await level(g)/ref);
+      const older=graph("lowpass",10);
+      const out={flat:await db(graph("lowpass",.71,2)),sharp:await db(graph("highpass",10,2)),band:await db(graph("bandpass",10,2)),olderQ:older.nodes[1].q,older:await db(older)};
+      const sound=async o=>{const P=App.newProject();Object.assign(P.tracks[T].syn,{w1:2,lv1:.8,lv2:.5,w2:0,cut:20000,fenv:0,aa:.001,as:1,ar:.005,mode:0},o);
+        const ctx=new OfflineAudioContext(2,.8*sr,sr),E=App.Engine(ctx,()=>P,{offline:true,stems:[{type:"track",index:T,point:"post"}]});
+        E.syncAll();E.play(T,57,1,.1,.6);return (await ctx.startRendering()).getChannelData(0);};
+      const a=await sound({lv1:0,fm:.5,w1:2,oct1:0}),b=await sound({lv1:0,fm:.5,w1:3,oct1:1});out.silentOsc1=a.every((v,i)=>v===b[i])&&a.some(v=>v!==0);
+      App.P.tracks[T].kind="syn";Object.assign(App.P.tracks[T].syn,{design:0,w1:2,lv1:0,sub:0,fm:.5});App.select(T,0);App.Dv.build();
+      const look=()=>[...document.querySelectorAll("#dv .pm.idle")].map(e=>e.getAttribute("aria-label"));out.idle=look().filter(x=>/^OSC 1|^FM/.test(x));
+      Object.assign(App.P.tracks[T].syn,{design:2,lv1:.8,fm:0});App.P.tracks[T].syn.frames=[L.frameOf()];App.Dv.build();out.scan=look().includes("WAVETABLE FRAME POSITION");
+      return out;
+    });
+    assert.ok(Math.abs(modular.flat+3)<.2 && Math.abs(modular.sharp-20)<.3 && Math.abs(modular.band)<.2,"filter Q: "+JSON.stringify(modular));
+    assert.ok(modular.olderQ===3.16 && Math.abs(modular.older-10)<.3,"an older graph keeps its sound: "+JSON.stringify(modular));
+    assert.ok(modular.silentOsc1,"OSC 1's wave and octave change a silent osc 1's sound");
+    assert.deepEqual(modular.idle,["OSC 1 WAVEFORM · SAW","OSC 1 OCTAVE","FM DEPTH · OSC 2 MODULATES OSC 1"]);
+    assert.ok(modular.scan,"SCAN over one frame is not idle");
+    assert.deepEqual(errors,[]);
     console.log("Modular routing, cycle extraction, harmonic scanning, Scala tuning and portable projects passed",measure.map(r=>({peak:+r.peak.toFixed(4),rms:+r.rms.toFixed(4)})));
   }finally{await p.close();}
 };

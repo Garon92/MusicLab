@@ -156,15 +156,21 @@
     r.takes.forEach(t=>t.offset=Math.max(0,t.offset+delta));
     r.at=Math.max(0,after(r.at,delta));r.len=to-from;r.fin=Math.min(r.fin,r.len);r.fout=Math.min(r.fout,r.len);
   }
+  // Every file that decodes is placed, one after another from the drop; one that does not is named, and the others still
+  // land. The strip says where they went.
   async function importFiles(files,ti,at) {
-    const P=App.P, epoch=generation, imported=[];
-    try {
-      for (const file of files) imported.push(await App.addSample(file.name.replace(/\.[^.]+$/,"").slice(0,40),file));
+    const P=App.P, epoch=generation, imported=[], failed=[], from=at;
+    for (const file of files) {
+      try { imported.push(await App.addSample(file.name.normalize("NFC").replace(/\.[^.]+$/,"").slice(0,40),file)); }
+      catch { failed.push(file.name); }
       if (P!==App.P || epoch!==generation) return;
-      edit(()=>{const positions=imported.map(id=>{const start=at;at=after(at,sample(id).duration);return start;});
-        if(positions.some(start=>start>MAX) || pool().length+imported.length>2048)throw Error("TIMELINE LIMIT REACHED");
-        imported.forEach((id,i)=>add(id,ti,positions[i]));});
-    } catch {if(P===App.P && epoch===generation){notice="CANNOT DECODE AUDIO FILE";render();}}
+    }
+    const unread=failed.length?"CANNOT DECODE "+failed.slice(0,2).join(", ")+(failed.length>2?" AND "+(failed.length-2)+" MORE":""):"";
+    if (!imported.length) {notice=unread+" · DAMAGED, OR A FORMAT THIS BROWSER DOES NOT READ";render();return;}
+    edit(()=>{const positions=imported.map(id=>{const start=at;at=after(at,sample(id).duration);return start;});
+      if(positions.some(start=>start>MAX) || pool().length+imported.length>2048)throw Error("TIMELINE LIMIT REACHED");
+      imported.forEach((id,i)=>add(id,ti,positions[i]));});
+    if (!notice) {notice=(imported.length===1?App.samples.get(imported[0]).name:imported.length+" FILES")+" PLACED ON "+App.pad2(ti+1)+" "+App.P.tracks[ti].name+" AT "+placeOf(from)+(unread?" · "+unread:"")+" · UNDO REVERTS";render();}
   }
   function reset() {
     ++generation; clearTimeout(captureTimer);stopLoop();

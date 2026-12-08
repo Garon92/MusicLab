@@ -48,18 +48,19 @@
     node.classList.add("tool-dialog","cycle-dialog");
     const number=(label,v,min,max)=>h("input",{type:"number","aria-label":label,value:v,min,max,step:1});
     const field=(label,ctl)=>h("label.arr-field",null,label,ctl),col=h("div.cycle-lanes"),indicators=[];
+    let pitchInput;
     const option=(label,choices,value)=>{
       const el=h("select",{"aria-label":label},choices.map(v=>h("option",{value:v,text:v})));el.value=value;return el;
     };
     for(const key of lanes){
       const line=config[key],title={pitch:"Pitch",accent:"Accent",gate:"Gate"}[key];
-      const input=h("input",{type:"text","aria-label":title+" steps",value:line.values.map(v=>v===-1?"-":key==="pitch"&&!kit?App.noteName(v):v).join(" "),maxlength:200,
-        tip:key==="pitch"?(kit?"PAD NOTES 36 TO "+lastPad+", SPACE BETWEEN, - FOR A REST · FOR EXAMPLE 36 - 38":"NOTE NAMES OR NUMBERS, SPACE BETWEEN, - FOR A REST · FOR EXAMPLE C3 E3 G3 -"):"PERCENT PER STEP, SPACE BETWEEN · FOR EXAMPLE 80 55 90"});
+      const input=h("input",{type:"text","aria-label":title+" steps",value:line.values.map(v=>v===-1?"-":key==="pitch"&&!kit?App.noteName(v):v).join(" "),maxlength:200});
       const clock=option(title+" clock",Object.keys(periods),line.clock),dir=option(title+" direction",directions,line.dir),phase=number(title+" phase",line.phase,0,31);
       const strip=h("div.cycle-cells",{"aria-label":title+" cycle position"});
       const paint=()=>strip.replaceChildren(...line.values.map(v=>h("span",{text:key==="pitch"?(v<0?"–":kit?String(v):App.noteName(v)):v+"%"})));
-      const hint=key==="pitch"?(kit?"Drum keys 36–"+lastPad+" · dash rests":"MIDI keys or C4, D#4 · dash rests"):key==="accent"?"Velocity · 0–100%":"Duration · 0–400% of the pitch clock";
-      input.dataset.tip=hint;input.onchange=()=>{
+      // What a step holds, said in the strip with an example, and again when a value is refused.
+      const hint=key==="pitch"?(kit?"Pad notes 36–"+lastPad+" · a dash is a rest":"Note names or MIDI keys, as C4 D#4 or 60 · a dash is a rest"):key==="accent"?"Velocity · 0–100%":"Length · 0–400% of the pitch clock";
+      input.dataset.tip=hint+" · space between · for example "+(key==="pitch"?(kit?"36 - 38":"C3 E3 G3 -"):key==="accent"?"80 55 90":"75 150 40");input.onchange=()=>{
         const tokens=input.value.trim().split(/[\s,]+/).filter(Boolean);
         const values=tokens.map(s=>key==="pitch"?pitch(s):/^\d+$/.test(s)?Number(s):NaN);
         if(values.length>32 || values.some(v=>!Number.isInteger(v) || (key==="pitch"?(v!==-1 && (v<(kit?36:0) || v>(kit?lastPad:127))):(v<0 || v>(key==="gate"?400:100))))){
@@ -67,7 +68,8 @@
         }
         input.setCustomValidity("");line.values=values;paint();App.commit();
       };
-      input.oninput=()=>input.setCustomValidity("");
+      input.oninput=()=>{input.setCustomValidity("");if(key==="pitch")ready();};
+      if(key==="pitch")pitchInput=input;
       clock.onchange=()=>{line.clock=clock.value;App.commit();};
       dir.onchange=()=>{line.dir=dir.value;App.commit();};
       phase.onchange=()=>{if(phase.reportValidity()){line.phase=+phase.value;App.commit();}};
@@ -101,13 +103,21 @@
       for(const [strip,line] of indicators){const idx=laneIndex(line,playhead);Array.from(strip.children).forEach((cell,i)=>cell.classList.toggle("current",i===idx));}
       read.textContent="Step "+Math.floor(playhead)+" · "+(App.Conductor.position(P,Math.floor(playhead)).bar+1)+" bar";
       recent.disabled=!dest.options.length || playhead<first+Number(len.value);
-      recent.dataset.why=!dest.options.length?"NO EMPTY CLIP ON THIS TRACK":"AUDITION A WHOLE LENGTH FIRST · CAPTURE LAST WRITES WHAT WAS HEARD";
+      recent.dataset.why=!dest.options.length?noClip:"AUDITION A WHOLE LENGTH FIRST · CAPTURE LAST WRITES WHAT WAS HEARD";
     }
     function stop(){
       if(timer==null)return;
       clearInterval(timer);timer=null;E?.releaseClip(ti,E.ctx.currentTime);
       play.textContent="Audition";play.setAttribute("aria-pressed","false");
       for(const [strip] of indicators)for(const c of strip.children)c.classList.remove("current");
+      ready();
+    }
+    // Audition and Print range play the pitch clock: until a note is typed in it they wait and say where it goes.
+    const noClip="NO EMPTY CLIP ON THIS TRACK · CLEAR ONE FIRST";
+    function ready(){
+      const typed=pitchInput.value.trim().split(/[\s,]+/).filter(Boolean).map(pitch).some(v=>v>=0),why="NO NOTE IN THE PITCH SEQUENCE YET · TYPE ONE ABOVE";
+      App.UI.able(play,timer!=null || typed,why);
+      App.UI.able(written,targets.length>0 && typed,targets.length?why:noClip);
     }
     const read=h("output.arr-status"),play=btn("Audition","Run all three clocks from the start step on this track",()=>{
       if(timer!=null){stop();return;}if(!valid())return;
@@ -128,9 +138,7 @@
     }
     const written=btn("Print range","Write the chosen start and length as ordinary editable notes",()=>print(false));
     const recent=btn("Capture last","Write the actual recently auditioned events including live control changes",()=>print(true));
-    written.disabled=!targets.length;recent.disabled=true;
-    written.dataset.why="NO EMPTY CLIP ON THIS TRACK · CLEAR ONE FIRST";
-    recent.dataset.why=!targets.length?written.dataset.why:"AUDITION A WHOLE LENGTH FIRST · CAPTURE LAST WRITES WHAT WAS HEARD";
+    recent.disabled=true;recent.dataset.why=!targets.length?noClip:"AUDITION A WHOLE LENGTH FIRST · CAPTURE LAST WRITES WHAT WAS HEARD";ready();
     body.append(h("h2",{text:"Cycle sequencer · "+T.name}),col,h("div.arr-row",null,field("Start · step",from),play,read),
       h("div.arr-row",null,field("Length · steps",len),field("Empty clip",dest),written,recent),
       status,h("p.dlg-tip",{text:"PITCH, ACCENT AND GATE LOOP ON CLOCKS OF THEIR OWN · PRINT WRITES THE NOTES"}));

@@ -244,9 +244,13 @@
 
   /* ── samples ── */
   const AUDIO = /\.(wav|mp3|ogg|oga|flac|m4a|aac|aif|aiff|webm|opus)$/i;
+  // A pad is named after its sound in eight characters. Letters stay as they are written (the console's font has the
+  // accented ones; a name in decomposed form is joined first), and an underscore or a dot parts words as a space does.
+  const names = (list) => list.slice(0, 2).map((f) => f.name).join(", ") + (list.length > 2 ? " AND " + (list.length - 2) + " MORE" : "");
+  const padName = (name) => name.normalize("NFC").toUpperCase().replace(/[_.]+/g, " ").replace(/[^\p{L}\p{N} #+-]/gu, "").replace(/\s+/g, " ").trim().slice(0, 8).trim() || "SAMPLE";
   const assign = (tg, id) => {
     const T = App.P.tracks[tg.ti], S = App.samples.get(id);
-    if (tg.pad != null) Object.assign(T.kit.pads[tg.pad], { src: 1, id, st: 0, en: 1, dec: 4, pit: 0, rev: 0, name: S.name.replace(/[^A-Z0-9 #+-]/g, "").trim().slice(0, 8) || "SAMPLE" });
+    if (tg.pad != null) Object.assign(T.kit.pads[tg.pad], { src: 1, id, st: 0, en: 1, dec: 4, pit: 0, rev: 0, name: padName(S.name) });
     else {
       if (T.kind !== "smp") { T.kind = "smp"; UI.msg("TRACK " + pad2(tg.ti + 1) + " IS NOW A SAMPLER · UNDO REVERTS"); }
       Object.assign(T.smp, { id, st:0, en:1, markers:[], warpSource:"", warpSpec:{from:App.P.bpm,to:App.P.bpm,anchors:[]} });
@@ -278,35 +282,40 @@
   };
   App.dropFiles = async (files, tg) => {
     if (App.Kids?.active || App.Kids?.entering) return;
+    // A project or a MIDI file is opened alone: the files dropped with it are named in its dialog as left out.
     const proj = files.find((f) => /\.json$/i.test(f.name));
-    if (proj) { await openFile(proj,false); return; }
+    if (proj) { await openFile(proj,false,files.filter((f) => f !== proj)); return; }
     const midi = files.find(f => /\.midi?$/i.test(f.name) || /^(audio\/(x-)?midi)$/i.test(f.type));
-    if (midi) { await openFile(midi,true); return; }
+    if (midi) { await openFile(midi,true,files.filter((f) => f !== midi)); return; }
     const generation = session;
-    const audio = files.filter((f) => f.type.startsWith("audio/") || AUDIO.test(f.name));
-    if (!audio.length) { UI.msg("NOT AN AUDIO FILE"); return; }
+    const audio = files.filter((f) => f.type.startsWith("audio/") || AUDIO.test(f.name)), foreign = files.filter((f) => !audio.includes(f));
+    if (!audio.length) { UI.msg((files.length === 1 ? files[0].name + " IS" : "THESE FILES ARE") + " NOT AUDIO · NOTHING LOADED"); return; }
     tg = resolve(tg);
+    const pads = App.P.tracks[tg.ti].kit.pads.length, failed = [], left = [];
     let n = 0, last = tg;
     for (const f of audio) {
-      if (tg.pad != null && tg.pad + n >= App.P.tracks[tg.ti].kit.pads.length) break;
+      // A sampler holds one sound and a run of pads ends at the last pad: what is past them is said, not dropped unsaid.
+      if (tg.pad != null ? tg.pad + n >= pads : n) { left.push(f); continue; }
       try {
-        const id = await App.addSample(f.name.replace(/\.[^.]+$/, "").toUpperCase().slice(0, 40), f);
+        const id = await App.addSample(f.name.normalize("NFC").replace(/\.[^.]+$/, "").toUpperCase().slice(0, 40), f);
         if (generation !== session) return;
         last = { ti: tg.ti, pad: tg.pad != null ? tg.pad + n : undefined };
         assign(last, id);
         n++;
-      } catch (e) { if (generation !== session) return; UI.msg("CANNOT DECODE " + f.name.toUpperCase()); }
-      if (tg.pad == null && n) break;
+      } catch (e) { if (generation !== session) return; failed.push(f); }
     }
-    if (n) {
-      landed(last);
-      // Every drop says where it landed: on a drum track that is a pad, and it replaced what the pad had.
-      const T = App.P.tracks[last.ti], name = App.samples.get(last.pad != null ? T.kit.pads[last.pad].id : T.smp.id)?.name || "AUDIO";
-      const S = App.samples.get(last.pad != null ? T.kit.pads[last.pad].id : T.smp.id), long = last.pad == null && S && S.buffer.duration > LONG;
-      UI.msg(n > 1 ? n + " FILES LOADED ONTO PADS " + (tg.pad + 1) + " TO " + (tg.pad + n) + " OF " + pad2(last.ti + 1) + " " + T.name + " · UNDO REVERTS"
-        : long ? name + " · " + mmss(S.buffer.duration) + " OF AUDIO IN SAMPLER " + pad2(last.ti + 1) + " · A NOTE PLAYS IT FROM START FOR AS LONG AS THE NOTE · AS A BACKING TRACK: AUDIO… › DROP IT ON A LANE"
-        : name + " LOADED " + (last.pad != null ? "ONTO PAD " + (last.pad + 1) + " OF " : "INTO ") + pad2(last.ti + 1) + " " + T.name + " · UNDO REVERTS");
-    }
+    // What did not land, and why: a file this browser cannot decode (damaged, or a format it does not read), one that is
+    // not audio, and those past the place the drop filled.
+    const rest = [failed.length && "CANNOT DECODE " + names(failed) + (n ? "" : " · DAMAGED, OR A FORMAT THIS BROWSER DOES NOT READ"), foreign.length && names(foreign) + " NOT AUDIO",
+      left.length && left.length + (left.length === 1 ? " FILE" : " FILES") + " LEFT OUT · " + (tg.pad != null ? "NO PAD AFTER " + pads : "A SAMPLER HOLDS ONE SOUND")].filter(Boolean).join(" · ");
+    if (!n) { UI.msg(rest + " · NOTHING LOADED"); return; }
+    landed(last);
+    // Every drop says where it landed: on a drum track that is a pad, and it replaced what the pad had.
+    const T = App.P.tracks[last.ti], name = App.samples.get(last.pad != null ? T.kit.pads[last.pad].id : T.smp.id)?.name || "AUDIO";
+    const S = App.samples.get(last.pad != null ? T.kit.pads[last.pad].id : T.smp.id), long = last.pad == null && S && S.buffer.duration > LONG;
+    UI.msg(n > 1 ? n + " FILES LOADED ONTO PADS " + (tg.pad + 1) + " TO " + (tg.pad + n) + " OF " + pad2(last.ti + 1) + " " + T.name + (rest ? " · " + rest : "") + " · UNDO REVERTS"
+      : long ? name + " · " + mmss(S.buffer.duration) + " OF AUDIO IN SAMPLER " + pad2(last.ti + 1) + (rest ? " · " + rest : "") + " · A NOTE PLAYS IT FROM START FOR AS LONG AS THE NOTE · AS A BACKING TRACK: AUDIO… › DROP IT ON A LANE"
+      : name + " LOADED " + (last.pad != null ? "ONTO PAD " + (last.pad + 1) + " OF " : "INTO ") + pad2(last.ti + 1) + " " + T.name + (rest ? " · " + rest : "") + " · UNDO REVERTS");
   };
 
   /* ── tape: the output as audio ── */
@@ -462,25 +471,39 @@
   // A project file is written and read in pieces, so its size is not bound by the longest string a browser allows.
   // The pieces are whole triplets of bytes going out and whole quartets of characters coming in, so they join cleanly.
   const TRIPLETS = 3 << 20, QUARTETS = 4 << 20;
+  // A file leaves out a sample this browser no longer has rather than the whole project: the notes and every other sound
+  // are kept, the place keeps its reference (a browser that still has that audio plays it) and `missing` names it.
   async function projectBlob(project) {
     const out = clone(project);
     delete out.samples;
-    const parts = [JSON.stringify(out).slice(0,-1) + ',"samples":['];
+    const parts = [JSON.stringify(out).slice(0,-1) + ',"samples":['], missing = [];
     let count = 0;
     for (const id of App.sampleIds(out)) {
-      const blob = await App.sampleBlob(id);
-      if (!blob) throw Error("SAMPLE MISSING · RELOAD IT BEFORE SAVING");
+      const blob = await App.sampleBlob(id).catch(() => null);
+      if (!blob) { missing.push(id); continue; }
       parts.push((count++ ? "," : "") + JSON.stringify({id, name:App.samples.get(id)?.name || id, type:blob.type || "audio/wav"}).slice(0,-1) + ',"data":"');
       for (let at = 0; at < blob.size; at += TRIPLETS) parts.push(await b64(blob.slice(at,at + TRIPLETS)));
       parts.push('"}');
     }
     parts.push("]}");
-    return {blob:new Blob(parts,{type:"application/json"}), count};
+    return {blob:new Blob(parts,{type:"application/json"}), count, missing};
   }
+  // Where a project uses these samples, by sampler and pad. One used only elsewhere (the audio timeline, an impulse, a
+  // zone) is counted, not placed.
+  function emptied(P, ids) {
+    const at = [];
+    P.tracks.forEach((T, t) => {
+      if (ids.has(T.smp.id)) at.push(pad2(t + 1) + " " + T.name);
+      T.kit.pads.forEach((pd, k) => { if (ids.has(pd.id)) at.push(pad2(t + 1) + " " + T.name + " PAD " + (k + 1)); });
+    });
+    if (!at.length) return ids.size === 1 ? "ITS PLACE STAYS EMPTY" : "THEIR PLACES STAY EMPTY";
+    return at.slice(0, 3).join(", ") + (at.length > 3 ? " AND " + (at.length - 3) + " MORE" : "") + (at.length === 1 ? " STAYS EMPTY" : " STAY EMPTY");
+  }
+  const lostSamples = (P, ids, why) => ids?.length ? " · " + ids.length + (ids.length === 1 ? " SAMPLE " : " SAMPLES ") + why + ": " + emptied(P, new Set(ids)) : "";
   async function saveProject() {
-    const name = App.P.name, {blob,count} = await projectBlob(App.P);
+    const P = App.P, name = P.name, {blob,count,missing} = await projectBlob(P);
     const file = download(blob,name + ".musiclab.json");
-    UI.msg("PROJECT SAVED · " + file + " · " + count + " SAMPLE" + (count === 1 ? "" : "S") + " INCLUDED");
+    UI.msg("PROJECT SAVED · " + file + " · " + count + " SAMPLE" + (count === 1 ? "" : "S") + " INCLUDED" + lostSamples(P, missing, "MISSING IN THIS BROWSER"));
   }
   async function fromBase64(text, type) {
     const parts = [];
@@ -603,9 +626,14 @@
     UI.msg("RESTORED " + prev.name);
   }
 
-  async function importSamples(project, entries) {
+  // A sample the file does not carry and this browser does not have, or one it carries that will not decode here (a format
+  // another browser reads, damaged data), leaves its place empty and the rest of the project comes in: `report.missing`
+  // and `report.unreadable` name them for the caller to say. The first console saved a file without a sample it could
+  // not find; such a file opens.
+  async function importSamples(project, entries, report = {}) {
     const packed = new Map();
     let stored = true;
+    report.missing = []; report.unreadable = [];
     for (const item of Array.isArray(entries) ? entries : []) {
       if (item && typeof item.id === "string" && (item.base64 instanceof Blob || typeof item.data === "string")) packed.set(item.id,item);
     }
@@ -613,15 +641,22 @@
       const item = packed.get(id);
       const existing = await App.sampleBlob(id).catch(()=>null);
       if (!item) {
-        if (!existing) throw Error("PROJECT REFERENCES A MISSING SAMPLE");
+        if (!existing) report.missing.push(id);
         continue;
       }
-      let blob;
-      try { blob = item.base64 instanceof Blob ? await fromBase64(item.base64,item.type) : unb64(item.data,item.type); } catch { throw Error("INVALID SAMPLE DATA"); }
-      if (existing && await sameBytes(existing,blob)) continue;
-      const dest = existing ? App.uid() : id;
-      try { if (!await App.importSample(dest,String(item.name || "SAMPLE").slice(0,40),blob)) stored = false; }
-      catch { throw Error("CANNOT DECODE THE EMBEDDED SAMPLE"); }
+      let dest = id;
+      try {
+        const blob = item.base64 instanceof Blob ? await fromBase64(item.base64,item.type) : unb64(item.data,item.type);
+        if (existing && await sameBytes(existing,blob)) continue;
+        if (existing) dest = App.uid();
+        if (!await App.importSample(dest,String(item.name || "SAMPLE").slice(0,40),blob)) stored = false;
+      } catch {
+        // Left under its own ID, a place would play the other audio this browser keeps under it.
+        const gone = existing ? App.uid() : id;
+        if (gone !== id) App.remapSample(project,id,gone);
+        report.unreadable.push(gone);
+        continue;
+      }
       if (dest !== id) App.remapSample(project,id,dest);
     }
     return stored;
@@ -629,36 +664,54 @@
 
   App.ProjectFiles = {pack:packProject, importSamples, blob:projectBlob, read:readProject, streamFrom:64 << 20};
 
-  async function openFile(file, isMidi) {
+  // An editor holding a draft keeps it: a save would leave the draft out, and a project opened would close it unapplied.
+  function draftHeld(what, then) {
+    const dlg = document.querySelector("dialog.console-dialog[open]"), draft = dlg?.dirty?.();
+    if (draft) App.Workspace.note(dlg, what + " · NOT APPLIED YET: " + (typeof draft === "string" ? draft : "THIS EDITOR'S DRAFT") + " · " + then);
+    return !!draft;
+  }
+  async function openFile(file, isMidi, others = []) {
+    if (draftHeld(file.name + " NOT OPENED", "THEN OPEN IT AGAIN")) return;
     const request = ++fileRequest, generation = session;
     const current = () => request === fileRequest && generation === session;
     try {
-      let project, entries, summary;
+      let project, entries, summary, absent = [];
       if (isMidi) {
         const result = App.MidiImport.read(await file.arrayBuffer(),file.name);
         project = result.project; summary = result.summary;
       } else {
         const read = await readProject(file), raw = read.raw;
+        // A Pocket Band backup is the band's shelf: opened as a project it was a blank one, and its songs went nowhere.
+        if (raw?.app === "MUSICLAB" && Array.isArray(raw.bandShelf)) throw Error("A POCKET BAND BACKUP · RESTORE IT IN THE BAND: KIDS › PÍSNIČKY › HOLD ZÁLOHA");
         project = raw?.app === "MUSICLAB" && raw.v === 3 ? App.sanitize(raw) : null;
-        if (!project) throw Error("UNSUPPORTED PROJECT FORMAT");
+        if (!project) throw Error("NOT A MUSICLAB PROJECT");
         entries = read.entries;
+        // A sample neither in the file nor in this browser is said before the project replaces this one.
+        const carried = new Set((Array.isArray(entries) ? entries : []).map(e => e?.id));
+        for (const id of App.sampleIds(project)) if (!carried.has(id) && !await App.sampleBlob(id).catch(() => null)) absent.push(id);
       }
       if (!current()) return;
       const rows = [["File",file.name],["Project",project.name],["Contents",projectStats(project)]];
       if (summary) rows.push(["MIDI mapping",summary]);
+      if (absent.length) rows.push(["Missing",absent.length + (absent.length === 1 ? " sample is" : " samples are") + " not in the file · " + emptied(project,new Set(absent))]);
+      if (others.length) rows.push(["Left out",names(others) + " · audio goes onto a track, a pad or an audio lane, dropped without a project"]);
       rows.push(["Replaces",App.P.name+" · Undo available"]);
       const choice = await App.Workspace.decide({title:isMidi?"Import MIDI?":"Open project?",rows,
         actions:[{id:"open",label:isMidi?"Import MIDI":"Open project",primary:true,
           tip:(isMidi?"Replace this project with one built from the MIDI file":"Replace this project with the one in the file")+" · Undo brings this one back"}]});
       if (!current() || choice !== "open") return;
-      const samplesStored = isMidi || await importSamples(project,entries);
+      const report = {}, samplesStored = isMidi || await importSamples(project,entries,report);
       if (!current()) return;
       await finishRecordings();
       if (!current()) return;
       App.commit();installProject(project,App.take,isMidi ? "MIDI IMPORT " + project.name : "OPEN " + project.name); // the take is a recording of what was heard, not part of the project it replaces
-      UI.msg((isMidi?"MIDI IMPORTED · ":"OPENED ") + project.name + (samplesStored ? "" : " · SAMPLES IN THIS TAB ONLY · SAVE A PROJECT COPY"));
+      // What came in: a MIDI file's tracks, bars and patterns; a project's samples that did not.
+      UI.msg((isMidi ? "MIDI IMPORTED · " + project.name + " · " + summary.split("\n")[0] : "OPENED " + project.name) + lostSamples(project, report.missing, "NOT IN THE FILE")
+        + lostSamples(project, report.unreadable, "THIS BROWSER CANNOT DECODE") + (samplesStored ? "" : " · SAMPLES IN THIS TAB ONLY · SAVE A PROJECT COPY")
+        + (others.length ? " · " + others.length + (others.length === 1 ? " OTHER FILE" : " OTHER FILES") + " LEFT OUT" : ""));
     } catch (e) {
-      if (current()) UI.msg(e instanceof SyntaxError ? "INVALID PROJECT JSON" : e.message || "IMPORT FAILED");
+      // Said with the file's name, and that the project on the console is still the one it was.
+      if (current()) UI.msg(file.name + " · " + (e instanceof SyntaxError ? "DAMAGED OR CUT SHORT" : String(e.message || "CANNOT BE READ").replace(/\.$/, "")) + " · NOTHING CHANGED");
     }
   }
   App.pickFile = (accept, cb, multiple = true) => {
@@ -808,6 +861,19 @@
       if (n!=null) {e.preventDefault();if(!e.repeat)App.noteOn(n,.8,e.code);}
       return;
     }
+    // Ctrl/Cmd S saves and Ctrl/Cmd O opens a project from anywhere on the console: in a dialog, a menu or a field they
+    // were the browser's Save Page and Open File. An editor holding a draft keeps it and says so, as its undo does; the
+    // dialog's strip says what was saved.
+    const fileKey = (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && !e.defaultPrevented && { s: "save", o: "open" }[String(e.key).toLowerCase()];
+    if (fileKey) {
+      e.preventDefault();
+      if (e.repeat) return;
+      const dlg = document.querySelector("dialog.console-dialog[open]");
+      if (draftHeld(fileKey === "save" ? "NOTHING SAVED" : "NOTHING OPENED", "THEN CTRL/CMD " + String(e.key).toUpperCase())) return;
+      if (e.target.matches?.("input:not([type=checkbox],[type=range],[type=radio]),textarea,[contenteditable=true]")) e.target.blur(); // a value being typed commits first
+      App.file(fileKey).then(() => { if (fileKey === "save" && dlg?.open) App.Workspace.note(dlg, document.querySelector(".st-m")?.textContent || ""); });
+      return;
+    }
     if (e.defaultPrevented || document.querySelector("dialog[open],[role=dialog]") ||
         e.target.closest?.("input,textarea,select,[contenteditable=true]")) return;
     if (UI.menuOpen() || document.querySelector(".pop,.mn")) {
@@ -825,7 +891,6 @@
       const k = e.key.toLowerCase();
       if (k === "z") { e.preventDefault(); App.doUndo(e.shiftKey ? 1 : -1); }
       else if (k === "y") { e.preventDefault(); App.doUndo(1); }
-      else if (k === "s") { e.preventDefault(); App.file("save"); }
       return;
     }
     if (e.altKey) return;

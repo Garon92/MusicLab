@@ -47,14 +47,14 @@
     clear: { group:"Clean up", label:"Clear material", hint:"Erase the chosen material in the target.", fields:v => [
       list("material","Material", [["notes","Notes"],["curves","Automation"],["both","Notes + automation"]]),
       ...(v.material && v.material !== "notes" ? [list("lane","Automation lane",[
-        ["all","All parameters"],["vol","Level"],["pan","Pan"],["filter","Filter"],["dly","Delay send"],["rev","Reverb send"],["cutoff","Voice cutoff"],
+        ["all","All parameters"],["vol","Level"],["pan","Pan"],["filter","Low-pass"],["dly","Delay send"],["rev","Reverb send"],["cutoff","Voice cutoff"],
         ...[1,2,3,4].map(n=>["macro"+n,"Macro "+n])
       ])] : [])
     ] },
     setMix: { group:"Mix", label:"Set track control", kind:"tracks", hint:"Apply one mixer value to every targeted track.", fields:v => [
       list("control","Control",mixerValues),
       v.control === "pan" ? number("pan","Pan · %",0,-100,100,"PAN · −100 = LEFT · 0 = CENTER · +100 = RIGHT") :
-        v.control === "vol" || !v.control ? number("db","Level · dB",-6,-80,0) :
+        ["vol","dly","rev"].includes(v.control) || !v.control ? number("db","Level · dB",-6,-80,0) :
         ["solo","mute"].includes(v.control) ? list("switch","State",[["off","Off"],["on","On"]]) : percent("amount","Amount",0)
     ] },
     spread: { group:"Mix", label:"Spread stereo pan", kind:"tracks", hint:"Place tracks across the stereo field in track order.", fields:() => [percent("width","Stereo width",75)] },
@@ -244,7 +244,7 @@
           patch = Object.fromEntries(keys.map(key => [key,factory.tracks[ti][key]]));
         }
         if (id === "setMix") {
-          const val = v.control === "pan" ? v.pan/100 : v.control === "vol" ? 10**(v.db/40) :
+          const val = v.control === "pan" ? v.pan/100 : ["vol","dly","rev"].includes(v.control) ? 10**(v.db/40) :
             ["solo","mute"].includes(v.control) ? +(v.switch === "on") : v.amount/100;
           patch = {[v.control]:val};
         }

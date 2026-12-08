@@ -177,7 +177,8 @@
       field.value = String(chosen);
       if (field.selectedIndex < 0) field.selectedIndex = 0;
     };
-    options("scope", [["clip","Clip · selected track"],["pattern","Pattern · all tracks"]], scope);
+    // The scope names what it edits: the dialog's own title line is not shown in the console's frame.
+    options("scope", [["clip","Clip "+App.pad2(t+1)+" "+P.tracks[t].name+" / "+App.PATS[p]],["pattern","Pattern "+App.PATS[p]+" · all tracks"]], scope);
     options("op",Object.entries(operations),initial.op || "tile");
     options("track",P.tracks.map((T,i)=>[i,App.pad2(i+1)+" "+T.name]),initial.track ?? t);
     options("pattern",Array.from(App.PATS,(name,i)=>[i,"Pattern "+name]),initial.pattern ?? (p+1)%P.pats.length);
@@ -193,7 +194,7 @@
     const title = h("h2", {text:"Phrase"});
     const target = h("span.ph-target");
     const apply = btn("Apply","Apply this phrase edit as one undo step",applyPlan,"confirm-action");
-    const cancel = btn("Cancel","Keep the arrangement",()=>dialog.close());
+    const cancel = btn("Cancel","Close without changing anything",()=>dialog.close());
     body.append(h("div.ph-title",null,title,target), grid, preview, h("div.dlg-buttons",null,cancel,apply),
       h("p.dlg-tip",{text:"REPEAT, STRETCH OR COMBINE CLIPS · THE PREVIEW SHOWS THE RESULT"}));
     dialog.append(body);
@@ -260,7 +261,9 @@
       }
       P.pats[plan.p].bars = plan.bars;
       App.commit(); App.refresh(); dialog.close();
-      App.UI.msg("PHRASE APPLIED · PATTERN " + App.PATS[p] + " · " + plan.bars + " BAR" + (plan.bars === 1 ? "" : "S"));
+      // What was done, to what, and the length it left.
+      App.UI.msg(operations[chosen.op].toUpperCase() + " · " + (chosen.scope === "clip" ? App.pad2(t+1) + " " + P.tracks[t].name + " / " + App.PATS[p] : "PATTERN " + App.PATS[p] + " · ALL TRACKS") +
+        " · " + plan.currentBars + " › " + plan.bars + " BAR" + (plan.bars === 1 ? "" : "S") + " · UNDO REVERTS");
     }
     grid.addEventListener("change", e => {
       const o = read();

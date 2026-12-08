@@ -7,6 +7,7 @@
   const TRIM = [1, 1, 0.5, 0.42]; // equal-loudness trim per waveform
   const FTYPE = ["lowpass", "lowpass", "highpass", "bandpass"];
   const DELAY_BEATS = [0.125, 1 / 6, 0.25, 1 / 3, 0.375, 0.5, 2 / 3, 0.75, 1, 2];
+  const DELAY_MAX = 3; // seconds: the longest time, a 1/2 at 40 BPM (2.4 cut it short below 50 BPM)
   const LFO_UNITS = [8, 4, 2, 1, 2, 1, 0.5, 0.25]; // first four in bars, rest in beats
 
   // The time on the context clock that is heard now. What the graph renders reaches the speakers a moment later (the
@@ -58,6 +59,37 @@
     return App.compLag;
   })();
   App.compLagFrames = (sr) => Math.floor(App.compLag * sr + 1e-6);
+  // The make-up gain a DynamicsCompressorNode adds to whatever passes, at every level: 0.6 of what its static curve
+  // takes from a full-scale signal (the WebKit kernel, which Chromium and Firefox share). rack-laboratory measures it.
+  App.makeupDb = (threshold, knee, ratio) => {
+    const lin = (db) => 10 ** (db / 20), dB = (x) => 20 * Math.log10(x), lt = lin(threshold), top = threshold + knee, xk = lin(top);
+    const bend = (x, k) => (x < lt ? x : lt + (1 - Math.exp(-k * (x - lt))) / k);
+    const slope = (x, k) => (x < lt ? 1 : (dB(bend(x * 1.001, k)) - dB(bend(x, k))) / (dB(x * 1.001) - dB(x)));
+    let lo = 0.1, hi = 10000, k = 5;
+    for (let i = 0; i < 15; i++) { if (slope(xk, k) < 1 / ratio) hi = k; else lo = k; k = Math.sqrt(lo * hi); }
+    return -0.6 * (1 < xk ? dB(bend(1, k)) : dB(bend(xk, k)) - top / ratio) || 0;
+  };
+  // The master's compressor at COMP v and its limiter, as the output chain below sets them.
+  App.masterMakeup = (v) => ({ comp: App.makeupDb(-30 * v, 12, 1 + 9 * v), lim: App.makeupDb(-2, 0, 20) });
+
+  // Chromium and WebKit feed a feedback loop a block late, so every trip round the delay's loop took 128 frames more
+  // than its two delays: the repeats of a 1/4 at 120 BPM drifted 13 ms off the beat by the fifth (measured; Firefox adds
+  // nothing). The figure is measured once on a loop built as the delay's is, and the loop's second delay is shortened by
+  // it, so each repeat lands where the time says. Frames; 0 until it lands, together with App.compLag.
+  App.loopLag = 0;
+  const loopLagReady = (async () => {
+    try {
+      const sr = 48000, d = 480, ctx = new OfflineAudioContext(1, 8 * d, sr), b = ctx.createBuffer(1, 1, sr);
+      b.getChannelData(0)[0] = 1;
+      const src = ctx.createBufferSource(), a = ctx.createDelay(1), c = ctx.createDelay(1), f = ctx.createBiquadFilter(), g = ctx.createGain();
+      a.delayTime.value = c.delayTime.value = d / sr; f.frequency.value = sr / 2; f.Q.value = -3; g.gain.value = 0.5; src.buffer = b;
+      src.connect(a).connect(c).connect(f).connect(g).connect(a); a.connect(ctx.destination); src.start(0);
+      const x = (await ctx.startRendering()).getChannelData(0), peak = (from, to) => { let k = from; for (let i = from; i < to; i++) if (Math.abs(x[i]) > Math.abs(x[k])) k = i; return k; };
+      const first = peak(0, 2 * d), second = peak(2 * d, x.length), lag = second - first - 2 * d;
+      App.loopLag = Math.abs(x[second]) > 0.1 && lag > 0 && lag <= 1024 ? lag : 0;
+    } catch (e) { App.loopLag = 0; }
+  })();
+  App.compLagReady = App.compLagReady.then((lag) => loopLagReady.then(() => lag));
 
   const reverse = (buf) => {
     const out = new AudioBuffer({ length: buf.length, sampleRate: buf.sampleRate, numberOfChannels: buf.numberOfChannels });
@@ -95,7 +127,7 @@
     let dL, dR, dOut, dTone, dFb, conv;
     pL.connect(returns); pR.connect(returns);
     const buildReturns = () => {
-      dL = ctx.createDelay(2.5); dR = ctx.createDelay(2.5); dOut = ctx.createDelay(2.5);
+      dL = ctx.createDelay(DELAY_MAX + 0.1); dR = ctx.createDelay(DELAY_MAX + 0.1); dOut = ctx.createDelay(DELAY_MAX + 0.1);
       dTone = BQ("lowpass", 4500, -3); dFb = G(0.4);
       dIn.connect(dL).connect(dR).connect(dTone).connect(dFb).connect(dL);
       // The loop is entered from outside at one node only. Chromium and WebKit break a cycle at whichever of its
@@ -106,6 +138,9 @@
       conv = ctx.createConvolver(); rIn.connect(conv).connect(returns);
     };
     buildReturns();
+    // Every repeat dt after the last: the loop's second delay leaves room for what the browser adds to each trip round it.
+    const delayTo = (dt, put) => { put(dL.delayTime, dt); put(dOut.delayTime, dt); put(dR.delayTime, Math.max(128 / sr, dt - App.loopLag / sr)); };
+    const delayTime = (beats, bpm) => clamp((beats * 60) / bpm, 0.01, DELAY_MAX);
     let irSig = "", irT = 0;
     const makeIR = (sec, damp) => {
       const n = Math.floor(sr * clamp(sec, 0.1, 10)), pre = Math.floor(sr * 0.012);
@@ -286,8 +321,8 @@
     };
 
     E.syncFx = () => {
-      const P = getP(), f = P.fx, dt = clamp((DELAY_BEATS[f.dtime] * 60) / P.bpm, 0.01, 2.4);
-      for (const d of [dL, dR, dOut]) set(d.delayTime, dt, 0.06);
+      const P = getP(), f = P.fx, dt = delayTime(DELAY_BEATS[f.dtime], P.bpm);
+      delayTo(dt, (p, v) => set(p, v, 0.06));
       set(dFb.gain, f.dfb); set(dTone.frequency, f.dtone);
       set(pL.pan, -f.dwid); set(pR.pan, f.dwid);
       set(mixDelay.gain, f.mixDelay ** 2); set(mixReverb.gain, f.mixReverb ** 2);
@@ -314,8 +349,7 @@
     E.tempo=(bpm,barSteps,time)=>{
       const P=getP();
       if(!P.arrangement?.tempo.length && !P.arrangement?.meters.length)return;
-      const dt=clamp(DELAY_BEATS[P.fx.dtime]*60/bpm,.01,2.4);
-      for(const d of [dL,dR,dOut])d.delayTime.setTargetAtTime(dt,time,.015);
+      delayTo(delayTime(DELAY_BEATS[P.fx.dtime],bpm),(p,v)=>p.setTargetAtTime(v,time,.015));
       tr.forEach((t,i)=>{
         const d=devOf(P.tracks[i]);
         if(t.lfo && d?.lsync){
@@ -364,6 +398,7 @@
     };
 
     E.syncAll = () => { rack.sync(); for (let i = 0; i < 8; i++) E.syncTrack(i); E.syncFx(); hard = false; };
+    if (live) loopLagReady.then(() => App.loopLag && E.syncFx()); // a context made before the loop was measured
 
     // Tempo-synced LFOs restart with the transport so a loop always modulates the same way.
     E.restartLfos = (t) => {
@@ -611,8 +646,11 @@
         s.buffer = buf; s.playbackRate.value = rate;
         t_.pitch.connect(s.detune); v.mods.push([t_.pitch, s.detune]);
         g.gain.setValueAtTime(lv, t);
-        if (p.dec < 3.9) g.gain.setTargetAtTime(0, t + 0.002, p.dec / 6.9);
-        end = t + Math.min(len / rate, p.dec < 3.9 ? p.dec * 1.3 : 1e9);
+        // DECAY is the time to fall 60 dB, as on a tone pad; only the top of its range (4.00 S, what loading audio sets)
+        // plays the sample to its end. From 3.90 S up it used to play to the end too, 15 dB louder at 1 s than 3.89 S.
+        const fades = p.dec < App.DEF.pad.dec.max;
+        if (fades) g.gain.setTargetAtTime(0, t + 0.002, p.dec / 6.9);
+        end = t + Math.min(len / rate, fades ? p.dec * 1.3 : 1e9);
         g.gain.setTargetAtTime(0, Math.max(t, end - 0.006), 0.002);
         s.connect(g).connect(outG);
         s.start(t, a * buf.duration, len);
@@ -726,7 +764,7 @@
         buildReturns();
         conv.buffer = impulse;
         const fx = getP().fx;
-        dL.delayTime.value = dR.delayTime.value = dOut.delayTime.value = clamp(DELAY_BEATS[fx.dtime] * 60 / getP().bpm, 0.01, 2.4);
+        delayTo(delayTime(DELAY_BEATS[fx.dtime], getP().bpm), (p, v) => { p.value = v; });
         dFb.gain.value = fx.dfb; dTone.frequency.value = fx.dtone;
         tr.forEach(t => { t.lastHz = 0; });
       }

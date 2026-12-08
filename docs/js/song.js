@@ -59,7 +59,7 @@
     const rect=(a,b,y,h,color)=>{ctx.fillStyle=color;ctx.fillRect(x(a),y,Math.max(1,x(b)-x(a)-1),h);};
     ctx.clearRect(0,0,width,height);ctx.font="10px 'IBM Plex Mono', monospace";App.lettering?.(ctx,()=>chart(canvas,P,first,last,onPick,onMove));ctx.textBaseline="middle";
     const line=(r,text)=>{ctx.fillStyle=App.C.t2;ctx.fillText(text,2,(r+.5)*rh,margin-4);ctx.fillStyle=App.C.ln2;ctx.fillRect(margin,(r+1)*rh-1,span,1);};
-    line(0,"BARS");line(1,"SECTIONS");line(2,"CHORDS");P.tracks.forEach((t,i)=>line(i+3,t.name));line(11,"LAUNCHES");line(12,"TEMPO / METER");
+    line(0,"BARS");line(1,"SECTIONS");line(2,"CHORDS");P.tracks.forEach((t,i)=>line(i+3,t.name));line(11,"TAKE / CUES");line(12,"TEMPO / METER");
     for(const s of P.arrangement.sections){const a=slots[s.first],b=slots[s.first+s.count-1];if(!a||!b)continue;rect(a.from,b.end,rh+1,rh-2,App.C.ln2);ctx.fillStyle=App.C.t1;ctx.fillText(s.name,x(a.from)+2,rh*1.5,Math.max(1,x(b.end)-x(a.from)-4));}
     for(const c of App.Arrangement.chordList(P))if(!c.ch.rest){
       rect(c.from,c.end,2*rh+1,rh-2,App.C.ln2);ctx.fillStyle=App.C.t1;ctx.fillText(App.NOTES[c.ch.root]+" "+c.ch.type,x(c.from)+2,2.5*rh,Math.max(1,x(c.end)-x(c.from)-4));
@@ -100,6 +100,11 @@
     for(const e of P.performance.take.events)rect(e.at,Math.min(end,e.at+1),rh*11+2,rh-4,e.p<0?App.C.t3:App.C.t2);
     for(const e of P.scenes?.cues||[])rect(e.at,e.at+1,rh*11+2,3,App.C.am);
     for(const e of [...P.arrangement.tempo,...P.arrangement.meters])rect(e.at,e.at+1,rh*12+2,rh-4,App.C.am);
+    // Each change reads beside its mark: the BPM it sets (and a ramp), the meter it sets.
+    const marks=new Map();for(const e of P.arrangement.tempo)marks.set(e.at,[+e.bpm.toFixed(2)+" BPM"+(e.ramp?" ramp":"")]);
+    for(const e of P.arrangement.meters)marks.set(e.at,[...(marks.get(e.at)||[]),App.SIGS[e.sig].join("/")]);
+    const ats=[...marks.keys()].sort((a,b)=>a-b);ctx.fillStyle=App.C.t1;
+    ats.forEach((at,i)=>{const left=x(at+1)+2,right=i+1<ats.length?x(ats[i+1])-2:margin+span;if(right-left>12)ctx.fillText(marks.get(at).join(" · "),left,12.5*rh,right-left);});
     const stride=Math.max(1,Math.ceil((C.position(P,end).bar+1)/(span/48)));
     for(let b=0;C.barStart(P,b)<end;b+=stride){const a=C.barStart(P,b);ctx.fillStyle=App.C.t1;ctx.fillText(String(b+1),x(a)+2,rh*.5);}
     const locate=e=>{const at=(e.clientX-canvas.getBoundingClientRect().left-margin)/span*end;return slots.findIndex(s=>at>=s.from&&at<s.end);};
@@ -120,36 +125,38 @@
     const P=App.P,D=copy(P), node=App.Workspace.begin("Song arrangement"), A=D.arrangement,C=App.Conductor;
     let first=App.clamp(App.Seq.start(),0,Math.max(0,D.chain.length-1)),last=first,anchor=first,dirty=false,tab=startTab==="conductor"?"map":startTab==="automation"?"automation":"song", resize;
     const body=h("div.dlg-body.song-editor"), center=h("div.arr-content"), summary=h("output.arr-summary"),status=h("output.arr-status",{role:"status"});
-    const grid=h("div.song-slots",{role:"group","aria-label":"Song slots"}), cv=h("canvas.arr-timeline",{role:"img","aria-label":"Song timeline with sections, chords, eight tracks, launches and conductor",tip:"CLICK = SELECT A SLOT · SHIFT-CLICK = A RANGE · DRAG A SECTION OR THE SELECTED RANGE = MOVE IT ACROSS ALL LANES"});
+    const grid=h("div.song-slots",{role:"group","aria-label":"Song slots"}), cv=h("canvas.arr-timeline",{role:"img","aria-label":"Song timeline with sections, chords, eight tracks, the recorded take, scene cues, tempo and meter",tip:"CLICK = SELECT A SLOT · SHIFT-CLICK = A RANGE · DRAG A SECTION OR THE SELECTED RANGE = MOVE IT ACROSS ALL LANES"});
     const gap=selector("Insert position",[["after","After selection"],["before","Before selection"]]);
     const copies=num("Additional copies",1,31,1), blank=num("Empty · bars",1,16,4), cut=num("Split · bar",2,8192,2);
     const name=h("input",{type:"text",maxlength:32,placeholder:"Name","aria-label":"Section name"});
     const sections=selector("Named section",[]),sectionPicker=label("Section",sections);
     const at=num("Conductor bar",1,8192,1),tempo=num("Conductor BPM",40,300,D.bpm,.01);
-    const shape=selector("Tempo transition",[["hold","Hold"],["ramp","Ramp to next point"]]);const signature=selector("Conductor meter",App.SIGS.map((v,i)=>[i,v.join("/")]));signature.value=D.sig;
-    const tempoList=selector("Tempo points",[]),meterList=selector("Meter changes",[]);
+    const shape=selector("Tempo transition",[["hold","Hold"],["ramp","Ramp to the next change"]]);const signature=selector("Conductor meter",App.SIGS.map((v,i)=>[i,v.join("/")]));signature.value=D.sig;
+    const tempoList=selector("Tempo changes",[]),meterList=selector("Meter changes",[]);
     tempoList.size=4;meterList.size=4;
     // A button that cannot act now says why (data-why), in the strip under the pointer and on a press.
     const button=(text,hint,fn,enabled=true,why="")=>{const b=btn(text,hint,fn);b.disabled=!enabled;if(!enabled)b.dataset.why=why;return b;};
     const select=(i,shift=false)=>{if(shift){first=Math.min(i,anchor);last=Math.max(i,anchor);}else first=last=anchor=i;render();};
     const current=()=>entries(D), where=()=>D.chain.length?(gap.value==="before"?first:last+1):0;
-    function edit(order,a,b=a) {
+    // Each edit of the draft says what it did, and that Apply arrangement keeps it.
+    const keeps=" · Apply arrangement keeps it", named=(a,b)=>(a===b?"Slot "+pad(a):"Slots "+pad(a)+"–"+pad(b));
+    function edit(order,a,b=a,said="") {
       if(order.length>limit){status.textContent="Song holds 32 slots.";return;}
       // The selection always names slots that exist, whatever range the edit asked to select.
-      try{App.Arrangement.relocate(D,order);const top=Math.max(0,D.chain.length-1);dirty=true;first=anchor=App.clamp(a,0,top);last=App.clamp(b,first,top);status.textContent="";render();}
+      try{App.Arrangement.relocate(D,order);const top=Math.max(0,D.chain.length-1);dirty=true;first=anchor=App.clamp(a,0,top);last=App.clamp(b,first,top);status.textContent=said && said+keeps;render();}
       catch(e){status.textContent=e.message;}
     }
     function dragRange(a,b,target){
       const order=current(),count=b-a+1,chunk=order.splice(a,count);
       const at=target<a?target:target-count+1;
-      order.splice(at,0,...chunk);edit(order,at,at+count-1);
+      order.splice(at,0,...chunk);edit(order,at,at+count-1,named(a,b)+" moved to "+pad(at));
     }
-    function add(p){const list=current(), i=where();list.splice(i,0,{p});edit(list,i);}
-    function shift(by){const list=current(), n=last-first+1, i=first+by;list.splice(i,0,...list.splice(first,n));edit(list,i,i+n-1);}
+    function add(p){const list=current(), i=where();list.splice(i,0,{p});edit(list,i,i,"Pattern "+App.PATS[p]+" inserted at slot "+pad(i));}
+    function shift(by){const list=current(), n=last-first+1, i=first+by, was=named(first,last);list.splice(i,0,...list.splice(first,n));edit(list,i,i+n-1,was+" moved "+(by<0?"earlier":"later"));}
     function mark(){
       const title=name.value.trim();if(!title){name.focus();status.textContent="Enter a section name.";return;}
       A.sections=A.sections.filter(s=>s.first+s.count<=first || s.first>last);A.sections.push({name:title,first,count:last-first+1});
-      A.sections.sort((a,b)=>a.first-b.first);dirty=true;render();
+      A.sections.sort((a,b)=>a.first-b.first);dirty=true;render();status.textContent=named(first,last)+" named "+title+keeps;
     }
     // Meter changes are stored in steps. Setting, changing or removing one alters the width of the bars after it,
     // so each later change goes back onto the bar number it was on; left where it was, it would cut a bar short.
@@ -170,7 +177,7 @@
       if(type==="tempo")A.tempo=[...A.tempo.filter(m=>m.at!==step),{at:step,bpm:tempo.valueAsNumber,ramp:shape.value==="ramp"}].sort((a,b)=>a.at-b.at);
       else if(!setMeters([...A.meters.filter(m=>m.at<step),{at:step,sig:+signature.value}],bar,laterMeters(step)))return;
       dirty=true;render();
-      status.textContent=(type==="tempo"?+tempo.valueAsNumber.toFixed(2)+" BPM":App.SIGS[+signature.value].join("/"))+" from bar "+(bar+1)+" · Apply arrangement keeps it";
+      status.textContent=(type==="tempo"?+tempo.valueAsNumber.toFixed(2)+" BPM":App.SIGS[+signature.value].join("/"))+" from bar "+(bar+1)+keeps;
     }
     function delCue(type,sel){
       if(sel.selectedIndex<0)return;
@@ -178,7 +185,7 @@
       if(type==="tempo")A.tempo=A.tempo.filter(e=>e.at!==gone);
       else{const head=A.meters.filter(m=>m.at<gone),last=head.at(-1);if(!setMeters(head,last?C.position(D,last.at).bar:-1,laterMeters(gone)))return;}
       dirty=true;render();
-      status.textContent=(type==="tempo"?"Tempo":"Meter")+" change at bar "+bar+" deleted · Apply arrangement keeps it";
+      status.textContent=(type==="tempo"?"Tempo":"Meter")+" change at bar "+bar+" deleted"+keeps;
     }
     function listCues(type,sel){
       const before=sel.value;
@@ -186,15 +193,18 @@
       if([...sel.options].some(e=>e.value===before))sel.value=before;
     }
     function loadCue(type,sel){const e=A[type].find(c=>c.at===+sel.value);if(!e)return;at.value=C.position(D,e.at).bar+1;if(type==="tempo"){tempo.value=e.bpm;shape.value=e.ramp?"ramp":"hold";}else signature.value=e.sig;}
-    tempoList.onchange=()=>loadCue("tempo",tempoList);meterList.onchange=()=>loadCue("meters",meterList);
+    const drops={};
+    const pickable=(type,sel)=>drops[type] && App.UI.able(drops[type],sel.selectedIndex>=0,A[type].length?"NO "+(type==="tempo"?"TEMPO":"METER")+" CHANGE PICKED · CLICK ONE IN THE LIST":"NO "+(type==="tempo"?"TEMPO":"METER")+" CHANGE YET · SET ONE ABOVE");
+    tempoList.onchange=()=>{loadCue("tempo",tempoList);pickable("tempo",tempoList);};meterList.onchange=()=>{loadCue("meters",meterList);pickable("meters",meterList);};
     const save=btn("Apply arrangement","Apply all timeline edits as one undo step",()=>{
       // A slot of empty bars is stored as pattern A and stands for no pattern: selecting it leaves the editor where it is.
       if(App.P!==P){node.close();return;}apply(P,D,Math.min(App.Seq.start(),Math.max(0,D.chain.length-1)));if(P.chain[first]!=null && !P.arrangement.slots?.[first]?.rest)App.select(P.sel.t,P.chain[first]);node.close();
       const map=P.arrangement.tempo.length+P.arrangement.meters.length;
       App.UI.msg("ARRANGEMENT APPLIED · "+P.chain.length+(P.chain.length===1?" SLOT":" SLOTS")+(map?" · TEMPO / METER MAP: "+map+(map===1?" CHANGE":" CHANGES")+" AFTER BAR 1":"")+" · UNDO REVERTS");
     },"confirm-action");
-    const tabs=[["song","Arrangement"],["map","Tempo & meter"],["automation","Song automation"]].map(([id,title])=>{
-      const b=button(title,"Show "+title,()=>{tab=id;render();});b.dataset.section=id;return b;
+    const tabs=[["song","Arrangement","THE SONG'S SLOTS · INSERT, MOVE, REPEAT, NAME AND SPLIT THEM"],["map","Tempo & meter","TEMPO AND METER CHANGES, EACH FROM A BAR ON"],
+      ["automation","Song automation","CURVES ALONG THE WHOLE SONG · IN SONG MODE THEY OVERRIDE A CLIP'S CURVES"]].map(([id,title,hint])=>{
+      const b=button(title,hint,()=>{if(tab!==id)status.textContent="";tab=id;render();});b.dataset.section=id;return b;
     });
     function render(){
       for(const b of tabs)b.setAttribute("aria-pressed",String(b.dataset.section===tab));
@@ -220,31 +230,33 @@
         const bank=h("div.arr-bank",{role:"group","aria-label":"Insert pattern"},...Array.from(App.PATS,(v,i)=>button(v,"Insert pattern "+v,()=>add(i),n<limit,full)));
         const played=App.songPatterns(D);
         const unused=D.pats.findIndex((pat,i)=>pat.bars===1 && !played.includes(i) && !D.tracks.some(t=>t.clips[i].length||Object.keys(t.automation[i]).length));
-        center.append(grid,row(gap,bank,label("Empty · bars",blank),button("Insert space","Insert silent bars and shift all later material",()=>{
-          if(blank.reportValidity()){const list=current(),i=where();list.splice(i,0,{p:0,rest:true,bars:+blank.value});edit(list,i);}
+        center.append(grid,row(gap,bank,label("Empty · bars",blank),button("Insert empty bars","Insert empty bars at the insert position · what follows moves later",()=>{
+          if(blank.reportValidity()){const list=current(),i=where();list.splice(i,0,{p:0,rest:true,bars:+blank.value});edit(list,i,i,blank.value+(+blank.value===1?" empty bar":" empty bars")+" inserted at slot "+pad(i));}
         },n<limit,full)),row(h("b",{text:n?"Slot "+pad(first)+(last!==first?"–"+pad(last):""):"No slots"}),
-          button("Earlier","Move range and all timeline material earlier",()=>shift(-1),first>0,none||"THE SELECTION IS AT THE START OF THE SONG"),
-          button("Later","Move range and all timeline material later",()=>shift(1),last<n-1,none||"THE SELECTION IS AT THE END OF THE SONG"),
-          button("Remove","Remove selected section across all lanes",()=>{const list=current();list.splice(first,selection);edit(list,Math.max(0,Math.min(first,list.length-1)));},!!n,none),
-          button("Make variation","Copy this slot to an independent pattern bank",()=>{
+          button("Earlier","Move the selected slots one place earlier, with everything on them",()=>shift(-1),first>0,none||"THE SELECTION IS AT THE START OF THE SONG"),
+          button("Later","Move the selected slots one place later, with everything on them",()=>shift(1),last<n-1,none||"THE SELECTION IS AT THE END OF THE SONG"),
+          button("Remove","Take the selected slots out of the song · what follows moves earlier",()=>{const list=current(),was=named(first,last);list.splice(first,selection);edit(list,Math.max(0,Math.min(first,list.length-1)),undefined,was+" removed");},!!n,none),
+          button("Make variation","Copy this slot's pattern to a free pattern, so this slot can change on its own",()=>{
             const src=D.chain[first];D.pats[unused]=copy(D.pats[src]);for(const t of D.tracks){t.clips[unused]=copy(t.clips[src]);t.automation[unused]=copy(t.automation[src]);}
             for(const loops of D.performance.loops)loops[unused]=loops[src];D.chain[first]=unused;dirty=true;render();
-          },selection===1 && !slots[first].rest && unused>=0,none||(selection!==1?"SELECT ONE SLOT":slots[first].rest?"EMPTY BARS HAVE NO PATTERN TO COPY":"NO FREE PATTERN · EVERY ONE IS IN THE SONG OR HOLDS NOTES")),label("Copies",copies),button("Repeat range","Repeat all lanes in the selected slots",()=>{
-            if(!copies.reportValidity())return;const list=current(),span=list.slice(first,last+1),extra=[];
-            for(let k=0;k<+copies.value;k++)extra.push(...span);list.splice(last+1,0,...extra);edit(list,last+1,last+extra.length);
-          },selection>0 && n+selection*Number(copies.value)<=limit,none||"THE COPIES WOULD PASS 32 SLOTS")),row(sectionPicker,label("Name",name),button("Name range","Name selected slots as one section",mark,!!selection,none),label("Split · bar",cut),
-          button("Split slot","Cut this pattern reference at an absolute bar to select part of it",()=>{
+            status.textContent="Slot "+pad(first)+" now plays pattern "+App.PATS[unused]+", a copy of "+App.PATS[src]+keeps;
+          },selection===1 && !slots[first].rest && unused>=0,none||(selection!==1?"SELECT ONE SLOT":slots[first].rest?"EMPTY BARS HAVE NO PATTERN TO COPY":"NO FREE PATTERN · EVERY ONE IS IN THE SONG OR HOLDS NOTES")),label("Added copies",copies),button("Repeat range","Repeat the selected slots, with everything on them, right after them",()=>{
+            if(!copies.reportValidity())return;const list=current(),span=list.slice(first,last+1),extra=[],was=named(first,last);
+            for(let k=0;k<+copies.value;k++)extra.push(...span);list.splice(last+1,0,...extra);edit(list,last+1,last+extra.length,was+" repeated "+copies.value+(+copies.value===1?" time":" times"));
+          },selection>0 && n+selection*Number(copies.value)<=limit,none||"THE COPIES WOULD PASS 32 SLOTS")),row(sectionPicker,label("Name",name),button("Name range","Name the selected slots as one section",mark,!!selection,none),label("Split · bar",cut),
+          button("Split slot","Cut the selected slot in two at this bar of the song",()=>{
             const s=slots[first],mid=C.barStart(D,+cut.value-1),left=mid-s.from;
             if(!cut.reportValidity()||left<=0||mid>=s.end){status.textContent="Choose a bar inside the selected slot.";return;}
-            const list=current();list.splice(first,1,{...list[first],len:left},{...list[first],skip:left,len:s.end-mid});edit(list,first);
+            const list=current(),was=first;list.splice(first,1,{...list[first],len:left},{...list[first],skip:left,len:s.end-mid});edit(list,first,first,"Slot "+pad(was)+" split at bar "+cut.value);
           },selection===1 && n<limit,none||(selection!==1?"SELECT ONE SLOT":full))));
       }else if(tab==="automation"){
         App.SongCurves.editor(center,D,()=>{dirty=true;save.disabled=false;save.dataset.why="";requestAnimationFrame(()=>chart(cv,D,first,last,select,dragRange));});
       }else{
         listCues("tempo",tempoList);listCues("meters",meterList);
-        center.append(row(label("At · bar",at),label("BPM",tempo),label("Transition",shape),button("Set tempo","Set BPM at bar; ramp connects to the next tempo point",()=>setCue("tempo")),label("Meter",signature),button("Set meter","Set time signature starting at bar",()=>setCue("meters"))),
-          h("div.arr-maps",null,h("div",null,label("Tempo points",tempoList),button("Delete tempo","Delete selected tempo change",()=>delCue("tempo",tempoList),!!A.tempo.length,"NO TEMPO CHANGE YET · SET ONE ABOVE")),
-            h("div",null,label("Meter changes",meterList),button("Delete meter","Delete selected signature change",()=>delCue("meters",meterList),!!A.meters.length,"NO METER CHANGE YET · SET ONE ABOVE"))));
+        drops.tempo=button("Delete tempo","Delete the tempo change picked in the list",()=>delCue("tempo",tempoList));drops.meters=button("Delete meter","Delete the meter change picked in the list",()=>delCue("meters",meterList));
+        pickable("tempo",tempoList);pickable("meters",meterList);
+        center.append(row(label("At · bar",at),label("BPM",tempo),label("Transition",shape),button("Set tempo","Set the BPM from this bar · a ramp glides to the next tempo change",()=>setCue("tempo")),label("Meter",signature),button("Set meter","Set the meter from this bar",()=>setCue("meters"))),
+          h("div.arr-maps",null,h("div",null,label("Tempo changes",tempoList),drops.tempo),h("div",null,label("Meter changes",meterList),drops.meters)));
       }
       requestAnimationFrame(()=>chart(cv,D,first,last,select,dragRange));
     }

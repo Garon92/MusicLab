@@ -36,7 +36,7 @@
       routing: routed.length ? "INSERTS, SPLITS, BUSES OR SIDECHAIN ARE ACTIVE ON " + routed.slice(0, 4).join(", ") + (routed.length > 4 ? " AND " + (routed.length - 4) + " MORE" : "") : "",
       eq: eq && eq.on && eq.bands.some((b) => b.on && Math.abs(b.db) > 0.05) ? "THE EQ OF " + pad2(ti + 1) + " " + T.name + " IS SHAPING IT" : "",
       scenes: p.scenes?.items.length ? n(p.scenes.items.length, "SCENE", "SCENES") + " SAVED" + (p.scenes.cues.length ? " · " + n(p.scenes.cues.length, "CUE CHANGES", "CUES CHANGE") + " SETTINGS DURING THE SONG" : "") : "",
-      chords: p.harmony.chords.length && follow.length ? "TRACKS " + follow.join(", ") + " FOLLOW THE CHORD TRACK: THEIR NOTES ARE MOVED AND THE LOOP IS AS LONG AS THE PROGRESSION" : "",
+      chords: p.harmony.chords.length && follow.length ? (follow.length === 1 ? "TRACK " + follow[0] + " FOLLOWS THE CHORD TRACK: ITS NOTES ARE MOVED" : "TRACKS " + follow.join(", ") + " FOLLOW THE CHORD TRACK: THEIR NOTES ARE MOVED") + " AND THE LOOP IS AS LONG AS THE PROGRESSION" : "",
       audio: regions ? n(regions, "AUDIO REGION PLAYS", "AUDIO REGIONS PLAY") + " ON THE TIMELINE WITH EVERY PLAY" : "",
       arrange: song.length ? song.join(" · ") : "",
       auto: curves.length ? "THIS CLIP HAS " + n(curves.length, "CURVE", "CURVES") + " · EACH SETS ITS VALUE WHILE THE CLIP PLAYS" : "",
@@ -170,7 +170,7 @@
       midiB = btn("MIDI…", "MIDI DEVICES · CONTROLLER LEARN · CLOCK", () => App.midi(), "midi");
       const fileB = btn("FILE", "OPEN, SAVE, IMPORT AND EXPORT · LIBRARY · TUNING · RESET", () =>
         UI.menu(fileB, [
-          { label: "Open project…", value: "open", key: ".JSON", tip: "OPEN A .JSON PROJECT FILE IN PLACE OF THIS ONE · ASKS FIRST · UNDO BRINGS THIS ONE BACK" }, { label: "Save project", value: "save", key: "CTRL/CMD S", tip: "SAVE THIS PROJECT AND ITS SAMPLES AS ONE PORTABLE .JSON FILE · CTRL/CMD S" },
+          { label: "Open project…", value: "open", key: "CTRL/CMD O", tip: "OPEN A .JSON PROJECT FILE IN PLACE OF THIS ONE · ASKS FIRST · UNDO BRINGS THIS ONE BACK · CTRL/CMD O" }, { label: "Save project", value: "save", key: "CTRL/CMD S", tip: "SAVE THIS PROJECT AND ITS SAMPLES AS ONE PORTABLE .JSON FILE · CTRL/CMD S" },
           "-",
           { label: "Import MIDI…", value: "import-midi", key: ".MID", tip: "BUILD A PROJECT FROM A .MID FILE IN PLACE OF THIS ONE · ASKS FIRST · UNDO BRINGS THIS ONE BACK" }, { label: "Export MIDI", value: "mid", key: ".MID", tip: "SAVE THE NOTES OF WHAT PLAY PLAYS AS A STANDARD MIDI FILE" },
           { label: "Export audio", value: "wav", key: "WAV + TAIL", tip: "RENDER WHAT PLAY PLAYS TO A 24-BIT WAV · IT RUNS ON UNTIL THE SOUND HAS DIED AWAY" }, { label: "Export loop", value: "loop", key: "WAV EXACT", tip: "RENDER WHAT PLAY PLAYS TO A WAV EXACTLY AS LONG AS THE MUSIC · WHAT RINGS ON IS LAID OVER THE START, SO IT LOOPS" }, { label:"Export stems…", value:"stems", key:"WAV / ZIP", tip:"RENDER EACH TRACK OR GROUP BUS TO ITS OWN WAV · ALL IN ONE ZIP" }, "-", {label:"Material library…",value:"library", tip:"KEEP CLIPS AND PATTERNS WITH THEIR SOUNDS FOR ANY PROJECT · AUDITION AND INSERT THEM"}, "-",
@@ -310,7 +310,7 @@
         const T = () => P().tracks[t];
         const push = () => { App.E && App.E.syncTrack(t); App.touch(); };
         const drops = { file: (f) => App.dropFiles(f, { ti: t }), take: () => App.dropTake({ ti: t }) };
-        const nm = h("div.mx-n.dg", { tip: "TRACK " + (t + 1) + " · CLICK = SELECT · DOUBLE-CLICK = RENAME · DRAG ONTO ANOTHER TRACK = COPY THE DEVICE · DROP AUDIO = LOAD · RIGHT-CLICK = MENU" }, h("i", { text: pad2(t + 1) }), h("span"));
+        const nm = h("div.mx-n.dg", { tip: "TRACK " + pad2(t + 1) + " · CLICK = SELECT · DOUBLE-CLICK = RENAME · DRAG ONTO ANOTHER TRACK = COPY THE DEVICE · DROP AUDIO = LOAD · RIGHT-CLICK = MENU" }, h("i", { text: pad2(t + 1) }), h("span"));
         const rename = () => UI.edit(nm, T().name, (s) => {
           const was = T().name;
           T().name = s.toUpperCase().slice(0, 10); App.commit(); sync(); App.Dv.build(); App.Ed.sync();
@@ -401,7 +401,7 @@
           if (ev.button !== 0) return;
           if (i >= ch.length) return;
           const rest = !!P().arrangement?.slots?.[i]?.rest; // empty bars: stored as pattern A, but they are no pattern
-          UI.drag(ev, { type: "song", data: i, label: "SLOT " + (i + 1) + " · " + (rest ? "EMPTY BARS" : PATS[ch[i]]), hint: "DROP ON ANOTHER SLOT = MOVE IT THERE", click: () => { App.Seq.startAt(i); if (!rest) App.select(P().sel.t, ch[i]); sync(); slotSaid(i, false); } });
+          UI.drag(ev, { type: "song", data: i, label: "SLOT " + pad2(i + 1) + " · " + (rest ? "EMPTY BARS" : PATS[ch[i]]), hint: "DROP ON ANOTHER SLOT = MOVE IT THERE", click: () => { App.Seq.startAt(i); if (!rest) App.select(P().sel.t, ch[i]); sync(); slotSaid(i, false); } });
         };
         s.oncontextmenu = () => { if (i < P().chain.length) slotMenu(s, i); };
         UI.drop(s, { pat: (p) => App.Song.insert(i, p), song: (j) => App.Song.move(j, i) });
@@ -500,6 +500,7 @@
         const T = p.tracks[t], on = t === s.t;
         r.nm.lastChild.textContent = T.name;
         r.kd.textContent = KIND[T.kind];
+        r.kd.dataset.tip = instruments[T.kind].toUpperCase() + " · INSTRUMENT TYPE · CLICK = CHOOSE · NOTES STAY · EACH TYPE KEEPS ITS OWN SETTINGS"; // DRM, SYN, SMP spelled out
 
         r.nm.classList.toggle("sel", on); r.kd.classList.toggle("sel", on);
         r.nm.classList.toggle("off", !!T.mute || (any && !T.solo));
@@ -733,9 +734,22 @@
       const idle = (d, arp) => {
         const lfo = () => !d.ldest && "NO EFFECT WHILE DEST IS OFF", fenv = () => !d.fenv && "NO EFFECT WHILE ENV IS 0";
         const osc2 = () => d.lv2 === 0 && d.fm === 0 && "OSC 2 IS SILENT · RAISE ITS LEVEL OR FM", ar = () => arp && !arp.mode && "NO EFFECT WHILE THE ARP IS OFF";
-        return { lw: lfo, lrate: lfo, ldiv: lfo, lsync: lfo, ldep: lfo, fa: fenv, fd: fenv, fs: fenv, fr: fenv, w2: osc2, semi2: osc2, fine2: osc2,
+        // FM bends osc 1, so it is heard only through osc 1's level; the octave also moves the sub.
+        const osc1 = () => d.lv1 === 0 && "OSC 1 IS SILENT · RAISE ITS LEVEL";
+        // A one-shot sampler plays to the end of its sample or slice and lets go at once: no release follows.
+        const shot = () => d.shot && d.mode !== 2 && (d.mode === 1 || !d.loop) && "NO EFFECT IN 1-SHOT · THE SAMPLE PLAYS TO ITS END · TURN 1-SHOT OFF" + (d.mode === 1 ? "" : " OR LOOP ON");
+        const rules = { lw: lfo, lrate: lfo, ldiv: lfo, lsync: lfo, ldep: lfo, fa: fenv, fd: fenv, fs: fenv, fr: () => fenv() || shot(), ar: shot, w2: osc2, semi2: osc2, fine2: osc2,
+          w1: osc1, fm: () => osc1() && "FM BENDS OSC 1, WHICH IS SILENT · RAISE ITS LEVEL", oct1: () => d.lv1 === 0 && d.sub === 0 && "OSC 1 AND THE SUB ARE SILENT · RAISE A LEVEL",
+          scan: () => d.frames?.length < 2 && "ONE FRAME: NOTHING TO SCAN · DUPLICATE A FRAME IN EDIT…",
           glide: () => d.mode === 0 && "GLIDE NEEDS MONO MODE", rate: ar, oct: ar, gate: ar,
+          shot: () => d.loop && d.mode !== 1 && "NO EFFECT WHILE LOOP IS ON · THE NOTE'S LENGTH DECIDES", loop: () => d.mode === 1 && "SLICES PLAY ONCE · LOOP IS FOR PITCH AND ZONES",
           slices: () => d.mode !== 1 && "ONLY IN SLICE MODE", root: () => d.mode === 1 && "SLICES PLAY AT THEIR OWN PITCH · ROOT IS FOR PITCH AND GRAIN" };
+        // An empty sampler plays nothing: every value but its mode waits for a sample, or in ZONES for a zone.
+        if (d !== T.smp) return rules;
+        const empty = () => (d.mode === 3 ? !d.zones?.length && "NO ZONES YET, SO NOTHING PLAYS · ZONES… ADDS THEM"
+          : !d.id && "NO SAMPLE YET, SO NOTHING PLAYS · LOAD…, DROP AUDIO ON THE WAVEFORM OR REC");
+        for (const k of Object.keys(DEF.smp)) if (k !== "mode") { const own = rules[k]; rules[k] = () => empty() || (own ? own() : ""); }
+        return rules;
       };
       const kinds = Object.entries(instruments).map(([k,name]) =>
         btn(name.toUpperCase(), "INSTRUMENT TYPE · NOTES STAY · EACH TYPE KEEPS ITS OWN SETTINGS",
@@ -807,7 +821,7 @@
         const mode=q("mode",{done:()=>{build();App.Ed.sync();App.Mx.draw();}});
         const zoning=d.mode===3, grain=d.mode===2;
         if(grain){
-          position=UI.param(DEF.smp.gpos,d,()=>{push();wv.paint();});
+          position=UI.param(DEF.smp.gpos,d,()=>{push();wv.paint();},{idle:rule.gpos});
           wv.dataset.tip="GRAIN POSITION · DRAG THROUGH THE WAVEFORM · DRAG END MARKERS TO TRIM";
         }
         const summary=zoning?h("div.zone-summary",{style:"grid-column:span 4;grid-row:span 2","data-tip":"EACH KEY AND VELOCITY PLAYS THE SAMPLE MAPPED TO IT · UNMAPPED KEYS ARE SILENT · ZONES… EDITS THE MAP",
@@ -851,12 +865,18 @@
         });
         padEls = pads;
         const init=App.newPad(k);
+        // What a synth pad's values do nothing for: a silent tone or noise, a sweep of 0 (CLAP, HAT and OPEN have no tone).
+        const tone = () => !pd.src && pd.tone <= 0.001 && "TONE IS SILENT · RAISE ITS LEVEL", noise = () => pd.nz <= 0.001 && "NOISE IS SILENT · RAISE ITS LEVEL";
+        // A SAMPLE pad with no audio plays nothing; its choke still cuts the pads it shares a group with.
+        const bare = (x) => x.src && !x.id && "NO AUDIO ON THIS PAD YET, SO IT PLAYS NOTHING · LOAD…, DROP AUDIO ON THE PAD OR REC", none = () => bare(pd);
+        const padIdle = { wave: tone, tune: tone, sweep: tone, dec: () => none() || tone(), swt: () => tone() || (pd.sweep === 0 && "NO EFFECT WHILE SWEEP IS 0"), col: noise, ndec: noise, burst: noise,
+          st: none, en: none, pit: none, rev: none, pan: none, drive: none };
         const pp = (key, cb, o) => UI.param(DEF.pad[key], pd, (changed, v) => {
           // Back to the synth: the name and the long decay belonged to the audio that was loaded.
           if (changed === "src" && !v) { if (pd.dec === 4) pd.dec = init.dec; if (pd.id) pd.name = init.name; }
-          App.touch(); cb && cb();
-        }, { ...o, def: () => init[key] });
-        const levels = bank.map((pad,i) => UI.param(DEF.pad.lvl, pad, () => App.touch(), {label:pad.name,def:App.newPad(first+i).lvl,of:()=>"PAD "+(first+i+1)+" "+pad.name}));
+          App.touch(); repaint(); cb && cb();
+        }, { ...o, idle: padIdle[key], def: () => init[key] });
+        const levels = bank.map((pad,i) => UI.param(DEF.pad.lvl, pad, () => App.touch(), {label:pad.name,def:App.newPad(first+i).lvl,of:()=>"PAD "+(first+i+1)+" "+pad.name,idle:()=>bare(pad)}));
         body.append(mod("PADS", 4, pads, bankButton, "pads"));
         if (pd.src) {
           let st, en;
@@ -894,12 +914,17 @@
   App.Fx = (() => {
     let pms = [], grV, grB;
     function build() {
-      const el = $("fx"), F = () => P().fx, push = () => { App.E && App.E.syncFx(); App.touch(); };
+      const el = $("fx"), F = () => P().fx, push = () => { App.E && App.E.syncFx(); App.touch(); sync(); };
       el.innerHTML = "";
       pms = [];
-      const q = (k) => { const e = UI.param(DEF.fx[k], F, push); pms.push(e); return e; };
+      // The delay's TONE filters what goes round its loop, so it shapes the repeats only while there is feedback.
+      const idle = { dtone: () => !F().dfb && "NO EFFECT WHILE FEEDBACK IS 0 · IT FILTERS THE REPEATS" };
+      const q = (k) => { const e = UI.param(DEF.fx[k], F, push, { idle: idle[k] }); pms.push(e); return e; };
       grV = h("span.v", { text: "0.0" }); grB = h("i");
       const gr = h("div.pm.ro", { tip: "GAIN REDUCTION · DB · HOW MUCH COMPRESSOR + LIMITER PULL THE MIX DOWN" }, h("span.l", { text: "REDUCE" }), grV, h("span.b", null, grB));
+      // The browser's compressors also raise everything that passes by a fixed make-up gain, which REDUCE does not show.
+      gr._tip = () => { const m = App.masterMakeup(F().comp), say = (v) => "+" + v.toFixed(1);
+        return "REDUCE " + grV.textContent + " DB · MAKE-UP " + say(m.comp + m.lim) + " DB (COMP " + say(m.comp) + ", LIMITER " + say(m.lim) + ") · REDUCE IS WHAT COMPRESSOR + LIMITER PULL THE MIX DOWN · THE BROWSER ADDS THE MAKE-UP AT EVERY LEVEL"; };
       el.append(
         h("div.hd", null, h("span.tg", { text: "MASTER" }), h("span.sp"),
           has("routing", btn("ROUTING…", "INSERT CHAINS, BUSES, PARALLEL AND BAND SPLITS, SIDECHAIN · PER TRACK AND BUS", () => App.Rack.mixer())),

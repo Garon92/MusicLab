@@ -23,6 +23,8 @@
     return el;
   };
   const action=(label,fn,hint=label)=>btn(label,hint,fn);
+  // Where a right-click returns a field: what a new frame, a new extraction or standard tuning holds.
+  const reset=(el,value)=>{el.dataset.reset=value;return el;};
   function shell(title) {
     const dlg=App.Workspace.begin(title), body=h("div.dlg-body.il-body"), content=h("div.il-content"), status=h("output.il-status",{role:"status"});
     dlg.classList.add("il-dialog");dlg.setAttribute("data-instrument-keys","");
@@ -46,7 +48,7 @@
     return ui.dlg;
   }
   const specs={
-    ratio:["Pitch ratio",.0625,32,.0001],hz:["Cutoff · Hz",20,20000,1],q:["Resonance",.1,90,.1],
+    ratio:["Pitch ratio",.0625,32,.0001],hz:["Cutoff · Hz",20,20000,1],q:["Resonance · Q",.1,90,.01],
     level:["Base gain",0,2,.01],rate:["Rate · Hz",.015,60,.001],
     attack:["Attack · s",.001,4,.001],decay:["Decay · s",.005,6,.001],
     sustain:["Sustain",0,1,.001],release:["Release · s",.005,6,.001]
@@ -55,7 +57,7 @@
   const says={
     wave:"SHAPE OF THE WAVE", mode:"WHAT THE FILTER LETS THROUGH",
     ratio:"FREQUENCY AS A MULTIPLE OF THE NOTE PLAYED · 1 = THE NOTE · 2 = AN OCTAVE UP · 0.5 = AN OCTAVE DOWN",
-    hz:"CUTOFF AT REST · A CABLE INTO PITCH MOVES IT", q:"HOW NARROW AND RINGING THE FILTER IS",
+    hz:"CUTOFF AT REST · A CABLE INTO PITCH MOVES IT", q:"HOW NARROW AND RINGING THE FILTER IS · 0.71 = A FLAT LOW- OR HIGH-PASS · 10 = A SHARP PEAK",
     level:"GAIN AT REST · A CABLE INTO GAIN ADDS TO IT · SET 0 TO LET AN ENVELOPE OPEN IT", rate:"CYCLES A SECOND · A CABLE INTO RATE MOVES IT",
     attack:"TIME TO RISE WHEN A NOTE STARTS", decay:"TIME TO FALL TO THE SUSTAIN LEVEL", sustain:"LEVEL HELD WHILE THE NOTE IS HELD", release:"TIME TO FALL AFTER THE NOTE ENDS"
   };
@@ -63,6 +65,8 @@
     osc:"PITCHED TONE", noise:"NOISE", impulse:"ONE CLICK AT THE START OF A NOTE", lfo:"SLOW WAVE TO MOVE A PITCH, GAIN OR RATE",
     env:"RISES AND FALLS WITH EACH NOTE · CABLE IT INTO A GAIN OR PITCH", amp:"PASSES AUDIO AT ITS GAIN", filter:"SHAPES THE AUDIO PASSING THROUGH", reson:"RINGS AT THE NOTE WHEN AUDIO HITS IT"
   };
+  // What 1 means on a control input: a source swinging ±1 moves a pitch an octave each way, a rate 10 Hz.
+  const per=port=>port==="pitch"?" · 1 = AN OCTAVE EACH WAY":port==="rate"?" · 1 = 10 HZ EACH WAY":"";
   function graphEditor(g,ui,commit,ti){
     const board=h("div.il-board",{"aria-label":"Module patch graph"}), inspector=h("div.il-inspect"),
       wiring=h("div.il-wiring"), routes=h("div.il-cables");
@@ -169,15 +173,15 @@
       const clear=()=>{if(fault){fault="";report();}};
       wiring.append(field("Source",tipped(select("Cable source",sourceOpts,source,v=>{source=v;clear();}),"MODULE THE NEW CABLE LEAVES")),
         field("Destination",tipped(select("Cable destination",destOpts,target,v=>{target=v;fault="";drawWire();report();}),"MODULE THE NEW CABLE ENTERS · OUTPUT IS WHAT IS HEARD")),
-        field("Input",tipped(select("Cable input",ports.map(p=>[p,p]),port,v=>{port=v;clear();}),"AUDIO = SOUND PASSES THROUGH · PITCH, GAIN AND RATE = THE CABLE MOVES THAT SETTING")),
-        field("Amount",tipped(numeric("Cable amount",amount,-2,2,.01,v=>{amount=v;}),"HOW MUCH PASSES · BELOW 0 = TURNED UPSIDE DOWN",1)),
+        field("Input",tipped(select("Cable input",ports.map(p=>[p,p]),port,v=>{port=v;clear();drawWire();}),"AUDIO = SOUND PASSES THROUGH · PITCH, GAIN AND RATE = THE CABLE MOVES THAT SETTING")),
+        field("Amount",tipped(numeric("Cable amount",amount,-2,2,.01,v=>{amount=v;}),"HOW MUCH PASSES · BELOW 0 = TURNED UPSIDE DOWN"+per(port),1)),
         action("Connect",()=>connect({from:source,to:target,port,amount}),"ADD THIS CABLE"));
     }
     function draw(){
       drawBoard();drawInspector();drawWire();routes.replaceChildren();
       g.cables.forEach((c,i)=>{
         const gain=numeric("Gain for cable "+(i+1),c.amount,-2,2,.01,v=>{c.amount=v;change();});
-        gain.dataset.tip="HOW MUCH OF "+c.from.toUpperCase()+" ENTERS "+c.to.toUpperCase()+" / "+c.port.toUpperCase()+" · BELOW 0 = TURNED UPSIDE DOWN";gain.dataset.reset=1;
+        gain.dataset.tip="HOW MUCH OF "+c.from.toUpperCase()+" ENTERS "+c.to.toUpperCase()+" / "+c.port.toUpperCase()+" · BELOW 0 = TURNED UPSIDE DOWN"+per(c.port);gain.dataset.reset=1;
         routes.append(h("div",null,h("span",{text:c.from+" › "+c.to+" / "+c.port}),gain,
           action("×",()=>{g.cables.splice(i,1);change();draw();},"DISCONNECT "+c.from.toUpperCase()+" FROM "+c.to.toUpperCase())));
       });
@@ -246,9 +250,9 @@
       };
       content.replaceChildren(h("p.dlg-tip",{text:"FRAMES OF HARMONICS · SCAN MOVES THROUGH THEM · A FRAME CAN COME FROM AUDIO"}),
         row(field("Frames",frameSelect),add,remove,field("Scan",scan)),wave,
-        row(field("Partial",parts),field("Sine coefficient",coeff("sin")),field("Cosine coefficient",coeff("cos"))),
+        row(field("Partial",parts),field("Sine coefficient",reset(coeff("sin"),partial===0?1:0)),field("Cosine coefficient",reset(coeff("cos"),0))),
         h("h3",{text:"Extract a cycle"}),row(field("Recording",choose),action("Load audio…",()=>file.click(),"OPEN A RECORDING FROM DISK TO TAKE A CYCLE FROM · IT STAYS OUT OF THE PROJECT"),file),
-        sourceWave,row(field("Cycle start",pos),field("Fundamental · Hz",numeric("Cycle fundamental",hz,8,16000,.01,v=>{hz=v;drawSource();})),capture));
+        sourceWave,row(field("Cycle start",pos),field("Fundamental · Hz",reset(numeric("Cycle fundamental",hz,8,16000,.01,v=>{hz=v;drawSource();}),220)),capture));
       drawWave();drawSource();
     }
     draw();
@@ -287,7 +291,7 @@
       preset.value=same(t.cents,L.equal)?"equal":same(t.cents,L.just)?"just":"custom";
       intervals.value=shown();scaleName.value=t.name;
       const mode=select("Active temperament",[["off","Standard 12-TET · A4 440"],["on","Project scale"]],t.enabled?"on":"off",v=>{t.enabled=v==="on";update();});
-      const ref=numeric("Reference frequency",t.hz,10,20000,.01,v=>{t.hz=v;update();});
+      const ref=reset(numeric("Reference frequency",t.hz,10,20000,.01,v=>{t.hz=v;update();}),440);
       const listen=action(held.length?"Stop chord":"Sustain chord",()=>{
         if(held.length)stop();
         else{const e=App.audio();if(!e)return;held=[0,4,7].map(i=>clamp(t.root+i,0,127));held.forEach(n=>e.noteOn(ti,n,.6,true));}

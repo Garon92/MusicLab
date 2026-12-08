@@ -6,6 +6,13 @@
   const effects = {lowpass:"Low-pass",highpass:"High-pass",lowshelf:"Low shelf",highshelf:"High shelf",saturate:"Saturation",compress:"Compressor"};
   const branchEffects = {...effects,room:"Room reverb"};
   const targets = {scan:"Wavetable scan",cutoff:"Voice cutoff",pitch:"Voice pitch",vibratoDepth:"Vibrato depth · 0–150 ct",vibratoRate:"Vibrato rate · 2–10 Hz",tone:"Strip filter",drive:"Distortion",release:"Amp release",level:"Strip level",pan:"Pan",dly:"Delay send",rev:"Reverb send"};
+  // What a route's 100 % does at each destination (rack-dsp.js: cents, gain or send added to the value at rest).
+  const reach = {scan:"THROUGH THE WAVETABLE · 100 % = THE WHOLE TABLE", cutoff:"THE DEVICE'S OWN FILTER · 100 % = 5 OCTAVES UP",
+    pitch:"EVERY VOICE · 100 % = 2 OCTAVES UP", vibratoDepth:"VIBRATO WIDTH · 100 % = 150 CENTS EACH WAY", vibratoRate:"VIBRATO SPEED · 0 = 2 HZ · 100 % = 10 HZ",
+    tone:"THE STRIP'S LOW-PASS, OPEN UNLESS ITS LANE CLOSES IT · BELOW 0 CLOSES IT · -100 % = 5 OCTAVES DOWN",
+    drive:"PARALLEL SATURATION · 100 % = FULLY SATURATED", release:"THE AMP RELEASE · ABOVE 0 LONGER · BELOW 0 SHORTER",
+    level:"THE STRIP'S GAIN · 100 % = +6 DB · -100 % = SILENT", pan:"ADDED TO THE PAN · 100 % = FULL RIGHT FROM CENTRE",
+    dly:"ADDED TO THE DELAY SEND · 100 % = A FULL SEND, 0 DB", rev:"ADDED TO THE REVERB SEND · 100 % = A FULL SEND, 0 DB"};
   const trackIds = Array.from({length:8}, (_,i) => "track"+i);
   const kickIds = trackIds.map((_,i) => "kick"+i);
   const macroIds = ["macro1","macro2","macro3","macro4"];
@@ -132,7 +139,8 @@
       s.routes.forEach((r,j) => {
         const write = (key,val) => { r[key]=val; change(); };
         const source = select("Route "+(j+1)+" source",src,r.source,v => {write("source",v); draw();});
-        const dest = select("Route "+(j+1)+" destination",options(targets),r.target,v => write("target",v));
+        const dest = select("Route "+(j+1)+" destination",options(targets),r.target,v => { write("target",v); dest.dataset.tip = reach[v]; });
+        dest.dataset.tip = reach[r.target];
         if (App.P.tracks[ti].kind === "kit") for (const opt of dest.options) {
           if (["cutoff","release"].includes(opt.value)) { opt.disabled = true; opt.textContent += " · SYN/SMP"; opt.dataset.why = "A DRUM KIT HAS NO SHARED FILTER OR RELEASE · ITS PADS HAVE THEIR OWN"; }
         }
@@ -152,6 +160,11 @@
       return [settings,section("Macros",macros),section("Routes",list,add,help)];
     },() => modulate(ti));
   }
+  // What an insert's number is and what it does (rack-dsp.js makeEffect, measured in rack-laboratory).
+  const insertSays = {lowpass:"CUTOFF · 3 DB DOWN HERE · 12 DB DOWN AN OCTAVE ABOVE", highpass:"CUTOFF · 3 DB DOWN HERE · 12 DB DOWN AN OCTAVE BELOW",
+    lowshelf:"GAIN BELOW 180 HZ · HALF THE DB AT 180 HZ", highshelf:"GAIN ABOVE 4 KHZ · HALF THE DB AT 4 KHZ",
+    saturate:"DRIVE · A SIGNAL AT -12 DBFS LEAVES AT THE LEVEL IT CAME IN", compress:"THRESHOLD · ITS RATIO GOES WITH IT, 1:1 AT 0 DB TO 16:1 AT -48 DB",
+    room:"WET SHARE OF A ROOM THAT FALLS 60 DB IN 0.75 S · THE DRY PART FALLS AS IT RISES"};
   function insertEditor(chain,draw,branch=false) {
     const types=branch?branchEffects:effects;
     const inserts = h("div.rack-list");
@@ -166,9 +179,10 @@
       const label = filter ? "Hz" : shelf || db ? "dB" : "%";
       const physical = v => filter ? Math.round(30*600**v) : shelf ? Math.round((v*30-15)*10)/10 : db ? -Math.round(48*v) : Math.round(v*100);
       const normalized = x => filter ? Math.log(x/30)/Math.log(600) : shelf ? (x+15)/30 : db ? -x/48 : x/100;
-      inserts.append(h("div.rack-insert",null,enabled,h("span",{text:(j+1)+" · "+types[f.type]}),
-        number("Insert "+(j+1)+" · "+label,physical(f.value),Math.min(physical(0),physical(1)),Math.max(physical(0),physical(1)),shelf ? .1 : 1,
-          v => {f.value=normalized(v); change();},physical(.5)),h("small",{text:label}),up,down,
+      const value = number("Insert "+(j+1)+" · "+label,physical(f.value),Math.min(physical(0),physical(1)),Math.max(physical(0),physical(1)),shelf ? .1 : 1,
+        v => {f.value=normalized(v); change();},physical(.5));
+      if (insertSays[f.type]) value.dataset.tip = insertSays[f.type];
+      inserts.append(h("div.rack-insert",null,enabled,h("span",{text:(j+1)+" · "+types[f.type]}),value,h("small",{text:label}),up,down,
         btn("×","Remove insert "+(j+1),e => {const dlg=e.currentTarget.closest("dialog"); chain.splice(j,1); change(); draw();
           App.Workspace.tell(dlg,"INSERT "+(j+1)+" REMOVED · "+types[f.type].toUpperCase()+" · "+chain.length+" LEFT");})));
     });
@@ -193,7 +207,10 @@
           name.value = c.name = name.value.trim().slice(0,20) || "BUS "+(i+1);
           controls.querySelector('option[value="'+path+'"]').textContent=c.name; change();
         };
-        controls.append(field("Bus name",name),field("Level · %",number("Bus level",Math.round(c.level*100),0,100,1,v => {c.level=v/100; change();},100)));
+        // A fader on the track level's law (the square of the stored value), said in dB; the bottom, -80, is silence.
+        const level = number("Bus level",Math.max(-80,Math.round(400*Math.log10(Math.max(c.level,1e-9)))/10),-80,0,.1,v => {c.level=v <= -80 ? 0 : 10**(v/40); change();},0);
+        level.dataset.tip = "BUS LEVEL · DB · -80 = SILENT";
+        controls.append(field("Bus name",name),field("Level · dB",level));
       }
       controls.append(btn("Scenes…","Capture or morph selected device and mix settings",() => App.Scenes.open(isTrack?i:8+i)));
       const split=c.split;

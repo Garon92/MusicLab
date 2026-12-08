@@ -24,7 +24,7 @@
   function parse(buffer) {
     const data = buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer);
     let pos = 0, limit = data.length;
-    const need = (n) => { if (n < 0 || pos + n > limit) fail("Incomplete MIDI file or invalid event length."); };
+    const need = (n) => { if (n < 0 || pos + n > limit) fail("The MIDI file is cut short or damaged."); };
     const byte = () => { need(1); return data[pos++]; };
     const word = () => (byte() * 256 + byte());
     const long = () => (word() * 65536 + word());
@@ -39,12 +39,12 @@
       fail("Invalid MIDI variable-length value.");
     };
     const datum = () => { const b = byte(); if (b >= 128) fail("Invalid MIDI event data."); return b; };
-    if (data.length < 14 || tag() !== "MThd") fail("Choose a Standard MIDI File (.mid or .midi).");
+    if (data.length < 14 || tag() !== "MThd") fail("Not a Standard MIDI File.");
     const header = long();
     if (header < 6) fail("Invalid MIDI header.");
     need(header);
     const format = word(), count = word(), division = word();
-    if (format !== 0 && format !== 1) fail("Only simultaneous SMF formats 0 and 1 can be imported.");
+    if (format !== 0 && format !== 1) fail(format === 2 ? "A format 2 MIDI file holds separate sequences: only formats 0 and 1 import." : "Unknown MIDI file format " + format + ".");
     if (!count || (format === 0 && count !== 1)) fail("Invalid number of MIDI tracks.");
     const frames = 256 - (division >> 8);
     if (!division || ((division & 0x8000) && (!(division & 255) || ![24, 25, 29, 30].includes(frames)))) fail("Invalid MIDI time division.");
@@ -189,9 +189,20 @@
         if(at>0 && at<=65536 && cue)byStep.set(at,{at,...cue});}
       return [...byStep.values()].sort((a,b)=>a.at-b.at);
     }
-    P.arrangement.tempo=markers(file.tempos,x=>({bpm:App.clamp(6e7/x,40,300),ramp:false}));
+    P.arrangement.tempo=markers(file.tempos,x=>({bpm:App.clamp(Math.round(6e7/x*1000)/1000,40,300),ramp:false}));
     P.arrangement.meters=markers(file.signatures,x=>{const sig=App.SIGS.findIndex(v=>v[0]===x[0] && v[1]===x[1]);return sig>=0?{sig}:null;});
-    return { P, stepPerTick };
+    // A step's place in the file's own bars, by its own meters (4/4 until the first): what the program that wrote it calls
+    // its bars. The summary counts in them, and a meter change is said at its bar.
+    const meterSteps = [...file.signatures].sort((a, b) => a.tick - b.tick).map(e => ({ at: e.tick * stepPerTick, per: 16 * e.value[0] / e.value[1] }));
+    const barAt = (step) => { let bar = 0, from = 0, per = 16; for (const m of meterSteps) { if (m.at >= step) break; bar += (m.at - from) / per; from = m.at; per = m.per; } return bar + (step - from) / per; };
+    // Changes the console cannot hold are said, not dropped unsaid: a tempo past its range plays at the edge of it, and a
+    // meter it has no bars for is left out, its bars running on in the meter before.
+    const wild = file.tempos.filter(e => e.tick > 0 && (6e7 / e.value < 39.999 || 6e7 / e.value > 300.001)).length;
+    if (wild) warnings.push(wild + " tempo change" + (wild === 1 ? "" : "s") + " held to the console range 40–300 BPM.");
+    const changes = [...new Set(file.signatures.filter(e => e.tick > 0 && !App.SIGS.some(v => v[0] === e.value[0] && v[1] === e.value[1]))
+      .map(e => e.value.join("/") + " at bar " + (Math.round(barAt(e.tick * stepPerTick)) + 1)))];
+    if (changes.length) warnings.push("Meter change" + (changes.length === 1 ? " " : "s ") + changes.join(", ") + " left out: no console meter, the bars run on in the meter before.");
+    return { P, stepPerTick, barAt };
   }
 
   function assign(parts) {
@@ -386,7 +397,7 @@
 
   function read(arrayBuffer, filename) {
     const file = parse(arrayBuffer), warnings = [];
-    const { P, stepPerTick } = configure(file, filename, warnings);
+    const { P, stepPerTick, barAt } = configure(file, filename, warnings);
     const spb = App.spb(P), maxBars = App.maxBars(P), maxTimeline = 32 * maxBars * spb;
     const parts = assign(file.parts);
     let maxEnd = Math.max(1, Math.round(file.duration * stepPerTick));
@@ -536,7 +547,11 @@
     }
     P.song = P.chain.length > 1 || metered ? 1 : 0;
     P.sel.p = P.chain[P.arrangement.slots.findIndex(slot => !slot?.rest)] ?? P.chain[0];
-    if (file.parts.length > parts.length) warnings.push(file.parts.length + " MIDI parts share " + parts.length + " console tracks.");
+    if (file.parts.length > parts.length) {
+      // Which parts went into a track that is named after another one.
+      const shared = parts.flatMap(track => track.parts.slice(1).map(part => (part.name ? part.name + " (ch " : "Ch ") + (part.ch + 1) + (part.name ? ")" : "") + " › " + App.pad2(track.index + 1) + " " + P.tracks[track.index].name));
+      warnings.push(file.parts.length + " MIDI parts share " + parts.length + " console tracks: " + shared.slice(0, 6).join(", ") + (shared.length > 6 ? " and " + (shared.length - 6) + " more" : "") + ".");
+    }
     if (pitched.size) warnings.push(pitched.size + " non-kit drum pitch" + (pitched.size === 1 ? "" : "es") + " mapped to the closest pads.");
     if (quantized) warnings.push(quantized + " note" + (quantized === 1 ? "" : "s") + " adjusted to the available note length or microtiming range.");
     if (soft) warnings.push("Very soft velocities raised to the minimum playable level.");
@@ -544,14 +559,16 @@
     if (lanes.length) warnings.push(lanes.length + " controller lane" + (lanes.length === 1 ? "" : "s") + " mapped to the sixteenth-note automation grid.");
     if (file.expression) warnings.push("Other controllers, pitch bend and aftertouch are not represented.");
     if (plan.cuts) warnings.push("Held notes crossing pattern boundaries retrigger at the boundary.");
-    if (plan.covered < originalBars) warnings.push("Imported the first " + plan.covered + " of " + originalBars + " bars (8 unique patterns, 32 chain entries maximum).");
+    // Bars are counted as the file counts them, in its own meters, up to where its music ends.
+    const fileBars = (step) => Math.max(1, Math.ceil(barAt(Math.min(step, maxEnd)) - 1e-6));
+    if (plan.covered < originalBars) warnings.push("Imported the first " + fileBars(plan.covered * spb) + " of " + fileBars(maxEnd) + " bars (8 unique patterns, 32 chain entries maximum).");
     if (truncatedClips) warnings.push("Dense clips exceed the 4,000-note limit. " + truncatedClips + " note events omitted from unique patterns.");
     const count = (n, singular) => n + " " + singular + (n === 1 ? "" : "s");
     const mapping = [false, true].flatMap(kit => {
       const ch = [...new Set(file.parts.filter(p => (p.ch === 9) === kit).map(p => p.ch + 1))].sort((a, b) => a - b);
       return ch.length ? ["Ch " + ch.join(", ") + " › " + (kit ? "kit" : "synth")] : [];
     });
-    const summary = [count(parts.length, "track") + " · " + count(plan.covered, "bar") + " · " + count(seen.size, "pattern"),
+    const summary = [count(parts.length, "track") + " · " + count(fileBars(plan.covered * spb), "bar") + " · " + count(seen.size, "pattern"),
       ...(mapping.length ? [mapping.join(" · ")] : []), ...warnings].join("\n");
     return { project: App.sanitize(P), summary };
   }

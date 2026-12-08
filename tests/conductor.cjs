@@ -22,7 +22,7 @@ module.exports=async function conductor(main){
     await dlg.getByRole("button",{name:"Slot 03, pattern C"}).click({modifiers:["Shift"]});
     await dlg.getByLabel("Section name").fill("Chorus");await dlg.getByRole("button",{name:"Name range"}).click();
     await dlg.getByLabel("Insert position").selectOption("before");await dlg.getByLabel("Empty · bars").fill("4");
-    await dlg.getByRole("button",{name:"Insert space"}).click();await dlg.getByRole("button",{name:"Apply arrangement"}).click();
+    await dlg.getByRole("button",{name:"Insert empty bars"}).click();await dlg.getByRole("button",{name:"Apply arrangement"}).click();
     const shifted=await page.evaluate(()=>{
       const P=App.P;return [P.chain,P.arrangement.slots[1].steps,P.arrangement.sections[0],P.audio.regions.map(r=>[r.name,r.at,r.len,r.takes[0].offset]),
         App.Harmony.state(P,1,80)?.chord.root,App.Harmony.state(P,1,32),P.performance.take.events.find(e=>e.t===1&&e.p===1)?.at,P.tracks[1].automation[1].pan.points.length];
@@ -64,6 +64,38 @@ module.exports=async function conductor(main){
     assert.deepEqual(result.midiMeters,[[16,0],[24,2]]);assert.ok(Math.abs(result.midiEnd-(result.time+2))<.0001);
     assert.equal(result.portable,true);assert.ok(result.rms>.002 && Number.isFinite(result.rms));
     assert.equal(result.attacks.length,3);assert.ok(Math.abs(result.attacks[1]-result.time)<.016);assert.ok(Math.abs(result.attacks[2]-result.time-2)<.016);
+    // The arrangement says what each edit of its draft did, a tab opens with nothing said of another, and a tempo or
+    // meter change is deleted only once it is picked in its list: until then Delete says so.
+    {
+      await page.evaluate(()=>{const P=App.P;P.chain=[0,1];P.song=1;P.arrangement.slots=[null,null];P.arrangement.sections=[];P.arrangement.tempo=[{at:16,bpm:90,ramp:false}];P.arrangement.meters=[];App.commit();App.refresh();});
+      // The timeline writes what each tempo change sets beside its mark.
+      const drawn=await page.evaluate(async()=>{
+        const seen=[],fill=CanvasRenderingContext2D.prototype.fillText;CanvasRenderingContext2D.prototype.fillText=function(t,...a){seen.push(String(t));return fill.call(this,t,...a);};
+        App.Song.open("conductor");await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+        CanvasRenderingContext2D.prototype.fillText=fill;document.querySelector("dialog[open]").close();return seen;
+      });
+      assert.ok(drawn.includes("90 BPM"),"the tempo change reads on the timeline: "+drawn.join("|"));
+      await arrange();
+      const status=()=>dlg.locator("output.arr-status").first().textContent(), off=name=>dlg.getByRole("button",{name,exact:true}).getAttribute("aria-disabled");
+      await dlg.getByRole("button",{name:"Slot 02, pattern B"}).click();
+      await dlg.getByRole("button",{name:"Insert pattern C"}).click();
+      assert.equal(await status(),"Pattern C inserted at slot 03 · Apply arrangement keeps it");
+      await dlg.getByRole("button",{name:"Earlier",exact:true}).click();
+      assert.equal(await status(),"Slot 03 moved earlier · Apply arrangement keeps it");
+      await dlg.getByRole("button",{name:"Remove",exact:true}).click();
+      assert.equal(await status(),"Slot 02 removed · Apply arrangement keeps it");
+      await dlg.getByRole("button",{name:"Tempo & meter"}).click();
+      assert.equal(await status(),"","another tab says nothing of the last one's edit");
+      assert.equal(await off("Delete tempo"),"true","a tempo change is listed but none is picked");
+      assert.equal(await dlg.getByRole("button",{name:"Delete tempo"}).getAttribute("data-why"),"NO TEMPO CHANGE PICKED · CLICK ONE IN THE LIST");
+      assert.equal(await dlg.getByRole("button",{name:"Delete meter"}).getAttribute("data-why"),"NO METER CHANGE YET · SET ONE ABOVE");
+      await dlg.getByLabel("Tempo changes").selectOption({index:0});
+      assert.equal(await off("Delete tempo"),null,"picked, it can go");
+      await dlg.getByRole("button",{name:"Delete tempo"}).click();
+      assert.equal(await status(),"Tempo change at bar 2 deleted · Apply arrangement keeps it");
+      await dlg.getByRole("button",{name:"Apply arrangement"}).click();
+      assert.deepEqual(await page.evaluate(()=>[App.P.chain,App.P.arrangement.tempo]),[[0,1],[]]);
+    }
     assert.deepEqual(errors,[]);
     console.log("Arrangement · 4-bar ripple, split audio and takes · 4/4 → 2/4 → 4/4 · tempo ramp WAV "+result.time.toFixed(4)+" s, RMS "+result.rms.toFixed(4));
   }finally{await ctx.close();}

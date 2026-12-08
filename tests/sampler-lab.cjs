@@ -100,6 +100,49 @@ module.exports=async function samplerLab(reference) {
     assert.equal(await other.evaluate(()=>App.P.tracks[6].smp.mode),3);
     assert.deepEqual(await other.evaluate(()=>App.P.tracks[1].clips[3].map(n=>n.n)),[57,62,64]);
     assert.deepEqual(errors,[]);
+    // What a sampler or a pad shows does what it says. A sample pad's DECAY is the time to fall 60 dB up to the top of its
+    // range: from 3.90 S it used to play to the end, 15 dB louder at 1 s than 3.89 S; only 4.00 S does that now. A value
+    // with nothing to act on reads idle and says why: the release of a 1-shot sampler (measured: it changes nothing),
+    // 1-SHOT under LOOP, LOOP in slices, and a pad's silent tone, silent noise or a sweep of 0.
+    const truth=await p.evaluate(async()=>{
+      const sr=48000,b=new AudioBuffer({length:2*sr,sampleRate:sr,numberOfChannels:1}),d=b.getChannelData(0);
+      for(let i=0;i<d.length;i++)d[i]=.5*Math.sin(2*Math.PI*440*i/sr);
+      App.samples.set("truthsine01",{id:"truthsine01",name:"SINE",buffer:b,peak:.5,peaks:new Float32Array(2)});
+      const render=async(P,ti,note,dur,sec)=>{
+        const ctx=new OfflineAudioContext(2,Math.ceil(sec*sr),sr),E=App.Engine(ctx,()=>P,{offline:true,stems:[{type:"track",index:ti,point:"post"}]});
+        E.syncAll();E.play(ti,note,1,.1,dur);return (await ctx.startRendering()).getChannelData(0);
+      };
+      const rms=(x,a,z)=>{let q=0;for(let i=Math.round(a*sr);i<Math.round(z*sr);i++)q+=x[i]*x[i];return Math.sqrt(q/((z-a)*sr));};
+      const pad=async dec=>{const P=App.newProject();Object.assign(P.tracks[0].kit.pads[0],{src:1,id:"truthsine01",pit:0,dec});
+        const x=await render(P,0,36,null,2.3);return 20*Math.log10(rms(x,1.1,1.12)/rms(x,.105,.125));};
+      const shot=async(o)=>{const P=App.newProject();Object.assign(P.tracks[6].smp,{id:"truthsine01",root:69,aa:.001},o);return render(P,6,69,.3,2.5);};
+      const diff=(a,c)=>{let e=0,r=0;for(let i=0;i<a.length;i++){e+=(a[i]-c[i])**2;r+=a[i]*a[i];}return 10*Math.log10(e/r+1e-30);};
+      const one=diff(await shot({shot:1,ar:.005}),await shot({shot:1,ar:3})),held=diff(await shot({shot:0,ar:.005}),await shot({shot:0,ar:3}));
+      const look=()=>[...document.querySelectorAll("#dv .pm.idle")].map(e=>e.getAttribute("aria-label").split(" · ")[0]);
+      const S=App.P.tracks[7];S.kind="smp";Object.assign(S.smp,{id:"truthsine01",mode:0,shot:1,loop:0,fenv:1,ldest:2});App.select(7,0);App.Dv.build();const oneShot=look();
+      S.smp.loop=1;App.Dv.build();const looped=look();S.smp.mode=1;App.Dv.build();const sliced=look();
+      App.P.tracks[0].kit.pads.splice(0,8,...Array.from({length:8},(_,i)=>App.newPad(i)));App.select(0,0);
+      const pads={};for(const k of [0,2,7]){App.P.sel.pad=k;App.Dv.build();pads[App.P.tracks[0].kit.pads[k].name]=look();}
+      // An empty sampler and a SAMPLE pad with no audio: every value that waits for audio is dim and says where it comes from.
+      const why=()=>document.querySelector("#dv .pm.idle")?._idle||"",name=(dc,k)=>dc[k].name.split(" · ")[0];
+      Object.assign(S.smp,{id:"",mode:0});App.select(7,0);App.Dv.build();const bare={idle:look(),why:why()};
+      Object.assign(S.smp,{mode:3,zones:[]});App.Dv.build();const zoneless=why();S.smp.mode=0;
+      App.P.tracks[0].kit.pads[1]={...App.newPad(1),src:1,id:""};App.select(0,0);App.P.sel.pad=1;App.Dv.build();
+      const silent={idle:look(),why:why(),want:["st","en","pit","dec","rev","pan","drive","lvl"].map(k=>name(App.DEF.pad,k))};
+      const empty={bare,zoneless,silent,want:["st","en","root","tune","slices","shot","loop","rev","cut","ar","ldep"].map(k=>name(App.DEF.smp,k)),keep:[name(App.DEF.smp,"mode"),name(App.DEF.trk,"dly")]};
+      return {decay:{"3.89":await pad(3.89),"3.95":await pad(3.95),"4.00":await pad(4)},one,held,oneShot,looped,sliced,pads,empty};
+    });
+    assert.ok(Math.abs(truth.decay["3.95"]-truth.decay["3.89"])<1.5 && truth.decay["3.95"]<-10 && Math.abs(truth.decay["4.00"])<.5,"sample pad DECAY: "+JSON.stringify(truth.decay));
+    assert.ok(truth.one<-100 && truth.held>-20,"1-shot release: "+truth.one.toFixed(1)+" / "+truth.held.toFixed(1)+" dB");
+    assert.ok(truth.oneShot.includes("AMP ENV RELEASE") && truth.oneShot.includes("FILTER ENV RELEASE") && !truth.oneShot.includes("ONE-SHOT"),JSON.stringify(truth.oneShot));
+    assert.ok(truth.looped.includes("ONE-SHOT") && !truth.looped.includes("AMP ENV RELEASE"),JSON.stringify(truth.looped));
+    assert.ok(truth.sliced.includes("LOOP REGION WHILE NOTE IS HELD") && truth.sliced.includes("AMP ENV RELEASE") && !truth.sliced.includes("ONE-SHOT"),JSON.stringify(truth.sliced));
+    assert.deepEqual(truth.pads,{KICK:[],CLAP:["TONE WAVEFORM","TONE PITCH","PITCH SWEEP DOWN FROM","PITCH SWEEP TIME","DECAY"],BLIP:["PITCH SWEEP TIME","NOISE COLOR","NOISE DECAY","NOISE RETRIGGERS"]});
+    const {bare,zoneless,silent,want,keep}=truth.empty;
+    assert.ok(want.every(k=>bare.idle.includes(k)) && keep.every(k=>!bare.idle.includes(k)) && /^NO SAMPLE YET.*LOAD…/.test(bare.why),JSON.stringify(truth.empty));
+    assert.ok(/^NO ZONES YET.*ZONES…/.test(zoneless) && /^NO AUDIO ON THIS PAD YET/.test(silent.why),JSON.stringify(truth.empty));
+    assert.deepEqual(silent.idle,silent.want);
+    assert.deepEqual(errors,[]);
     console.log("Sampler lab · transcript "+pitch.join("/")+" · grain RMS "+grain.rms.toFixed(4)+" peak "+grain.peak.toFixed(3)+" · scan "+shift.map(Math.round).join("/")+" Hz · zones "+response.join("/")+" Hz · portable project");
   }finally{await other?.close();await p.close();}
 };

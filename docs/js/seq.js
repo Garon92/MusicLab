@@ -389,7 +389,7 @@
     const lag=stems?.length ? 0 : 2*App.compLagFrames(sr); // compressor and limiter on the master; stems are taken before them
     // The render ends when the sound does: reverb, then the delay line ringing down 60 dB, then the longest release in use.
     const echo=P.fx.mixDelay>0 || P.tracks.some(t=>t.dly>0 || t.automation.some(l=>l.dly?.points?.length)) ? (()=>{
-      const dt=clamp([0.125,1/6,0.25,1/3,0.375,0.5,2/3,0.75,1,2][P.fx.dtime]*60/P.bpm,.01,2.4);
+      const dt=clamp([0.125,1/6,0.25,1/3,0.375,0.5,2/3,0.75,1,2][P.fx.dtime]*60/P.bpm,.01,3);
       return P.fx.dfb>0.001 ? 2*dt*Math.log(.001)/Math.log(P.fx.dfb) : 2*dt;
     })() : 0;
     const release=1.5*Math.max(0,...P.tracks.map(t=>t.kind!=="kit" && t.clips.some(c=>c.length) ? t[t.kind].ar||0 : 0));

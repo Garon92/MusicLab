@@ -84,6 +84,28 @@ module.exports=async function scenesEq(reference) {
     assert.ok(result.mid===0 && result.stored===-1 && result.peak>.02 && result.peak<1,"Cued scene round-trip and clean audio "+JSON.stringify(result));
     assert.ok(result.first[0]>result.first[1]*3 && result.last[1]>result.last[0]*8 && result.last[1]>.01,"One-bar audio-clock morph reaches right channel");
     assert.ok(Math.abs(20*Math.log10(result.eq[1]/result.eq[0])+12)<.4,"Offline EQ measures the requested cut");
+    // A cue's place reads as bar.beat.step, and every scene action says what it did: where a cue landed, which cue went,
+    // and the cues a deleted scene takes with it. The Track EQ names its track as a track.
+    {
+      await page.getByRole("button",{name:"SCENES…"}).click();d=page.getByRole("dialog",{name:"Setting scenes"});
+      const said=()=>d.locator("output.scene-status").textContent();
+      await d.getByLabel("Setting scene").selectOption({label:"Chorus"});
+      await d.getByLabel("Morph length").selectOption("2");await d.getByLabel("Cue bar").fill("3");
+      await d.getByRole("button",{name:"Add song cue"}).click();
+      assert.equal(await said(),"Chorus cued at bar 3 · morph over 2 bars");
+      assert.deepEqual(await d.locator(".scene-cue span:first-child").allTextContents(),["BAR 2.1.1","BAR 3.1.1"]);
+      await d.getByRole("button",{name:"Remove scene cue"}).last().click();
+      assert.equal(await said(),"Cue of Chorus at bar 3.1.1 removed");
+      await d.getByRole("button",{name:"Delete",exact:true}).click();
+      assert.equal(await said(),"Deleted Chorus and its 1 cue · undo brings it back");
+      assert.deepEqual(await page.evaluate(()=>[App.P.scenes.items.length,App.P.scenes.cues.length]),[0,0]);
+      await d.getByRole("button",{name:"Close"}).click();
+      await page.evaluate(()=>App.doUndo(-1));
+      assert.deepEqual(await page.evaluate(()=>[App.P.scenes.items.length,App.P.scenes.cues.length]),[1,1],"undo brings the scene back with its cue");
+      await page.getByRole("button",{name:"TRACK EQ…"}).click();
+      assert.equal(await page.getByRole("dialog",{name:"Track EQ"}).locator("label.rack-field",{has:page.getByLabel("EQ track")}).locator("span").first().textContent(),"Track");
+      await page.getByRole("dialog",{name:"Track EQ"}).getByRole("button",{name:"Close"}).click();
+    }
     assert.deepEqual(errors,[]);
     console.log("Scenes + EQ · matched A/B "+(20*Math.log10(wet/dry)).toFixed(2)+" dB · exported cut "+(20*Math.log10(result.eq[1]/result.eq[0])).toFixed(2)+" dB · scene peak "+result.peak.toFixed(3));
   }finally{await page.close();}

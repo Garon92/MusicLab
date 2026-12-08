@@ -116,6 +116,8 @@
       // Tap counts only while a capture from keys and pads runs: before that it says what to press.
       const mic=(taps?.source ?? src.value)==="mic";
       App.UI.able(pad,!!taps && !mic,mic?"THE MICROPHONE HEARS THE CLAPS · TAP IS FOR KEYS AND PADS":"PRESS CAPTURE GROOVE FIRST · THEN EACH TAP IS ONE HIT");
+      // A groove is blended from a template: until there is one, Apply says where one comes from.
+      App.UI.able(apply,G.slots.some(Boolean),"NO TEMPLATE YET · PRESS FROM CLIP OR CAPTURE GROOVE");
       tiles.replaceChildren(...G.slots.map((s,i)=>{
         const ms=s?Math.round(15000/P.bpm*s.off):null;
         return h("span",{text:ms==null?"·":(ms>0?"+":"")+ms,tip:"Step "+(i+1)+(s?" · "+ms+" ms · velocity "+Math.round(s.v*127):" · unused")});
@@ -158,7 +160,7 @@
     body.append(h("h2",{text:"Groove & note timing"}),h("div.pf-line",null,field("Live recording",quant),field("Target",scope)),
       h("div.pf-line",null,field("Offset · ms",ms),btn("Set timing","Set the selected target to a signed offset from the grid",()=>{
         if(!ms.reportValidity())return;const notes=targets();notes.forEach(nt=>setOff(nt,+ms.value*P.bpm/15000));changed("Timing set",notes.length);})),
-      h("div.pf-line",null,field("Template cycle",length),btn("Extract clip","Read timing and accents from the active clip",()=>store(clip,P.tracks[t].name+" / "+App.PATS[p],+length.value))),
+      h("div.pf-line",null,field("Template cycle",length),btn("From clip","Take the template's timing and accents from the active clip",()=>store(clip,P.tracks[t].name+" / "+App.PATS[p],+length.value))),
       h("div.pf-line",null,field("Capture input",src),rec,pad,count),h("div.pf-line",null,name,tiles),
       h("div.pf-line",null,field("Strength",strength),amt,field("Accents",useVel),apply),status,
       h("p.dlg-tip",{text:"TIMING AND ACCENTS OFF THE GRID · FROM A CLIP, TAPS OR CLAPS, BLENDED IN"}));

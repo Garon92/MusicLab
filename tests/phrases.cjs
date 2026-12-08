@@ -76,6 +76,19 @@ module.exports = async function checkPhrases(caller) {
       assert.equal(overflows,false,"Phrase dialog and editor fit at "+width+"×"+height);
       await page.keyboard.press("Escape"); await dialog.waitFor({state:"detached"});
     }
+    // The scope names the clip or the pattern it edits (the dialog's own title line is hidden by its frame), Cancel says
+    // what it does, and Apply says what was done, to what, and the length it left.
+    {
+      await page.setViewportSize({width:1100,height:620});
+      await page.evaluate(()=>{App.select(2,0);App.refresh();});
+      await open();
+      assert.deepEqual(await dialog.getByLabel("Scope",{exact:true}).evaluate(s=>[...s.options].map(o=>o.textContent)),["Clip 03 LEAD / A","Pattern A · all tracks"]);
+      assert.equal(await dialog.getByRole("button",{name:"Cancel"}).getAttribute("data-tip"),"Close without changing anything");
+      const bars=await page.evaluate(()=>App.P.pats[0].bars);
+      await choose("Total copies",2); await apply();
+      assert.equal(await page.locator(".st-m").textContent(),"REPEAT A RANGE · 03 LEAD / A · "+bars+" › "+bars*2+" BARS · UNDO REVERTS");
+      await undo();
+    }
     assert.deepEqual(errors,[]);
   } finally { await context.close(); }
 };

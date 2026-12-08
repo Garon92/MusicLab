@@ -287,7 +287,11 @@
       if (ok && v && v !== String(text).trim()) done(v); // unchanged text is not an edit: no rounding, no undo step
       if (restore && keyboard && target.isConnected) target.focus?.({preventScroll:true});
     };
-    inp.onkeydown = (e) => { e.stopPropagation(); if (e.key === "Enter") close(true, true); else if (e.key === "Escape") close(false, true); };
+    // Ctrl/Cmd S and O go on to the console's Save and Open, with what was typed committed first, as leaving the field does.
+    inp.onkeydown = (e) => {
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && /^[so]$/i.test(e.key)) return close(true, true);
+      e.stopPropagation(); if (e.key === "Enter") close(true, true); else if (e.key === "Escape") close(false, true);
+    };
     inp.onblur = () => close(true);
   };
 
@@ -429,8 +433,10 @@
     fileDone();
     const files = [...e.dataTransfer.files];
     if (t) t._drop.file(files, e, t);
-    // With an editor open, a file dropped beside every target would land on the track hidden behind it.
+    // With an editor open, a file dropped beside every target would land on the track hidden behind it: it lands nowhere,
+    // and the line says so.
     else if (!document.querySelector("dialog[open]") || files.some((f) => /\.(json|midi?)$/i.test(f.name))) App.dropFiles(files, null);
+    else if (!App.Kids?.active) UI.msg("NOTHING LOADED · WITH A DIALOG OPEN, DROP AUDIO ON AN OUTLINED TARGET");
   });
 
   /* ── the value control ────────────────────────────────────────── */

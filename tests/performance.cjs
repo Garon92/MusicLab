@@ -27,7 +27,7 @@ module.exports=async function checkPerformance(reference){
     await page.getByRole("button",{name:"GROOVE…",exact:true}).click();
     let d=page.getByRole("dialog");
     await d.getByLabel("Live recording timing").selectOption("off");
-    await d.getByRole("button",{name:"Extract clip",exact:true}).click();
+    await d.getByRole("button",{name:"From clip",exact:true}).click();
     assert.ok(await page.evaluate(()=>Math.abs(App.P.groove.slots[1].off-.21)<.001));
     await d.getByLabel("Note offset in milliseconds").fill("-12");await d.getByRole("button",{name:"Set timing"}).click();
     await d.getByLabel("Groove strength").fill("50");await d.getByRole("button",{name:"Apply groove"}).click();

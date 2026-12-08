@@ -442,7 +442,8 @@ module.exports = async function consoleKit(page) {
     for (let i = 0; i < 30; i++) { await page.keyboard.press(TAB); assert.ok(await inDialog(), "Tab stays in the dialog"); }
     for (let i = 0; i < 30; i++) { await page.keyboard.press("Shift+" + TAB); assert.ok(await inDialog(), "Shift Tab stays in the dialog"); }
     await page.keyboard.press("Escape");
-    await page.waitForFunction(() => !document.querySelector("dialog[open]"));
+    // The focus comes back in the dialog's close event, a task after it stops being open: wait for that, not the attribute.
+    await page.waitForFunction(() => !document.querySelector("dialog.console-dialog"));
     assert.equal(await focused(), "BATCH EDIT…", "closing gives the focus back");
     await page.keyboard.press(TAB);
     assert.deepEqual([await focused(), await state(() => document.querySelector(".st-h").textContent)], ["PHRASE…", await state(() => [...document.querySelectorAll("#mx button")].find((b) => /PHRASE/.test(b.textContent)).dataset.tip)], "the status line follows the keyboard's focus");
@@ -476,6 +477,54 @@ module.exports = async function consoleKit(page) {
     assert.match(await page.locator("dialog[open]").getAttribute("data-st"), /LOOP · STEPS NOW SETS 03\/C/);
     await close();
     await state(() => { App.P.performance.loops[2][2] = 0; App.commit(); });
+  }
+
+  /* ── one word for one thing: a lane is named alike in every editor that draws it, the chord dialog is the chord track
+     its lamp and messages speak of, a list of passes is called what it holds, and a lamp says one track in the singular ── */
+  await close();
+  {
+    const top = () => page.locator("dialog[open]").last();
+    const open = async fn => { await close(); await state(fn); await top().waitFor(); return top(); };
+    const options = (label) => top().getByLabel(label, { exact: true }).evaluate((s) => [...s.options].map((o) => o.textContent));
+    assert.deepEqual(await state(() => ["vol", "filter", "cutoff"].map((k) => App.Automation.label(k))), ["Level", "Low-pass", "Voice cutoff"]);
+    // A track is numbered as its name shows it, a type's three letters are spelled out, and no hint only repeats a name.
+    assert.match(await state(() => document.querySelectorAll("#mx .mx-n")[1].dataset.tip), /^TRACK 02 · /);
+    assert.ok(await state(() => [...document.querySelectorAll("#mx .mx-k")].every((k, i) => k.textContent + " " + k.dataset.tip.split(" · ")[0] === { syn: "SYN SYNTH", kit: "DRM DRUMS", smp: "SMP SAMPLER" }[App.P.tracks[i].kind])), "each type's letters are spelled out in its hint");
+    assert.match(await state(() => [...document.querySelectorAll("#sg [data-tip]")].map((e) => e.dataset.tip).find((t) => t.startsWith("SPECTROGRAM"))), /^SPECTROGRAM · FREQUENCY UP, TIME ACROSS/);
+    await open(() => App.Operations.open());
+    await top().getByRole("button", { name: "Clean up", exact: true }).click();
+    await top().getByLabel("Operation", { exact: true }).selectOption("clear");
+    await top().getByLabel("Material", { exact: true }).selectOption("curves");
+    assert.deepEqual((await options("Automation lane")).slice(1, 7), ["Level", "Pan", "Low-pass", "Delay send", "Reverb send", "Voice cutoff"], "batch edit names each lane as the editor does");
+    await state(() => { const P = App.P; P.harmony.chords = [{ root: 0, type: "maj", bars: 1 }, { root: 7, type: "min", bars: 2 }]; P.harmony.follow = P.harmony.follow.map((_, i) => (i === 1 ? "root" : "off")); App.commit(); App.refresh(); });
+    await open(() => App.Harmony.open());
+    assert.equal(await top().getAttribute("aria-label"), "Chord track");
+    assert.deepEqual((await options("Chord progression")).map((t) => t.replace(/\s+/g, " ")), ["BAR 01 C maj 1 bar", "BAR 02 G min 2 bars"]);
+    assert.equal(await top().locator(".pf-line output").first().textContent(), "3 bars", "the progression is as long as three bars");
+    await top().getByRole("button", { name: "Remove", exact: true }).click();
+    assert.equal(await top().locator(".dlg-body > output").last().textContent(), "C maj removed · Apply chords keeps it");
+    await close();
+    assert.match(await state(() => document.querySelector('[data-has="chords"]').dataset.note), /^TRACK 02 FOLLOWS THE CHORD TRACK: ITS NOTES ARE MOVED/);
+    await state(() => { App.P.harmony.chords = []; App.P.harmony.follow.fill("off"); App.P.groove.slots = []; App.P.groove.name = ""; App.commit(); App.refresh(); });
+    await open(() => App.Groove.open());
+    const apply = top().getByRole("button", { name: "Apply groove", exact: true });
+    assert.deepEqual([await apply.getAttribute("aria-disabled"), await apply.getAttribute("data-why")], ["true", "NO TEMPLATE YET · PRESS FROM CLIP OR CAPTURE GROOVE"]);
+    await state(() => { App.P.tracks[App.P.sel.t].clips[App.P.sel.p] = [{ s: 0, n: 60, l: 1, v: .9, p: 1 }]; App.commit(); });
+    await open(() => App.Groove.open());
+    await top().getByRole("button", { name: "From clip", exact: true }).click();
+    assert.equal(await top().getByRole("button", { name: "Apply groove", exact: true }).getAttribute("aria-disabled"), null, "a template makes it usable");
+    await open(() => App.Rules.open());
+    assert.equal(await top().locator("label.tool-field", { has: page.getByLabel("Heard pass") }).evaluate((l) => l.firstChild.textContent), "Heard pass");
+    assert.deepEqual(await options("Rule target"), ["0 selected notes", "All 1 note of the clip"]);
+    await close();
+    // A cycle's step field says what a step holds, with an example; its hint is no longer replaced by a shorter one.
+    const was = await state(() => [App.P.sel.t, App.P.sel.p]);
+    await state(() => App.select(App.P.tracks.findIndex((t) => t.kind === "syn"), App.P.sel.p));
+    await open(() => App.Cycles.open());
+    assert.equal(await top().getByLabel("Pitch steps", { exact: true }).getAttribute("data-tip"), "Note names or MIDI keys, as C4 D#4 or 60 · a dash is a rest · space between · for example C3 E3 G3 -");
+    await close();
+    await page.evaluate(([t, p]) => App.select(t, p), was);
+    await state(() => { App.P.tracks[App.P.sel.t].clips[App.P.sel.p] = []; App.P.groove.slots = []; App.P.groove.name = ""; App.commit(); App.refresh(); });
   }
 
   console.log("Console kit · object menus, the MOVE arrows' octave, pattern length, exclusive mute and solo, drags with outlined targets, console lists and number gestures in dialogs, columned menus");

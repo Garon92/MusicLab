@@ -2345,5 +2345,158 @@ module.exports = async function regressions(page) {
     await reset();
   }
 
+  // Files that came in or went out short of something were lost whole, or said nothing of what they left. A project
+  // whose sample was neither in the file nor in this browser (the first console saved such files) would not open, nor
+  // one whose sample would not decode here; saving with a sample gone from this browser refused the whole project, and
+  // the band's backup with it; a band backup opened on the console became a blank project. Of several files dropped,
+  // those past the last pad, a second on a sampler and one that would not decode went unsaid; on an audio lane one bad
+  // file took every other down with it. Pad names lost their accented letters.
+  {
+    const line10 = () => state(() => document.querySelector(".st-m").textContent);
+    const wav10 = (freq) => {
+      const sr = 22050, n = 2205, b = Buffer.alloc(44 + n * 2);
+      b.write("RIFF", 0); b.writeUInt32LE(36 + n * 2, 4); b.write("WAVEfmt ", 8); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22);
+      b.writeUInt32LE(sr, 24); b.writeUInt32LE(sr * 2, 28); b.writeUInt16LE(2, 32); b.writeUInt16LE(16, 34); b.write("data", 36); b.writeUInt32LE(n * 2, 40);
+      for (let i = 0; i < n; i++) b.writeInt16LE(Math.round(9000 * Math.sin(2 * Math.PI * freq * i / sr)), 44 + 2 * i);
+      return b.toString("base64");
+    };
+    const broken10 = Buffer.from("no sound in here, only words".repeat(8)).toString("base64");
+    // What the system does with files dragged in: over the element at the middle of the target, then let go there.
+    const drop10 = (selector, files) => state(({ selector, files }) => {
+      const r = document.querySelector(selector).getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2, dt = new DataTransfer();
+      for (const f of files) dt.items.add(new File([Uint8Array.from(atob(f.b64), c => c.charCodeAt(0))], f.name, { type: "audio/wav" }));
+      const at = document.elementFromPoint(x, y);
+      for (const type of ["dragenter", "dragover", "drop"]) at.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, dataTransfer: dt }));
+    }, { selector, files });
+    const open10 = async (name, text) => {
+      const [chooser] = await Promise.all([page.waitForEvent("filechooser"), state(() => { App.file("open"); })]);
+      await chooser.setFiles({ name, mimeType: "application/json", buffer: Buffer.from(text) });
+    };
+    await page.mouse.click(5, 5);
+    const here10 = await state(() => {
+      const b = new AudioBuffer({ length: 2400, sampleRate: 48000 }); b.getChannelData(0).fill(0.3);
+      App.P.tracks[7].smp.id = App.addBuffer("HERE", b); App.P.name = "BEFORE"; App.commit();
+      return App.P.tracks[7].smp.id;
+    });
+    // A sample that is nowhere, and one in the file that will not decode under an ID this browser keeps for other audio.
+    const holes10 = await state(({ here, broken }) => {
+      const P = App.newProject(); P.name = "HOLES"; P.tracks[1].clips[0] = [{ s: 0, n: 40, l: 2, v: 0.8, p: 1 }];
+      P.tracks[6].smp.id = "gone00000000"; P.tracks[7].smp.id = here;
+      return JSON.stringify({ ...P, samples: [{ id: here, name: "BROKEN", type: "audio/wav", data: broken }] });
+    }, { here: here10, broken: broken10 });
+    await open10("holes.musiclab.json", holes10);
+    await page.waitForSelector("dialog[open] .confirm-action");
+    assert.match(await state(() => document.querySelector("dialog[open] .dlg-facts").textContent), /Missing1 sample is not in the file · 07 SAMPLE A STAYS EMPTY/, "the dialog says what the file lacks");
+    await page.locator("dialog[open] .confirm-action").click();
+    await page.waitForFunction(() => App.P.name === "HOLES");
+    assert.equal(await line10(), "OPENED HOLES · 1 SAMPLE NOT IN THE FILE: 07 SAMPLE A STAYS EMPTY · 1 SAMPLE THIS BROWSER CANNOT DECODE: 08 SAMPLE B STAYS EMPTY", "it opens and says what stays empty");
+    assert.deepEqual(await state((here) => [App.P.tracks[1].clips[0].length, App.P.tracks[7].smp.id !== here, App.samples.has(App.P.tracks[7].smp.id)], here10), [1, true, false],
+      "the notes are there, and the place whose audio would not decode does not play the other audio kept under its ID");
+    // Saved with both samples gone from this browser: the file keeps the notes and the places, and says what it lacks.
+    const [kept10] = await Promise.all([page.waitForEvent("download"), page.keyboard.press("Control+s")]);
+    assert.equal(await line10(), "PROJECT SAVED · " + kept10.suggestedFilename() + " · 0 SAMPLES INCLUDED · 2 SAMPLES MISSING IN THIS BROWSER: 07 SAMPLE A, 08 SAMPLE B STAY EMPTY", "saving goes ahead and says what is missing");
+    const file10 = JSON.parse(require("fs").readFileSync(await kept10.path(), "utf8"));
+    assert.deepEqual([file10.tracks[1].clips[0].length, file10.tracks[6].smp.id, file10.samples.length], [1, "gone00000000", 0], "the file holds the notes and the place");
+    await page.keyboard.press("Control+z");
+    assert.equal(await state(() => App.P.name), "BEFORE", "the project it replaced comes back with undo");
+    // A band backup is not opened as a blank project, nor is a file that is not a project or is cut short.
+    await open10("Pocket Band – záloha.json", JSON.stringify({ ...JSON.parse(holes10), name: "POCKET BAND – ZÁLOHA", samples: [], bandShelf: [{ slot: 0, project: JSON.parse(holes10) }] }));
+    await page.waitForFunction(() => / · NOTHING CHANGED$/.test(document.querySelector(".st-m").textContent));
+    assert.equal(await line10(), "Pocket Band – záloha.json · A POCKET BAND BACKUP · RESTORE IT IN THE BAND: KIDS › PÍSNIČKY › HOLD ZÁLOHA · NOTHING CHANGED");
+    await open10("other.json", '{"hello":1}');
+    await page.waitForFunction(() => document.querySelector(".st-m").textContent === "other.json · NOT A MUSICLAB PROJECT · NOTHING CHANGED");
+    await open10("cut.musiclab.json", holes10.slice(0, 200));
+    await page.waitForFunction(() => document.querySelector(".st-m").textContent === "cut.musiclab.json · DAMAGED OR CUT SHORT · NOTHING CHANGED");
+    assert.ok(await state(() => App.P.name === "BEFORE" && !document.querySelector("dialog[open]")), "and nothing changed");
+    // A project dropped with audio opened alone and left the audio out unsaid: its dialog names it and where audio goes.
+    const json10 = Buffer.from(holes10).toString("base64");
+    await drop10("#mx", [{ name: "holes.musiclab.json", b64: json10 }, { name: "kick.wav", b64: wav10(100) }]);
+    await page.waitForSelector("dialog[open] .confirm-action");
+    assert.match(await state(() => document.querySelector("dialog[open] .dlg-facts").textContent), /Left outkick\.wav · audio goes onto a track, a pad or an audio lane, dropped without a project/);
+    await page.locator("dialog[open]").getByRole("button", { name: "Cancel", exact: true }).click();
+    // Four files on pad 7 of eight: the name keeps its letters (given decomposed, as a Mac writes it), the file that will
+    // not decode and the one past the last pad are said, and the whole drop is one undo step.
+    await state(() => { App.select(0, 0); App.P.sel.pad = 6; App.Dv.build(); });
+    await drop10('#dv .pd[data-note="42"]', [{ name: "Šťastný_bubeník.wav", b64: wav10(220) }, { name: "broken.wav", b64: broken10 }, { name: "hat.v2.wav", b64: wav10(880) }, { name: "late.wav", b64: wav10(440) }]);
+    await page.waitForFunction(() => /UNDO REVERTS$/.test(document.querySelector(".st-m").textContent));
+    assert.equal(await line10(), "2 FILES LOADED ONTO PADS 7 TO 8 OF 01 DRUMS · CANNOT DECODE broken.wav · 1 FILE LEFT OUT · NO PAD AFTER 8 · UNDO REVERTS", "the drop says what did not land and why");
+    assert.deepEqual(await state(() => App.P.tracks[0].kit.pads.slice(6).map(p => p.name)), ["ŠŤASTNÝ", "HAT V2"], "pad names keep their letters");
+    await page.keyboard.press("Control+z");
+    assert.deepEqual(await state(() => App.P.tracks[0].kit.pads.slice(6).map(p => p.name)), ["RIM", "BLIP"], "one undo takes the drop back");
+    // Two files on a sampler: it holds the first, and says the second was left out.
+    await state(() => { App.select(6, 0); });
+    await drop10("#dv .wv", [{ name: "one.wav", b64: wav10(330) }, { name: "two.wav", b64: wav10(660) }]);
+    await page.waitForFunction(() => /UNDO REVERTS$/.test(document.querySelector(".st-m").textContent));
+    assert.equal(await line10(), "ONE LOADED INTO 07 SAMPLE A · 1 FILE LEFT OUT · A SAMPLER HOLDS ONE SOUND · UNDO REVERTS");
+    // On an audio lane the files that decode are placed and the one that does not is named; a file let go beside every
+    // target of an open dialog says it landed nowhere.
+    await state(() => App.AudioStudio.open());
+    const lane10 = () => state(() => App.P.audio.regions.length);
+    const before10 = await lane10();
+    await drop10("canvas.ast-timeline", [{ name: "a.wav", b64: wav10(200) }, { name: "bad.wav", b64: broken10 }, { name: "b.wav", b64: wav10(300) }]);
+    await page.waitForFunction(() => / · UNDO REVERTS$/.test(document.querySelector("dialog[open] .ast-status")?.textContent));
+    assert.match(await state(() => document.querySelector("dialog[open] .ast-status").textContent), /^2 FILES PLACED ON \d\d .+ AT [\d.]+ · CANNOT DECODE bad\.wav · UNDO REVERTS$/);
+    assert.equal(await lane10(), before10 + 2, "the two that decode are on the lane");
+    await drop10("dialog[open] .ast-toolbar", [{ name: "c.wav", b64: wav10(500) }]);
+    assert.equal(await line10(), "NOTHING LOADED · WITH A DIALOG OPEN, DROP AUDIO ON AN OUTLINED TARGET");
+    // Ctrl/Cmd S in a dialog was the browser's Save Page: it saves the project, and the dialog's strip says what it wrote.
+    // An editor holding a draft saves nothing and says what is not applied yet.
+    const [inDialog10] = await Promise.all([page.waitForEvent("download"), page.keyboard.press("Control+s")]);
+    await page.waitForFunction(() => /^PROJECT SAVED · /.test(document.querySelector("dialog[open]")?.dataset.notice || ""));
+    const strip10 = await state(() => document.querySelector("dialog[open]").dataset.notice);
+    assert.ok(strip10.startsWith("PROJECT SAVED · " + inDialog10.suggestedFilename() + " · ") && strip10 === await line10(), strip10);
+    // Ctrl/Cmd O was the browser's Open File: from a dialog too it is the console's Open, which asks before it replaces.
+    const [pick10] = await Promise.all([page.waitForEvent("filechooser"), page.keyboard.press("Control+o")]);
+    await pick10.setFiles({ name: "holes.musiclab.json", mimeType: "application/json", buffer: Buffer.from(holes10) });
+    await page.waitForFunction(() => document.querySelector("dialog[open]")?.getAttribute("aria-label") === "Open project?");
+    await page.locator("dialog[open]").getByRole("button", { name: "Cancel", exact: true }).click();
+    await close();
+    await state(() => App.Harmony.open());
+    await page.locator("dialog[open]").getByRole("button", { name: "Insert", exact: true }).click();
+    let saved10 = 0; const count10 = () => saved10++; page.on("download", count10);
+    await page.keyboard.press("Control+s"); await page.waitForTimeout(400); page.off("download", count10);
+    assert.deepEqual([saved10, await state(() => document.querySelector("dialog[open]").dataset.notice)], [0, "NOTHING SAVED · NOT APPLIED YET: THE CHORDS AND TRACK ASSIGNMENTS · APPLY CHORDS KEEPS THEM · THEN CTRL/CMD S"]);
+    // Nor does Ctrl/Cmd O or a project dropped on it close the editor unapplied: the draft stays, and the strip says so.
+    let picked10 = 0; const chose10 = () => picked10++; page.on("filechooser", chose10);
+    await page.keyboard.press("Control+o");
+    assert.equal(await state(() => document.querySelector("dialog[open]").dataset.notice), "NOTHING OPENED · NOT APPLIED YET: THE CHORDS AND TRACK ASSIGNMENTS · APPLY CHORDS KEEPS THEM · THEN CTRL/CMD O");
+    await drop10("dialog[open] .dlg-buttons", [{ name: "holes.musiclab.json", b64: json10 }]);
+    await page.waitForFunction(() => / NOT OPENED · /.test(document.querySelector("dialog[open]")?.dataset.notice || ""));
+    assert.equal(await state(() => document.querySelector("dialog[open]").dataset.notice), "holes.musiclab.json NOT OPENED · NOT APPLIED YET: THE CHORDS AND TRACK ASSIGNMENTS · APPLY CHORDS KEEPS THEM · THEN OPEN IT AGAIN");
+    await page.waitForTimeout(400); page.off("filechooser", chose10);
+    assert.deepEqual([picked10, await state(() => document.querySelector("dialog[open]")?.dirty?.())], [0, "THE CHORDS AND TRACK ASSIGNMENTS · APPLY CHORDS KEEPS THEM"], "the editor and its draft stay");
+    await close();
+    // Ctrl/Cmd S while a value is typed was the browser's too: what was typed is committed, and the file takes it.
+    await page.getByRole("button", { name: "Rename project" }).click();
+    await page.keyboard.type("TYPED NAME");
+    const [typed10] = await Promise.all([page.waitForEvent("download"), page.keyboard.press("Control+s")]);
+    assert.deepEqual([await state(() => App.P.name), /^TYPED.NAME\.musiclab\.json$/.test(typed10.suggestedFilename())], ["TYPED NAME", true]);
+    // The band's backup went nowhere when one recorded voice had gone from the browser, and a backup missing one would not
+    // restore: both go ahead now, and say how many voices stayed behind.
+    const bands10 = await page.context().browser().newContext({ viewport: { width: 1100, height: 620 }, acceptDownloads: true });
+    try {
+      const p = await bands10.newPage();
+      await p.goto(bandAt()); await onDesk(p);
+      await p.evaluate(async () => {
+        const voice = new AudioBuffer({ length: 4800, sampleRate: 48000 }); voice.getChannelData(0).fill(.2);
+        const id = await App.storeBuffer("MY VOICE", voice);
+        App.P.tracks[App.KidsMusic.tracks[3]].smp.id = id; App.commit();
+        const d = App.Kids.dispatch; d("track", 3); d("stamp", 2, 0); d("save"); d("new"); d("track", 4); d("stamp", 4, 4); d("save");
+        App.samples.delete(id);
+        await new Promise((done, fail) => { const r = indexedDB.open("musiclab3"); r.onerror = () => fail(r.error); r.onsuccess = () => { const t = r.result.transaction("smp", "readwrite"); t.objectStore("smp").delete(id); t.oncomplete = () => { r.result.close(); done(); }; }; });
+      });
+      const [backup10, said10] = await Promise.all([p.waitForEvent("download", { timeout: 30000 }), p.evaluate(() => App.Kids.dispatch("backup"))]);
+      assert.equal(said10, "Záloha je stažená: 2 písničky · 1 nahraný hlas v ní chybí.");
+      const shelf10 = require("fs").readFileSync(await backup10.path(), "utf8");
+      assert.deepEqual([JSON.parse(shelf10).bandShelf.length, JSON.parse(shelf10).samples.length], [2, 0], "both songs are in the file");
+      const q = await page.context().browser().newPage({ viewport: { width: 1100, height: 620 } });
+      try {
+        await q.goto(bandAt()); await onDesk(q);
+        const back10 = await q.evaluate(async (text) => App.Kids.dispatch("restoreBackup", new File([text], "zaloha.json", { type: "application/json" })), shelf10);
+        assert.equal(back10, "Písničky ze zálohy jsou na poličce: 1 a 2 · 1 nahraný hlas se nepodařilo načíst.", "the songs come back, and the voice that did not is said");
+      } finally { await q.context().close(); }
+    } finally { await bands10.close(); }
+    await reset();
+  }
   console.log("Regressions · arrow-key moves, untouched values, view outside undo, scheduled notes kept, modular patch finite, mix aligned with stems, last zone, MIDI rests, pieced project files, sample store cleared, input delay, note values, launcher hands the transport back, lists in popups, wheel grid, console number fields, long audio in a sampler, first recording on its frame, transport after a dialog, editor keys from anywhere, reasons on unavailable buttons, typed time unit, idle and lit controls, undo while playing, draft guard, duplicate on the beat, folded rows, song start slot, module wiring, loop export, page turn on drag, pad row menu, no console under a reload into the kids' face, kids' slow tap, unsaved song kept, piece name, replaced kids' sounds reach a browser that kept the old ones, kids' master volume, a recorded voice sings to its next note, console menus that change nothing, a loop kept by Add to song, the TYPE list on a click, every edit reported, reasons on disabled items, undo named after what it undoes, notes in view at 1100 × 620, list marks in their cells, dialog tips, one undo per tap run, PITCH on its octave, the kids' desk before all its sounds, its address and tab, a link pasted into an open tab, still screens rest, a full stage, links with a stray character, work never thrown away, downloads at full level, a shelf that fits, undo under a running loop, a pulse to play along to, a track menu that changes nothing, a manifest per face, offline with the worker and fresh after a deploy, one band per browser, a parents' gate, a count-in, the open song named, a change of order with nothing cut, Zpět of an order, a tick on every beat, the gate on every way out, a way back from a small window, a waiting tab that takes the band, a rename kept, a deletion kept, one copy of a link, sounds that did not come, reasons on every control out of use, SONG CLICK and takes reported, undo of several tracks named, transpose found, the remembered face kept by a takeover, the gate sheet on the waiting screen, a rename undone on the shelf too, a deleted song that says it went, a badge for sounds that did not come, Zpět across a reload, a shelf backup, no silent track jump, a deletion reported, FIND on one Escape, each track's own sound as its reset, copy and paste of notes, a tape that says it rolls, a WAV without its silent tail, hints set apart, recording over the music, menu hints, octaves, FILL beside a selection, the drawn length kept, a loop's true tail, FIND paths, one track EQ, moved notes said, plural bars, a whole song from a slow clock");
 };

@@ -89,6 +89,40 @@ module.exports = async function materialAndMidi(main) {
     await page.locator('#dv [data-midi-target="cutoff"]').click();
     await page.evaluate(()=>{window.pulse([0xb2,76,127]);window.pulse([0xb2,76,0]);});
     assert.equal(await page.evaluate(()=>App.P.tracks[1].syn.cut),20);
+    // MIDI import left out a meter change the console has no meter for without a word, said that parts shared tracks but
+    // not which, and a file that would not import spoke in the parser's words. Each is named now, with the file.
+    await page.evaluate(()=>{document.querySelectorAll("dialog[open]").forEach(d=>d.close());App.UI.closeMenu();});
+    const vlq=n=>{const b=[n&127];while((n>>=7))b.unshift((n&127)|128);return b;};
+    const u32=n=>[(n>>>24)&255,(n>>>16)&255,(n>>>8)&255,n&255],u16=n=>[(n>>8)&255,n&255];
+    const mtrk=events=>{events.sort((a,b)=>a[0]-b[0]);let last=0;const out=[];for(const [t,bytes] of events){out.push(...vlq(t-last),...bytes);last=t;}out.push(0,0xff,0x2f,0);return [...Buffer.from("MTrk"),...u32(out.length),...out];};
+    const smf=(format,tracks)=>Buffer.from([...Buffer.from("MThd"),...u32(6),...u16(format),...u16(tracks.length),...u16(480),...tracks.flat()]);
+    const hit=(t,ch,n)=>[[t,[0x90|ch,n,100]],[t+240,[0x80|ch,n,0]]], named=s=>[0,[0xff,3,s.length,...Buffer.from(s)]], meter=(t,a,b)=>[t,[0xff,0x58,4,a,Math.log2(b),24,8]];
+    const line=()=>page.evaluate(()=>document.querySelector(".st-m").textContent);
+    const importMidi=async(name,buffer)=>{const [chooser]=await Promise.all([page.waitForEvent("filechooser"),command("Import MIDI…")]);await chooser.setFiles({name,mimeType:"audio/midi",buffer});};
+    // Two bars of 4/4, one of 11/8, then 7/8: the 7/8 comes in, the 11/8 is said with the bar it began.
+    await importMidi("meters.mid",smf(1,[mtrk([meter(0,4,4),meter(3840,11,8),meter(6480,7,8)]),mtrk([named("Lead"),...[0,1920,3840,6480].flatMap(t=>hit(t,0,60))])]));
+    await dialog.getByText(/Meter change 11\/8 at bar 3 left out: no console meter, the bars run on in the meter before\./).waitFor();
+    await dialog.locator(".confirm-action").click();
+    await page.waitForFunction(()=>App.P.name==="meters");
+    assert.equal(await line(),"MIDI IMPORTED · meters · 1 track · 4 bars · 1 pattern","the line says what came in");
+    assert.deepEqual(await page.evaluate(()=>App.P.arrangement.meters.map(m=>App.SIGS[m.sig].join("/"))),["7/8"],"the meter the console has comes in");
+    // Nine melodic parts on eight tracks: the one that joins another track is named with where it went.
+    await importMidi("nine.mid",smf(1,Array.from({length:9},(_,i)=>mtrk([named("Part "+(i+1)),...hit(0,i,48+i)]))));
+    await dialog.getByText("9 MIDI parts share 8 console tracks: Part 9 (ch 9) › 01 Part 1.").waitFor();
+    await dialog.getByRole("button",{name:"Cancel"}).click();
+    // Two bars of 4/4 and four of 3/4 are six bars as the file counts them, not five bars of 4/4.
+    await importMidi("waltz.mid",smf(1,[mtrk([meter(0,4,4),meter(3840,3,4)]),mtrk([named("Waltz"),...[0,1920,3840,5280,6720,8160].flatMap(t=>hit(t,0,60))])]));
+    await dialog.getByText(/^1 track · 6 bars · /).waitFor();
+    await dialog.getByRole("button",{name:"Cancel"}).click();
+    // A file that will not import names itself, says why in plain words, and leaves the project as it was.
+    await importMidi("separate.mid",smf(2,[mtrk(hit(0,0,60)),mtrk(hit(0,0,62))]));
+    await page.waitForFunction(()=>/NOTHING CHANGED$/.test(document.querySelector(".st-m").textContent));
+    assert.equal(await line(),"separate.mid · A format 2 MIDI file holds separate sequences: only formats 0 and 1 import · NOTHING CHANGED");
+    await importMidi("words.mid",Buffer.from("these are words, not music"));
+    await page.waitForFunction(()=>document.querySelector(".st-m").textContent==="words.mid · Not a Standard MIDI File · NOTHING CHANGED");
+    await importMidi("cut.mid",smf(0,[mtrk(hit(0,0,60))]).subarray(0,30));
+    await page.waitForFunction(()=>document.querySelector(".st-m").textContent==="cut.mid · The MIDI file is cut short or damaged · NOTHING CHANGED");
+    assert.equal(await page.evaluate(()=>App.P.name),"meters","nothing changed");
     assert.deepEqual(errors,[]);
   } finally { await context.close(); }
 };

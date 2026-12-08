@@ -125,7 +125,7 @@
   function open() {
     const P=App.P,{t,p}=P.sel,notes=P.tracks[t].clips[p],selected=App.Ed.selected(),node=App.Workspace.begin("Note rules"),body=h("div.dlg-body");
     node.classList.add("tool-dialog","prod-dialog");
-    const scope=select("Rule target",[["selected",selected.size+" selected"],["clip","All "+notes.length+" in clip"]],selected.size?"selected":"clip");
+    const scope=select("Rule target",[["selected",selected.size+(selected.size===1?" selected note":" selected notes")],["clip","All "+notes.length+(notes.length===1?" note":" notes")+" of the clip"]],selected.size?"selected":"clip");
     const list=()=>scope.value==="selected"?notes.filter(n=>selected.has(n)):notes;
     const first=list()[0]?.when || {},choices=n=>Array.from({length:n},(_,i)=>[i+1,String(i+1)]);
     const every=select("Repeat period",choices(32),first.every||1),phase=select("Play on pass",choices(+every.value),first.phase||1);
@@ -154,9 +154,9 @@
     }
     body.append(h("h2",{text:"Note rules · "+P.tracks[t].name+" / "+App.PATS[p]}),h("div.tool-fields",null,field("Target",scope),field("Every N passes",every),field("Play on pass",phase),field("Fill",condition),apply),
       h("p.dlg-tip",{text:"WHICH PASSES A NOTE PLAYS ON, AND WITH FILL · HOLD FILL OR \\ WHILE PLAYING"}),h("h3",{text:"Repeatable chance"}),h("div.tool-fields",null,field("Project seed",seed),btn("New seed","Choose another sequence of chance and arpeggio decisions",()=>setSeed(crypto.getRandomValues(new Uint32Array(1))[0] & 0x7fffffff))),
-      h("h3",{text:"Print a heard pass"}),h("div.tool-fields",null,field("Performance",passes),field("Empty clip",dest),print),status);
+      h("h3",{text:"Print a heard pass"}),h("div.tool-fields",null,field("Heard pass",passes),field("Empty clip",dest),print),status);
     // A target without notes says why the rule cannot be applied, and what gives it notes.
-    const ready=()=>App.UI.able(apply,list().length>0,notes.length?"NO NOTE SELECTED · CHOOSE ALL IN CLIP, OR SELECT NOTES IN THE EDITOR":"THIS CLIP HAS NO NOTES YET · WRITE SOME IN THE EDITOR FIRST");
+    const ready=()=>App.UI.able(apply,list().length>0,notes.length?"NO NOTE SELECTED · CHOOSE ALL NOTES OF THE CLIP OR SELECT SOME IN THE EDITOR":"THIS CLIP HAS NO NOTES YET · WRITE SOME IN THE EDITOR FIRST");
     scope.addEventListener("change",ready);ready();
     node.append(body);update();node.showModal();const timer=setInterval(update,250);node.addEventListener("close",()=>clearInterval(timer),{once:true});
   }

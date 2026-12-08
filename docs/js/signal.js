@@ -41,7 +41,7 @@
       let wS, wF, wG, wP, wM;
       [wS, cvS, xS] = pane("", "SCOPE · WAVEFORM OVER TIME · TRIGGERED SO A STEADY TONE STANDS STILL");
       [wF, cvF, xF] = pane("", "SPECTRUM · DBFS · A SINE PEAKS AT ITS OWN LEVEL · DOTS = RECENT PEAKS");
-      [wG, cvG, xG] = pane("", "SPECTROGRAM");
+      [wG, cvG, xG] = pane("", "SPECTROGRAM · FREQUENCY UP, TIME ACROSS, NEWEST AT THE RIGHT · BRIGHTER = LOUDER");
       [wP, cvP, xP] = pane("", "PHASE · STEREO IMAGE · VERTICAL = MONO · WIDE CLOUD = WIDE · BAR = L/R CORRELATION (-1 CANCELS IN MONO)");
       [wM, cvM, xM] = pane("", "LEVEL · DBFS · SOLID = PEAK · INNER = RMS · LINE AND FIGURE = PEAK HELD 2.5 S");
       ptN = h("b", { text: "--" }); ptM = h("u"); ptC = h("span.pc", { text: "" }); ptH = h("span.ph", { text: "" });

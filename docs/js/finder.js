@@ -14,7 +14,7 @@
   // key by the button on the screen that does the same. A hint that has no way for a finger is left off the map.
   const FINGER={"DRAG · WHEEL · ARROWS":"DRAG","CLICK · WHEEL · ENTER":"TAP","CLICK IT · ENTER":"TAP IT","SHIFT F10":"","CTRL/CMD ENTER":"","RIGHT-CLICK · HOLD":"HOLD","RIGHT-CLICK NAME":"HOLD ITS NAME","ALT-CLICK":"HOLD M OR S","ALT-DRAG":"HOLD A PAD","SHIFT-CLICK":"HOLD A SLOT",
     "A–K · W E T Y U":"TAP THE ROW NAMES","Z · X":"","1–8 · UP DOWN":"TAP A TRACK","CTRL/CMD A":"HOLD SELECT","CTRL/CMD C · V":"HOLD SELECT","CTRL/CMD D":"DUP","DELETE":"DEL","ARROWS":"MOVE",
-    "LEFT RIGHT":"TAP A LETTER","\\":"HOLD FILL","WHEEL OVER GRID":"SLIDE UP OR DOWN","CTRL/CMD K":"FIND","SPACE":"PLAY","CTRL/CMD Z":"UNDO","CTRL/CMD SHIFT Z":"REDO","CTRL/CMD S":"FILE",
+    "LEFT RIGHT":"TAP A LETTER","\\":"HOLD FILL","WHEEL OVER GRID":"SLIDE UP OR DOWN","CTRL/CMD K":"FIND","SPACE":"PLAY","CTRL/CMD Z":"UNDO","CTRL/CMD SHIFT Z":"REDO","CTRL/CMD S":"FILE","CTRL/CMD O":"FILE",
     "Undo a music edit":"ZPĚT","Redo a music edit":"VPŘED","RIGHT CLICK":"HOLD","CLICK / ARROWS":"TAP","RYTMUS / ESC":"RYTMUS","K NOTÁM / ESC":"K NOTÁM","BACK / ESC":"BACK","ARROWS / HOLD":"ARROWS / HOLD"};
   const fingered=rows=>{
     if(!App.UI.touch)return rows;
@@ -135,7 +135,7 @@
     add("Range of slots","Song / Arrange","range several slots section menu rozsah výběr",()=>App.Song.open(),"SHIFT-CLICK");
     add("Tempo & meter map","Song / Arrange","BPM conductor ramp time signature takt tempo mapa zrychlit",()=>App.Song.open("conductor"));
     add("Song automation","Song / Arrange","continuous curves bend arrangement repeat stretch průběh obálka",()=>App.Song.open("automation"));
-    add("Song chords","Song / Chords","harmony progression akordy bass voice leading",()=>App.Harmony.open());
+    add("Chord track","Song / Chords","song chords harmony progression timeline follow akordy bass voice leading",()=>App.Harmony.open());
     add("Audio timeline","Song / Audio","takes comp crossfade split trim microphone input delay latency offset nahrávka prolnutí střih zpoždění latence",()=>App.AudioStudio.open());
     add("Loop overdubs","Song / Audio","looper layer record vrstva smyčka",()=>{App.AudioStudio.open();[...document.querySelectorAll("dialog[open] button")].find(b=>b.textContent.trim().toLowerCase()==="looper")?.click();});
     add("Resample a range","Song / Audio","print bounce internal track group pre post tail sampler resampling",()=>App.AudioStudio.openResample());
@@ -175,7 +175,7 @@
 
     add("Signal bench","Signal / Bench","measurement frequency response harmonics distortion delay transfer sweep měření",()=>App.SignalBench.open());
 
-    for(const [label,cmd,aliases,key] of [["Open project","open","load JSON otevřít projekt"],["Save project","save","download portable uložit projekt","CTRL/CMD S"],["Import MIDI","import-midi","MIDI file import načíst"],["Export MIDI","mid","download SMF export not"],["Export audio","wav","render WAV bounce export zvuk"],["Export loop","loop","exact length seamless WAV loop sample smyčka přesná délka"],["Export stems","stems","tracks WAV ZIP export stopy"],["Reset project","new","new clear project reset smazat celý projekt nový"],["Restore last reset","restore","backup recovery obnovit záloha"]]){
+    for(const [label,cmd,aliases,key] of [["Open project","open","load JSON otevřít projekt","CTRL/CMD O"],["Save project","save","download portable uložit projekt","CTRL/CMD S"],["Import MIDI","import-midi","MIDI file import načíst"],["Export MIDI","mid","download SMF export not"],["Export audio","wav","render WAV bounce export zvuk"],["Export loop","loop","exact length seamless WAV loop sample smyčka přesná délka"],["Export stems","stems","tracks WAV ZIP export stopy"],["Reset project","new","new clear project reset smazat celý projekt nový"],["Restore last reset","restore","backup recovery obnovit záloha"]]){
       if(cmd!=="restore" || App.hasRecovery())add(label,"File",aliases,()=>App.file(cmd),key);
     }
     add("Material library","File","library save phrase audition break knihovna",()=>App.Library.open());

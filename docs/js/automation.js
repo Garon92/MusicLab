@@ -7,7 +7,8 @@
   const tips = {vol:"THE TRACK'S LEVEL ON THE MIXER", pan:"THE TRACK'S PAN ON THE MIXER", filter:"A LOW-PASS ON THE TRACK'S OUTPUT, AFTER THE DEVICE · ONLY THIS CURVE MOVES IT · TOP = OPEN",
     dly:"THE TRACK'S SEND TO THE MASTER DELAY", rev:"THE TRACK'S SEND TO THE MASTER REVERB", cutoff:"THE CUTOFF OF THE DEVICE'S OWN FILTER, IN EVERY VOICE"};
   const tipOf = k => tips[k] || "MACRO " + k.slice(5) + " OF MODULATION… · IT MOVES WHAT ITS ROUTES REACH";
-  const nameOf = k => k.startsWith("macro") ? (App.Rack.macroLabel?.(App.P.sel.t,Number(k.slice(5))-1) || names[k]) : names[k];
+  // One name for each lane wherever a curve is drawn: here, on the song ruler (song-curves.js) and in batch edits.
+  const nameOf = (k, t = App.P.sel.t) => k.startsWith("macro") ? (App.Rack.macroLabel?.(t,Number(k.slice(5))-1) || names[k]) : names[k];
   let host, panel, graph, target, modeButton, deleteButton, readout, playhead;
   let key = "vol", defaultMode = "linear", active = false, selected = -1, lastBank, gesture;
   let geometry = null;
@@ -17,11 +18,11 @@
   const lane = () => bank()[key];
   const range = () => App.Ed.range?.() || {start:0, end:App.Live.length(App.P,App.P.sel.t,App.P.sel.p)};
 
-  function valueText(v) {
-    if (key === "cutoff") return App.sayHz(App.fromN(App.DEF.syn.cut,v));
-    if (key === "filter") return v >= 1 ? "OPEN" : App.sayHz(20 * ((App.E?.ctx.sampleRate || 48000) / 40) ** v);
-    if (key === "vol") return App.fDb(v * v) + " DB";
-    if (key === "pan") return App.fmt(App.DEF.trk.pan, 2 * v - 1);
+  function valueText(v, k = key) {
+    if (k === "cutoff") return App.sayHz(App.fromN(App.DEF.syn.cut,v));
+    if (k === "filter") return v >= 1 ? "OPEN" : App.sayHz(20 * ((App.E?.ctx.sampleRate || 48000) / 40) ** v);
+    if (k === "vol" || k === "dly" || k === "rev") return App.fDb(v * v) + " DB";
+    if (k === "pan") return App.fmt(App.DEF.trk.pan, 2 * v - 1);
     return Math.round(v * 100) + "%";
   }
   function stepText(s) {
@@ -306,5 +307,5 @@
     playhead.hidden = step < geometry.start || step >= geometry.end;
     if (!playhead.hidden) playhead.style.left = geometry.x(step) + "px";
   }
-  App.Automation = {mount,open,close,reset,sync,cancel,frame,active:() => active};
+  App.Automation = {mount,open,close,reset,sync,cancel,frame,active:() => active,label:nameOf,tip:tipOf,say:(k,v) => valueText(v,k)};
 })();

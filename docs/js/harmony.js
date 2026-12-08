@@ -67,7 +67,7 @@
     return data.voices.get(register)[index];
   }
   function open() {
-    const P=App.P,H=P.harmony,node=App.Workspace.begin("Chord timeline"),body=h("div.dlg-body.pf-body");
+    const P=App.P,H=P.harmony,node=App.Workspace.begin("Chord track"),body=h("div.dlg-body.pf-body");
     const {field,select,num}=App.Live,chords=H.chords.map(c=>({...c})),follow=H.follow.slice();
     const list=h("select.pf-take-list",{size:6,"aria-label":"Chord progression"});
     const root=select("Chord root",App.NOTES.map((s,i)=>[i,s]),P.key),type=select("Chord quality",Object.keys(types).map(k=>[k,k]),"maj");
@@ -84,8 +84,10 @@
     function draw(i) {
       spans=App.Arrangement.chordList({...P,harmony:{chords}});
       list.replaceChildren(...chords.map((c,k)=>{const s=spans[k],bar=App.Conductor.position(P,s.from).bar+1;
-        return h("option",{value:k,text:"BAR "+App.pad2(bar)+"    "+(c.rest?"—":App.NOTES[c.root]+" "+c.type)+"    "+(c.steps?c.steps+" steps":"× "+c.bars)});}));
-      list.selectedIndex=Math.min(i,chords.length-1);total.textContent=(spans.at(-1)?.end||0)+" steps";read();ready();
+        return h("option",{value:k,text:"BAR "+App.pad2(bar)+"    "+(c.rest?"—":App.NOTES[c.root]+" "+c.type)+"    "+(c.steps?c.steps+" steps":c.bars+(c.bars===1?" bar":" bars"))});}));
+      list.selectedIndex=Math.min(i,chords.length-1);
+      // The progression's length in bars, as the console counts a song; in steps only where it ends inside a bar.
+      const end=spans.at(-1)?.end||0,reach=App.Conductor.position(P,end);total.textContent=reach.inside?end+" steps":reach.bar+(reach.bar===1?" bar":" bars");read();ready();
     }
     list.onchange=()=>{read();ready();};
     // A button with no chord to act on says why instead of doing nothing.
@@ -100,10 +102,12 @@
       if(!bars.reportValidity())return;
       // A chord is never shorter than one bar: a timeline without length stops the transport.
       const i=list.selectedIndex,old=chords[i],c={root:+root.value,type:type.value,bars:App.clamp(Math.round(+bars.value)||1,1,16)};
-      if(add && chords.length<64){chords.splice(i+1,0,c);draw(i+1);}
-      else if(!add && i>=0){chords[i]=old.steps && c.bars===shown ? {...c,bars:old.bars,steps:old.steps} : c;draw(i);}
+      if(add && chords.length<64){chords.splice(i+1,0,c);draw(i+1);said(i+1,"inserted");}
+      else if(!add && i>=0){chords[i]=old.steps && c.bars===shown ? {...c,bars:old.bars,steps:old.steps} : c;draw(i);said(i,"changed");}
     }
-    function shift(by){const from=list.selectedIndex,to=from+by;if(from>=0 && to>=0 && to<chords.length){const [c]=chords.splice(from,1);chords.splice(to,0,c);draw(to);}}
+    // What an edit did to the draft, and where the chord stands now.
+    const said=(i,what)=>{const c=chords[i];status.textContent=App.NOTES[c.root]+" "+c.type+" "+what+" at bar "+(App.Conductor.position(P,spans[i].from).bar+1)+" · Apply chords keeps it";};
+    function shift(by){const from=list.selectedIndex,to=from+by;if(from>=0 && to>=0 && to<chords.length){const [c]=chords.splice(from,1);chords.splice(to,0,c);draw(to);said(to,"moved "+(by<0?"earlier":"later")+",");}}
     const tracks=h("div.pf-follow");
     P.tracks.forEach((T,i)=>{
       const sel=select("Harmony for "+T.name,[["off","Original notes"],["root","Chord root"],["chord","Voice-led chord"]],follow[i],v=>follow[i]=v);
@@ -112,8 +116,8 @@
     });
     const insert=btn("Insert","Insert a chord after the selected chord",()=>edit(true)),update=btn("Update","Change the selected chord",()=>edit(false));
     const earlier=btn("Earlier","Move chord earlier",()=>shift(-1)),later=btn("Later","Move chord later",()=>shift(1));
-    const remove=btn("Remove","Remove the selected chord",()=>{const i=list.selectedIndex;if(i>=0){chords.splice(i,1);draw(i);}});
-    body.append(h("h2",{text:"Chord timeline"}),h("div.pf-line",null,h("b",{text:"PROGRESSION"}),total),list,
+    const remove=btn("Remove","Remove the selected chord",()=>{const i=list.selectedIndex;if(i>=0){const [c]=chords.splice(i,1);draw(i);status.textContent=App.NOTES[c.root]+" "+c.type+" removed · Apply chords keeps it";}});
+    body.append(h("h2",{text:"Chord track"}),h("div.pf-line",null,h("b",{text:"PROGRESSION"}),total),list,
       h("div.pf-line",null,field("Root",root),field("Quality",type),field("Length · bars",bars),insert,update),
       h("div.pf-line",null,earlier,later,remove),
       h("p.dlg-tip",{text:"A CHORD TRACK FOR THE SONG · A TRACK SET TO FOLLOW PLAYS ITS ROOTS OR CHORDS"}),
