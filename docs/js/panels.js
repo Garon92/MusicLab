@@ -748,12 +748,13 @@
           w1: osc1, fm: () => osc1() && "FM BENDS OSC 1, WHICH IS SILENT · RAISE ITS LEVEL", oct1: () => d.lv1 === 0 && d.sub === 0 && "OSC 1 AND THE SUB ARE SILENT · RAISE A LEVEL",
           scan: () => d.frames?.length < 2 && "ONE FRAME: NOTHING TO SCAN · DUPLICATE A FRAME IN EDIT…",
           glide: () => d.mode === 0 && "GLIDE NEEDS MONO MODE", rate: ar, oct: ar, gate: ar,
-          shot: () => d.loop && d.mode !== 1 && "NO EFFECT WHILE LOOP IS ON · THE NOTE'S LENGTH DECIDES", loop: () => d.mode === 1 && "SLICES PLAY ONCE · LOOP IS FOR PITCH AND ZONES",
-          slices: () => d.mode !== 1 && "ONLY IN SLICE MODE", root: () => d.mode === 1 && "SLICES PLAY AT THEIR OWN PITCH · ROOT IS FOR PITCH AND GRAIN" };
-        // An empty sampler plays nothing: every value but its mode waits for a sample, or in ZONES for a zone.
+          shot: () => d.loop && d.mode !== 1 && "NO EFFECT WHILE LOOP IS ON", loop: () => d.mode === 1 && "SLICES PLAY ONCE · LOOP IS FOR PITCH AND ZONES",
+          slices: () => d.mode !== 1 && "ONLY IN SLICE MODE", root: () => d.mode === 1 && "ROOT IS FOR PITCH AND GRAIN" };
+        // An empty sampler plays nothing: every value but its mode waits for a sample, or in ZONES for a zone. The reason
+        // leads the value's hint, so it is short enough to leave the name, the value and the gestures on the line.
         if (d !== T.smp) return rules;
-        const empty = () => (d.mode === 3 ? !d.zones?.length && "NO ZONES YET, SO NOTHING PLAYS · ZONES… ADDS THEM"
-          : !d.id && "NO SAMPLE YET, SO NOTHING PLAYS · LOAD…, DROP AUDIO ON THE WAVEFORM OR REC");
+        const empty = () => (d.mode === 3 ? !d.zones?.length && "NO ZONES · ZONES… ADDS THEM"
+          : !d.id && "NO SAMPLE · LOAD…, DROP OR REC");
         for (const k of Object.keys(DEF.smp)) if (k !== "mode") { const own = rules[k]; rules[k] = () => empty() || (own ? own() : ""); }
         return rules;
       };

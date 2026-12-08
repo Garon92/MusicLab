@@ -146,8 +146,8 @@ module.exports=async function samplerLab(reference) {
     assert.ok(truth.sliced.includes("LOOP REGION WHILE NOTE IS HELD") && truth.sliced.includes("AMP ENV RELEASE") && !truth.sliced.includes("ONE-SHOT"),JSON.stringify(truth.sliced));
     assert.deepEqual(truth.pads,{KICK:[],CLAP:["TONE WAVEFORM","TONE PITCH","PITCH SWEEP DOWN FROM","PITCH SWEEP TIME","DECAY"],BLIP:["PITCH SWEEP TIME","NOISE COLOR","NOISE DECAY","NOISE RETRIGGERS"]});
     const {bare,zoneless,silent,want,keep}=truth.empty;
-    assert.ok(want.every(k=>bare.idle.includes(k)) && keep.every(k=>!bare.idle.includes(k)) && /^NO SAMPLE YET.*LOAD…/.test(bare.why),JSON.stringify(truth.empty));
-    assert.ok(/^NO ZONES YET.*ZONES…/.test(zoneless) && /^NO AUDIO ON THIS PAD YET/.test(silent.why),JSON.stringify(truth.empty));
+    assert.ok(want.every(k=>bare.idle.includes(k)) && keep.every(k=>!bare.idle.includes(k)) && /^NO SAMPLE · LOAD…/.test(bare.why),JSON.stringify(truth.empty));
+    assert.ok(/^NO ZONES · ZONES…/.test(zoneless) && /^NO AUDIO ON THIS PAD YET/.test(silent.why),JSON.stringify(truth.empty));
     assert.deepEqual(silent.idle,silent.want);
     assert.deepEqual(errors,[]);
     console.log("Sampler lab · transcript "+pitch.join("/")+" · grain RMS "+grain.rms.toFixed(4)+" peak "+grain.peak.toFixed(3)+" · scan "+shift.map(Math.round).join("/")+" Hz · zones "+response.join("/")+" Hz · portable project");

@@ -503,8 +503,10 @@
     el.addEventListener("focus", () => { UI.tipEl = el; UI.tip(); });
     el.dataset.tip = d.name;
     el._tip = () =>
-      (el._idle ? el._idle + "    " : "") + (el.dataset.why ? el.dataset.why + "    " : "") + d.name + "  " + App.said(d, get()) + "    " +
-      (d.bool ? "CLICK = TOGGLE" : d.opts ? "CLICK = LIST · DRAG / WHEEL = STEP" : "CLICK = TYPE · DRAG / WHEEL = ADJUST · SHIFT = FINE") + " · RIGHT-CLICK = RESET";
+      (el._idle ? el._idle + "    " : "") + (el.dataset.why ? el.dataset.why + "    " : "") + d.name + "  " + App.said(d, get()) +
+      // On a phone an idle value's line is why it is idle, its name and its value: the gestures, alike on every value and
+      // in its held menu, would push past the line's end.
+      (el._idle && App.Pocket?.on() ? "" : "    " + (d.bool ? "CLICK = TOGGLE" : d.opts ? "CLICK = LIST · DRAG / WHEEL = STEP" : "CLICK = TYPE · DRAG / WHEEL = ADJUST · SHIFT = FINE") + " · RIGHT-CLICK = RESET");
     el.meter = mt;
 
     el.addEventListener("pointerdown", (e) => {
