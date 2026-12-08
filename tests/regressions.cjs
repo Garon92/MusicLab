@@ -470,7 +470,7 @@ module.exports = async function regressions(page) {
   assert.match(await saidNow(), /NOTHING TO REDO/, "and when it is pressed");
 
   // A typed time was read as milliseconds while the display showed seconds: 3 typed over 2.20S gave 3 ms.
-  await page.locator('#fx .pm[aria-label="REVERB DECAY TIME"]').click();
+  await page.locator('#fx .pm[aria-label^="REVERB DECAY"]').click();
   await page.locator("input.ed").waitFor();
   await page.keyboard.type("3");
   await page.keyboard.press("Enter");

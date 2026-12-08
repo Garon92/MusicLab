@@ -292,8 +292,10 @@
       N("dwid", "WIDTH", "DELAY PING-PONG WIDTH", 0, 1, 0.7, { u: "pc" }),
       N("mixDelay", "ALL DLY", "MIX DELAY SEND · THE DRY MIX OF EVERY TRACK TO THE DELAY RETURN", 0, 1, 0, { u: "gain" }),
       N("mixReverb", "ALL REV", "MIX REVERB SEND · THE DRY MIX OF EVERY TRACK TO THE REVERB RETURN", 0, 1, 0, { u: "gain" }),
-      N("rsize", "DECAY", "REVERB DECAY TIME", 0.2, 10, 2.2, { c: "exp", u: "t" }),
-      N("rdamp", "DAMP", "REVERB HIGH DAMPING", 0, 1, 0.5, { u: "pc" }),
+      // The impulse falls 60 dB in DECAY; DAMP closes a low-pass over it, so the highs fall sooner (at 100 % a 4 kHz band
+      // falls 60 dB in about 85 % of DECAY) while the lows keep its time. Measured in tests/rack-laboratory.cjs.
+      N("rsize", "DECAY", "REVERB DECAY · TIME TO FALL 60 DB", 0.2, 10, 2.2, { c: "exp", u: "t" }),
+      N("rdamp", "DAMP", "REVERB HIGH DAMPING · HOW MUCH SOONER THE HIGHS FALL", 0, 1, 0.5, { u: "pc" }),
       N("low", "LOW", "MASTER EQ LOW · SHELF AT 120 HZ", -12, 12, 0, { u: "db", bi: 1 }),
       N("mid", "MID", "MASTER EQ MID · BELL AT 1 KHZ", -12, 12, 0, { u: "db", bi: 1 }),
       N("high", "HIGH", "MASTER EQ HIGH · SHELF AT 6.5 KHZ", -12, 12, 0, { u: "db", bi: 1 }),

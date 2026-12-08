@@ -158,6 +158,24 @@ module.exports=async function rackLaboratory(reference) {
     }
     assert.ok(echo.finite && echo.peak<0 && echo.last<echo.first*.1,"feedback 95 % runs away: "+JSON.stringify(echo));
     assert.deepEqual(echo.idle,["DELAY FEEDBACK LOW-PASS"]);
+    // The reverb's DECAY is the time its tail takes to fall 60 dB (Schroeder's backward integral, the fall from -5 to
+    // -35 dB doubled), and DAMP makes the highs fall sooner than the lows. Both names say so.
+    const verb=await page.evaluate(async()=>{
+      const sr=48000,T=5,fall=async(rsize,rdamp)=>{
+        const P=App.newProject();P.tracks.forEach(t=>{t.dly=0;t.rev=0;});P.tracks[T].rev=1;Object.assign(P.fx,{rsize,rdamp});
+        const ctx=new OfflineAudioContext(1,Math.ceil((rsize+.4)*sr),sr),E=App.Engine(ctx,()=>P,{offline:true,stems:[{type:"returns",onlyTracks:[T]}]});
+        E.syncAll();const burst=new AudioBuffer({length:96,sampleRate:sr}),d=burst.getChannelData(0);for(let i=0;i<96;i++)d[i]=Math.random()*2-1;
+        const s=ctx.createBufferSource();s.buffer=burst;s.connect(E.tracks[T].instrument);s.start(.1);
+        const x=(await ctx.startRendering()).getChannelData(0).subarray(.1*sr);
+        const band=(lo,hi)=>{const lp=fc=>{const a=1-Math.exp(-2*Math.PI*fc/sr);let y=0,z=0;return x.map(v=>(y+=(v-y)*a,z+=(y-z)*a));},h=lp(hi),l=lp(lo);return h.map((v,i)=>v-l[i]);};
+        const t30=y=>{const e=new Float64Array(y.length+1);for(let i=y.length-1;i>=0;i--)e[i]=e[i+1]+y[i]*y[i];const at=db=>e.findIndex(v=>10*Math.log10(v/e[0])<=db)/sr;return 2*(at(-35)-at(-5));};
+        return {all:t30(x),low:t30(band(177,354)),high:t30(band(2828,5657))};
+      };
+      return {short:await fall(.5,0),long:await fall(2.2,0),damped:await fall(2.2,1),names:[App.DEF.fx.rsize.name,App.DEF.fx.rdamp.name]};
+    });
+    assert.ok([verb.short.all/.5,verb.long.all/2.2].every(r=>r>.94 && r<1.06),"the reverb's tail falls 60 dB in its DECAY: "+JSON.stringify(verb));
+    assert.ok(verb.damped.high<verb.damped.low*.9 && verb.damped.low/2.2>.94 && verb.damped.low/2.2<1.06,"DAMP makes the highs fall sooner and leaves the lows: "+JSON.stringify(verb));
+    assert.deepEqual(verb.names,["REVERB DECAY · TIME TO FALL 60 DB","REVERB HIGH DAMPING · HOW MUCH SOONER THE HIGHS FALL"]);
     // A route's destination says what 100 % reaches there, and it does: the strip's low-pass stands open, so only a
     // route below 0 closes it (-100 % = 5 octaves under the top, -3 dB at 750 Hz); voice pitch 100 % = 2 octaves up.
     const reach=await page.evaluate(async()=>{
