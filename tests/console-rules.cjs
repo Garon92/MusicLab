@@ -32,6 +32,11 @@ const audit = () => {
   const name = e => (e.tagName.toLowerCase() + "." + String(e.className || "").split(" ")[0]) + (e.getAttribute("aria-label") ? " “" + e.getAttribute("aria-label") + "”" : "");
   const r = d.getBoundingClientRect(), all = [d, ...d.querySelectorAll("*")].filter(shown), bad = [];
   if (r.left < -1 || r.top < -1 || r.right > innerWidth + 1 || r.bottom > innerHeight + 1) bad.push("leaves the screen: " + Math.round(r.width) + "×" + Math.round(r.height));
+  // A value that never came reads as a word of its own (the conductor once said AT · BAR [OBJECT OBJECT]): no dialog
+  // writes or names anything UNDEFINED, NAN, NULL, INFINITY or [OBJECT OBJECT], in its text or in what it says aloud.
+  const leak = /\b(undefined|nan|null|infinity)\b|\[object object\]/i;
+  for (const line of d.innerText.split("\n")) if (leak.test(line)) bad.push("says " + line.trim());
+  for (const e of all) for (const a of ["aria-label", "data-tip", "title", "data-why"]) if (leak.test(e.getAttribute(a) || "")) bad.push(name(e) + " " + a + " says " + e.getAttribute(a));
   for (const e of all) {
     const s = getComputedStyle(e), b = e.getBoundingClientRect();
     if (/(auto|scroll)/.test(s.overflowX + s.overflowY)) bad.push("can scroll: " + name(e));
