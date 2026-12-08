@@ -117,8 +117,10 @@
     const get=()=>P.rack.strips[ti].eq;
     const dirty=()=>{active.sync(get());audition();};
     const audition=()=>active.audition(mode.value,match.checked,band);
-    const enable=btn("","Toggle this equalizer in playback and export",()=>{get().on=!get().on;dirty();App.commit();sync();});
-    const bandOn=btn("","Enable the selected band",()=>{const b=get().bands[band];b.on=!b.on;dirty();App.commit();sync();});
+    // A switch says what it did, as MUTE and CLICK do on the console: whose EQ, and which band.
+    const whose=()=>App.pad2(ti+1)+" "+P.tracks[ti].name+" EQ";
+    const enable=btn("","Toggle this equalizer in playback and export",()=>{get().on=!get().on;dirty();App.commit();sync();App.Workspace.tell(dialog,whose()+(get().on?" ON":" BYPASSED"));});
+    const bandOn=btn("","Enable the selected band",()=>{const b=get().bands[band];b.on=!b.on;dirty();App.commit();sync();App.Workspace.tell(dialog,whose()+" BAND "+(band+1)+(b.on?" ON":" BYPASSED"));});
     const vals={};
     for(const [key,name,min,max,step] of [["hz","Frequency · Hz",20,maxHz,1],["db","Gain · dB",-18,18,.1],["q","Q",.15,18,.01]]) {
       const el=h("input",{type:"number","aria-label":name,min,max,step});
