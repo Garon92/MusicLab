@@ -130,9 +130,16 @@ module.exports=async function samplerLab(reference) {
       App.P.tracks[0].kit.pads[1]={...App.newPad(1),src:1,id:""};App.select(0,0);App.P.sel.pad=1;App.Dv.build();
       const silent={idle:look(),why:why(),want:["st","en","pit","dec","rev","pan","drive","lvl"].map(k=>name(App.DEF.pad,k))};
       const empty={bare,zoneless,silent,want:["st","en","root","tune","slices","shot","loop","rev","cut","ar","ldep"].map(k=>name(App.DEF.smp,k)),keep:[name(App.DEF.smp,"mode"),name(App.DEF.trk,"dly")]};
-      return {decay:{"3.89":await pad(3.89),"3.95":await pad(3.95),"4.00":await pad(4)},one,held,oneShot,looped,sliced,pads,empty};
+      // How far a held note falls in the time of AMP ENV RELEASE: from just before its note-off to that time after it.
+      const release={};
+      for(const ar of [.25,.5,1]){const P=App.newProject();Object.assign(P.tracks[6].smp,{id:"truthsine01",root:69,mode:0,shot:0,loop:0,aa:.001,as:1,ar});
+        const x=await render(P,6,69,.5,2);release[ar]=20*Math.log10(rms(x,.6+ar-.01,.6+ar+.01)/rms(x,.5,.58));}
+      return {decay:{"3.89":await pad(3.89),"3.95":await pad(3.95),"4.00":await pad(4)},one,held,oneShot,looped,sliced,pads,empty,release,releaseName:App.DEF.smp.ar.name};
     });
     assert.ok(Math.abs(truth.decay["3.95"]-truth.decay["3.89"])<1.5 && truth.decay["3.95"]<-10 && Math.abs(truth.decay["4.00"])<.5,"sample pad DECAY: "+JSON.stringify(truth.decay));
+    // An envelope's segment goes 98 % of the way in its time (a time constant of a quarter of it): the amp's release falls
+    // 35 dB, not to silence, and its name says so.
+    assert.ok(Object.values(truth.release).every(v=>v<-33.5 && v>-36) && truth.releaseName.includes("TIME TO FALL 35 DB"),"AMP ENV RELEASE: "+truth.releaseName+" "+JSON.stringify(truth.release));
     assert.ok(truth.one<-100 && truth.held>-20,"1-shot release: "+truth.one.toFixed(1)+" / "+truth.held.toFixed(1)+" dB");
     assert.ok(truth.oneShot.includes("AMP ENV RELEASE") && truth.oneShot.includes("FILTER ENV RELEASE") && !truth.oneShot.includes("ONE-SHOT"),JSON.stringify(truth.oneShot));
     assert.ok(truth.looped.includes("ONE-SHOT") && !truth.looped.includes("AMP ENV RELEASE"),JSON.stringify(truth.looped));

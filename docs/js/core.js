@@ -178,11 +178,13 @@
   const dict = (a) => Object.fromEntries(a.map((d) => [d.k, d]));
   const WAVES = ["SINE", "TRI", "SAW", "SQUARE"];
 
+  // Each segment moves by a time constant of a quarter of its time (engine.js), so in its time it goes 98 % of the way:
+  // the amp's release falls 35 dB, not to silence. The names say so, as a pad's DECAY says it falls 60 dB.
   const env = (x, nm, a, d, s, r) => [
-    N(x + "a", "ATTACK", nm + " ATTACK", 0.001, 8, a, { c: "exp", u: "t" }),
-    N(x + "d", "DECAY", nm + " DECAY", 0.005, 8, d, { c: "exp", u: "t" }),
+    N(x + "a", "ATTACK", nm + " ATTACK · TIME TO RISE 98 % OF THE WAY TO THE PEAK", 0.001, 8, a, { c: "exp", u: "t" }),
+    N(x + "d", "DECAY", nm + " DECAY · TIME TO FALL 98 % OF THE WAY TO SUSTAIN", 0.005, 8, d, { c: "exp", u: "t" }),
     N(x + "s", "SUSTAIN", nm + " SUSTAIN", 0, 1, s, { u: "pc" }),
-    N(x + "r", "RELEASE", nm + " RELEASE", 0.005, 8, r, { c: "exp", u: "t" }),
+    N(x + "r", "RELEASE", nm + " RELEASE · " + (x === "a" ? "TIME TO FALL 35 DB" : "TIME TO FALL 98 % OF THE WAY TO ZERO"), 0.005, 8, r, { c: "exp", u: "t" }),
   ];
   const filt = (cut) => [
     EN("ftype", "TYPE", "FILTER TYPE", ["LP 12", "LP 24", "HP 12", "BP 12"]),

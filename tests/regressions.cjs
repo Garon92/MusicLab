@@ -175,11 +175,13 @@ module.exports = async function regressions(page) {
   await page.waitForFunction(() => App.P.name === "BIG" && !document.querySelector("dialog[open]"));
   const opened = await state(async (ids) => {
     await App.restoreSamples();
-    const a = App.samples.get(ids[0]), b = App.samples.get(ids[1]);
-    return { names: [a?.name, b?.name], frames: [a?.buffer.length, b?.buffer.length], channels: a?.buffer.numberOfChannels,
-      over: +Math.max(...a.buffer.getChannelData(0).subarray(0, 4800)).toFixed(2), value: +b.buffer.getChannelData(1)[1000].toFixed(4), want: +(Math.sin(1000 * 0.031 * 1.7) * 1.3).toFixed(4) };
+    // Audio opens at the rate of the output device (44.1 kHz on Bluetooth headphones), so it is compared in time: the
+    // twelve seconds, and the tone at the moment of the 1000th frame, read from the function it was made of at 48 kHz.
+    const a = App.samples.get(ids[0]), b = App.samples.get(ids[1]), at = 1000 * 48000 / b.buffer.sampleRate;
+    return { names: [a?.name, b?.name], seconds: [+a?.buffer.duration.toFixed(3), +b?.buffer.duration.toFixed(3)], channels: a?.buffer.numberOfChannels,
+      over: +Math.max(...a.buffer.getChannelData(0).subarray(0, 4800)).toFixed(2), off: +Math.abs(b.buffer.getChannelData(1)[1000] - Math.sin(at * 0.031 * 1.7) * 1.3).toFixed(2), rate: b.buffer.sampleRate };
   }, big.ids);
-  assert.deepEqual(opened, { names: ["LONG A", 'LONG "B" \\ [x]'], frames: [576000, 576000], channels: 2, over: 1.3, value: opened.want, want: opened.want }, "the opened project has its audio, unclipped: " + JSON.stringify(opened));
+  assert.deepEqual(opened, { names: ["LONG A", 'LONG "B" \\ [x]'], seconds: [12, 12], channels: 2, over: 1.3, off: 0, rate: opened.rate }, "the opened project has its audio, unclipped: " + JSON.stringify(opened));
   await state(() => { App.ProjectFiles.streamFrom = 64 << 20; });
   await reset();
 
