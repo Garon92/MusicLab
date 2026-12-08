@@ -28,7 +28,7 @@ dialog.console-dialog .dlg-hd .dlg-x:hover { background: var(--t1); color: #000;
 dialog.console-dialog::after {
   content: attr(data-st); flex: none; display: block; height: calc(var(--F) * 2); padding: 0 0.9em;
   border-top: 1px solid var(--ln2); background: var(--pn2); color: var(--t2);
-  font-size: var(--L); line-height: calc(var(--F) * 2); letter-spacing: 0.08em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  font-size: var(--L); line-height: calc(var(--F) * 2); letter-spacing: 0.08em; white-space: pre; overflow: hidden; text-overflow: ellipsis;
 }
 /* Explanations are written into the dialog as .dlg-tip and shown by the strip, never as a paragraph. */
 .dlg-tip { display: none !important; }

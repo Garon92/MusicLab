@@ -209,7 +209,7 @@ canvas { display: block; }
 .pt .ph { min-width: 7.4rem; text-align: right; color: var(--t3); }
 
 /* ── status line ── */
-#st { display: flex; align-items: center; gap: 2.4rem; padding: 0 0.8rem; overflow: hidden; background: var(--pn); font-size: var(--fs); letter-spacing: 0.08em; white-space: nowrap; }
+#st { display: flex; align-items: center; gap: 2.4rem; padding: 0 0.8rem; overflow: hidden; background: var(--pn); font-size: var(--fs); letter-spacing: 0.08em; white-space: pre; } /* pre: a hint's parts are set apart by runs of spaces */
 .st-h { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--t2); }
 .st-m { color: var(--am); }
 .st-s { color: var(--t3); }
@@ -287,6 +287,7 @@ noscript { position: fixed; inset: 0; display: grid; place-items: center; backgr
 #ed .ed-tools, #ed .ed-actions { gap: .9rem; }
 #ed .ed-actions { flex-basis: 2.25rem; background: var(--pn2); }
 #ed .ed-actions .bt { height: 1.65rem; }
+#ed .ed-actions > .bt { flex: none; } /* FILL keeps its frame when a selection widens the row */
 /* values in the editor's two header rows: a note's own numbers, the pattern's length, what a click draws */
 :is(#ed, #dv) .hd .pm { flex: none; flex-direction: row; align-items: center; gap: 0.7rem; height: 1.65rem; padding: 0 0.7rem; border: 1px solid var(--ln2); }
 :is(#ed, #dv) .hd .pm .l { color: var(--t2); }

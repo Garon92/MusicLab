@@ -1,13 +1,16 @@
 /* Pocket Band on a phone on its side: the same band in one landscape screen, played with real touch. The board stands in
    the middle as on the desk, the sources in a column at the left, A–D with Pořadí, Efekty and Kapela at the right;
    Pořadí, Efekty and Více open as drawers over the beats, and App.Kids.back (Android's back gesture, Escape) closes
-   the top-most thing open. Held upright, a picture asks to turn the phone on its side. */
+   the top-most thing open. Held upright, a picture asks to turn the phone on its side. Touches go through the DevTools
+   protocol in Chromium (real touch: taps, holds and carries); another engine taps with its touchscreen and holds and
+   carries with the mouse, the same pointer events from another pointer. */
 "use strict";
 const assert = require("node:assert/strict");
 const main = [824, 384], sizes = [[824, 384], [800, 360], [780, 360], [915, 412], [1024, 600]];
 
 module.exports = async function mobileKids(reference) {
-  const context = await reference.context().browser().newContext({ viewport: { width: main[0], height: main[1] }, isMobile: true, hasTouch: true, deviceScaleFactor: 3 });
+  const browser = reference.context().browser(), engine = browser.browserType().name(), chromium = engine === "chromium";
+  const context = await browser.newContext({ viewport: { width: main[0], height: main[1] }, ...(engine !== "firefox" && { isMobile: true }), hasTouch: true, deviceScaleFactor: 3 });
   const page = await context.newPage(), errors = [];
   page.on("pageerror", e => errors.push(e.message));
   page.on("console", m => { if (m.type() === "error") errors.push(m.text()); });
@@ -15,11 +18,15 @@ module.exports = async function mobileKids(reference) {
   const url = new URL(reference.url()); url.search = "?kids"; url.hash = "";
   const key = (k, attrs = "") => page.locator('#kids-root [data-k="' + k + '"]' + attrs).filter({ visible: true });
   const cell = (row, col) => key("note", '[data-row="' + row + '"][data-col="' + col + '"]');
-  const center = async (locator) => { const b = await locator.boundingBox(); assert.ok(b, "no box"); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; };
+  // A card scrolled out of the column of sources is brought into it first, as a finger swiping the column would.
+  const center = async (locator) => { await locator.scrollIntoViewIfNeeded(); const b = await locator.boundingBox(); assert.ok(b, "no box"); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; };
   const settle = () => page.waitForTimeout(260); // a drawer slides in for 180 ms
   let cdp;
-  // One finger, as a phone sends it: down, moves, up.
-  const finger = (type, x = 0, y = 0) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x, y, id: 1, radiusX: 6, radiusY: 6, force: 1 }] });
+  // One finger, as a phone sends it: down, moves, up (in another engine, the mouse).
+  const finger = async (type, x = 0, y = 0) => {
+    if (cdp) return cdp.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x, y, id: 1, radiusX: 6, radiusY: 6, force: 1 }] });
+    if (type === "touchStart") { await page.mouse.move(x, y); await page.mouse.down(); } else if (type === "touchMove") await page.mouse.move(x, y); else await page.mouse.up();
+  };
   async function tap(locator) { const c = await center(locator); await page.touchscreen.tap(c.x, c.y); }
   async function hold(locator, ms) { const c = await center(locator); await finger("touchStart", c.x, c.y); await page.waitForTimeout(ms); await finger("touchEnd"); }
   async function carry(from, to, { steps = 10, wait = 0, via = null } = {}) {
@@ -44,7 +51,8 @@ module.exports = async function mobileKids(reference) {
     assert.equal(await page.evaluate(() => App.Kids.back()), false, "with nothing open back says so (" + what + ")");
   }
   // The phone's face at one size: nothing overflows, every target keeps 48 px, inside the screen and uncovered, every
-  // caption 13 px, the board's 6 × 8 beats at least 48 px; in the column of sources only the cards in sight count.
+  // word inside its button, every caption 13 px, the board's 6 × 8 beats at least 48 px; in the column of sources only
+  // the cards in sight count.
   async function layout(label) {
     const issues = await page.evaluate(async () => {
       await new Promise(requestAnimationFrame); await new Promise(requestAnimationFrame);
@@ -60,6 +68,15 @@ module.exports = async function mobileKids(reference) {
         if (r.x < -.5 || r.y < -.5 || r.right > innerWidth + .5 || r.bottom > innerHeight + .5) out.push(id + " outside the screen");
         const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2), under = el.matches(".kv-cell") && hit?.closest(".kv-drawer"); // a drawer lies over the beats
         if (!el.disabled && !el.matches("input") && !under && (!hit || !el.contains(hit))) out.push(id + " is covered at its centre");
+        if (el.matches("input")) continue;
+        // A word in the button's flow stays inside it; a tag hung on it (a member's name on the stage) stands apart.
+        const words = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), hung = e => e && e !== el && (getComputedStyle(e).position === "absolute" || hung(e.parentElement));
+        while (words.nextNode()) {
+          if (!words.currentNode.textContent.trim() || hung(words.currentNode.parentElement)) continue;
+          const range = document.createRange(); range.selectNodeContents(words.currentNode);
+          for (const t of range.getClientRects())
+            if (t.width && (t.left < r.left - .5 || t.right > r.right + .5 || t.top < r.top - .5 || t.bottom > r.bottom + .5)) out.push(JSON.stringify(words.currentNode.textContent.trim().slice(0, 20)) + " runs out of " + id);
+        }
       }
       const walk = document.createTreeWalker(band, NodeFilter.SHOW_TEXT);
       while (walk.nextNode()) {
@@ -76,7 +93,7 @@ module.exports = async function mobileKids(reference) {
   try {
     await page.goto(url.href);
     await page.waitForFunction(() => App.Kids.active && document.querySelector("#kids-root .kv-cell"));
-    cdp = await context.newCDPSession(page);
+    cdp = chromium ? await context.newCDPSession(page) : null;
 
     // Every size: the desk of the phone's face and each drawer on it. The short tablet shows the beat numbers too.
     await page.evaluate(() => { for (const [t, r, c] of [[0, 3, 0], [0, 1, 4], [4, 0, 2]]) { App.Kids.dispatch("track", t); App.Kids.dispatch("note", r, c); } App.Kids.dispatch("track", 4); App.Kids.dispatch("chain", Array.from({ length: 32 }, (_, k) => k % 4)); });
@@ -84,16 +101,61 @@ module.exports = async function mobileKids(reference) {
       await page.setViewportSize({ width, height }); await page.waitForTimeout(150);
       await layout("Desk");
       assert.equal(await page.locator(".kv-beats").isVisible(), height >= 380, "the beat numbers stand over the board where the height allows");
+      // The column holds the sets under Sady, then the musicians under Hudebníci, as the tablet does, each heading whole.
+      assert.deepEqual(await page.evaluate(() => {
+        const column = document.querySelector("#kids-band .kv-sources");
+        return [...column.children].sort((a, b) => a.offsetTop - b.offsetTop).map(e => e.matches(".kv-sources-title") ? e.textContent + (e.scrollWidth > e.clientWidth ? " cut" : "") : +e.dataset.index);
+      }), ["Sady", 4, 8, 5, 9, 6, 10, 7, 11, "Hudebníci", 0, 1, 2, 3], "the column groups the sets and the musicians under their headings at " + width + "×" + height);
       for (const opener of ["more", "orderOpen", "effectsOpen"]) { await tap(key(opener)); await settle(); await layout("Drawer " + opener); await tap(key("drawerClose")); }
+      // In Pořadí the + follows the last place, in whichever row it stands, where the next piece will land.
+      await page.evaluate(() => App.Kids.dispatch("chain", Array.from({ length: 13 }, (_, k) => k % 4)));
+      await tap(key("orderOpen")); await settle();
+      assert.equal(await page.evaluate(() => {
+        const strip = document.querySelector("#kids-band .kv-drawer-order .kv-arrange"), places = [...strip.querySelectorAll(".kv-chain-print i")].map(p => p.getBoundingClientRect());
+        const last = places.at(-1), add = strip.querySelector('[data-k="appendSlot"]').getBoundingClientRect();
+        return Math.abs(add.top - last.top) < 2 && add.left > last.right - .5 && add.left - last.right < 12 || add.top > last.bottom - .5 && Math.abs(add.left - places[0].left) < 2;
+      }), true, "the + follows the last place of a song in two rows at " + width + "×" + height);
+      await tap(key("drawerClose"));
+      await page.evaluate(() => App.Kids.dispatch("chain", Array.from({ length: 32 }, (_, k) => k % 4)));
+      // The larger effect room: the words at the ends of its horizontal axis stand apart and inside it in every scene,
+      // and its two screens are named as the screens view names them.
+      await tap(key("effectsOpen")); await settle(); await tap(key("sound"));
+      await page.waitForFunction(() => !document.getElementById("kids-sound").hidden);
+      for (const mode of ["spin", "motion", "colour", "echo"]) { // the echo last, as the room was
+        await tap(page.locator('#kids-sound [data-mode="' + mode + '"]').filter({ visible: true }));
+        const ends = await page.evaluate(() => {
+          const axis = document.querySelector("#kids-sound .ks-axis-x"), box = axis.getBoundingClientRect();
+          const [a, b] = [...axis.querySelectorAll(".ks-end")].map(e => { const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect(); });
+          return { gap: Math.round(b.left - a.right), inside: a.left >= box.left - .5 && b.right <= box.right + .5 && a.left >= 0 && b.right <= innerWidth };
+        });
+        assert.ok(ends.gap >= 8 && ends.inside, "the words of the " + mode + " axis stand apart inside it at " + width + "×" + height + ": " + JSON.stringify(ends));
+      }
+      assert.deepEqual(await page.evaluate(() => [[...document.querySelectorAll("#kids-sound .ks-screen>span")].map(s => s.textContent), [...document.querySelectorAll("#kids-band .kv-scopes figcaption")].slice(0, 2).map(s => s.textContent)]),
+        [["Vlna", "Hloubky a výšky"], ["Vlna", "Hloubky a výšky"]], "the room names its screens as the screens view does");
+      assert.equal(await page.evaluate(() => App.Kids.back()), true); await tap(key("drawerClose"));
+      // The shelf with a name being typed: Hotovo and Zrušit hold their words; back leaves the old name, a second back
+      // closes the shelf.
+      const name = await page.evaluate(() => App.P.name);
+      await tap(key("more")); await settle(); await tap(key("shelf")); await tap(key("rename"));
+      await page.keyboard.type("Ovce");
+      await layout("Shelf renaming");
+      assert.equal(await page.evaluate(() => App.Kids.back()), true);
+      assert.deepEqual([(await opened()).sheet, await page.locator("#kids-band .kv-rename-row").count(), await page.evaluate(() => App.P.name)], ["kv-sheet-shelf", 0, name],
+        "back while a name is typed leaves the name as it was and the shelf open");
+      await closesWithBack("the shelf after a name left as it was");
     }
     await page.evaluate(() => { App.Kids.dispatch("chain", []); App.Kids.dispatch("erasePiece"); });
     await page.setViewportSize({ width: main[0], height: main[1] }); await page.waitForTimeout(150);
 
-    // Held upright the band is covered by a picture asking to turn it, and is there as it was when turned back.
-    await page.setViewportSize({ width: main[1], height: main[0] });
+    // Held upright the band is covered by a picture asking to turn it, and is there as it was when turned back. A turn
+    // reaches the page's media queries at its next frame (WebKit's later than Chromium's), so the checks wait for two.
+    const frames = () => page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+    await page.setViewportSize({ width: main[1], height: main[0] }); await frames();
     assert.deepEqual(await page.evaluate(() => { const t = document.querySelector(".kv-turn"); return [getComputedStyle(t).display !== "none", t.querySelector(".kv-turn-upright").textContent, document.getElementById("kids-band").inert]; }),
       [true, "Otoč na šířku", true], "upright, a picture asks to turn the phone on its side");
-    await page.setViewportSize({ width: main[0], height: main[1] });
+    assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll(".kv-turn-note > span")].filter(s => s.getClientRects().length).map(s => s.textContent)),
+      ["Kapela hraje na šířku, na telefonu i na tabletu."], "on a phone the cover leaves out what a computer's window needs");
+    await page.setViewportSize({ width: main[0], height: main[1] }); await frames();
     assert.deepEqual(await page.evaluate(() => [getComputedStyle(document.querySelector(".kv-turn")).display, document.getElementById("kids-band").inert, document.getElementById("kids-band").classList.contains("kv-phone")]), ["none", false, true]);
 
     // Back closes the top-most thing open: each drawer, a menu, the stage, the screens, the shelf, the costumes, the
@@ -111,6 +173,16 @@ module.exports = async function mobileKids(reference) {
     await tap(key("more")); await settle(); await tap(key("shelf"));
     assert.deepEqual([(await opened()).sheet, (await opened()).drawer], ["kv-sheet-shelf", ""], "the shelf opens over the drawer it was opened from");
     await closesWithBack("the shelf");
+    // Záloha held on the shelf opens the backup page, which leads back to the shelf: its Zpátky, at Záloha, and back.
+    await tap(key("more")); await settle(); await tap(key("shelf"));
+    await hold(key("backup"), 2300);
+    assert.equal((await opened()).sheet, "kv-sheet-backup", "Záloha held for two seconds opens the backup page");
+    await tap(key("back"));
+    assert.deepEqual([(await opened()).sheet, await page.evaluate(() => document.activeElement?.dataset.k)], ["kv-sheet-shelf", "backup"], "Zpátky on the backup page returns to the shelf, at Záloha");
+    await hold(key("backup"), 2300);
+    assert.equal(await page.evaluate(() => App.Kids.back()), true);
+    assert.equal((await opened()).sheet, "kv-sheet-shelf", "back on the backup page returns to the shelf");
+    await closesWithBack("the shelf after the backup page");
     await hold(key("track", '[data-index="0"]'), 1100);
     assert.equal((await opened()).sheet, "kv-sheet-wardrobe", "a held musician opens its costumes");
     await closesWithBack("the costumes");
@@ -160,6 +232,10 @@ module.exports = async function mobileKids(reference) {
     const last = await places.nth(1).boundingBox();
     await carry(await center(places.nth(0)), { x: last.x + last.width * .85, y: last.y + last.height / 2 });
     assert.deepEqual(await page.evaluate(() => App.P.chain), [0, 1], "a place carried along the strip moves");
+    const [first, second] = [await places.nth(0).boundingBox(), await places.nth(1).boundingBox()];
+    await carry(await center(key("pattern", '[data-index="2"]')), { x: (first.x + first.width + second.x) / 2, y: first.y + first.height / 2 });
+    assert.deepEqual(await page.evaluate(() => App.P.chain), [0, 2, 1], "a letter carried onto the gap between two places lands between them");
+    await page.evaluate(() => App.Kids.dispatch("undo"));
     await hold(places.nth(1), 1100);
     assert.deepEqual(await page.evaluate(() => [App.P.song, App.Seq.playing, [...document.querySelectorAll("#kids-band .kv-chain-print i")].findIndex(t => t.classList.contains("kv-start"))]), [1, false, 1],
       "a place held while the band is stopped is where the whole song will start");
@@ -175,6 +251,57 @@ module.exports = async function mobileKids(reference) {
     await tap(key("play"));
     await page.waitForFunction(() => !App.Seq.playing);
 
+    // Hrát na obrázky from a stopped band on a phone too short for the beat numbers: the column moving through the
+    // count-in takes their colour, and "Ťukej sem" stands on the board beside the pictures until they are tapped.
+    await page.setViewportSize({ width: 780, height: 360 }); await page.waitForTimeout(150);
+    const board = () => page.evaluate(() => {
+      const b = document.querySelector("#kids-band .kv-board"), beat = b.querySelector(".kv-cell.beat"), cue = getComputedStyle(b, "::after");
+      const shown = !["none", "normal", ""].includes(cue.content);
+      return { beat: beat && getComputedStyle(beat).backgroundColor, cue: shown ? cue.content : "", beside: !shown || b.getBoundingClientRect().left + parseFloat(cue.left) >= b.querySelector(".kv-row-pad").getBoundingClientRect().right };
+    });
+    await tap(key("more")); await settle(); await tap(key("arm"));
+    await page.waitForFunction(() => document.querySelector("#kids-band .kv-board.kv-counting .kv-cell.beat"));
+    assert.deepEqual([await board(), await page.locator("#kids-band .kv-score-head").isVisible()], [{ beat: "rgb(247, 160, 124)", cue: '"← Ťukej sem"', beside: true }, false],
+      "the count-in moves across the board in the beat numbers' colour, the cue beside the pictures, the header row still away");
+    await page.waitForFunction(() => !document.querySelector("#kids-band .kv-board.kv-counting") && document.querySelector("#kids-band .kv-board .kv-cell.beat"), null, { timeout: 6000 });
+    assert.deepEqual(await board(), { beat: "rgb(255, 215, 124)", cue: '"← Ťukej sem"', beside: true }, "the loop writes in its own colour, the cue still there");
+    await tap(key("pad", '[data-row="1"]'));
+    assert.equal((await board()).cue, "", "the first tap after the count-in takes the cue away");
+    await tap(key("finishTaps"));
+    if (await page.evaluate(() => App.Seq.playing)) await tap(key("play"));
+    await page.waitForFunction(() => !App.Seq.playing);
+
+    // Nahrát hlas in Více: a refused microphone says where to allow it (in the browser, or in the Android app's
+    // settings) and leaves Více open to try again; a voice recorded closes Více, the voice's rows on the board.
+    await page.evaluate(() => {
+      const devices = navigator.mediaDevices; window.phoneMic = { devices, deny: true };
+      Object.defineProperty(devices, "getUserMedia", { configurable: true, value: async () => {
+        if (phoneMic.deny) throw new DOMException("Permission denied", "NotAllowedError");
+        const ctx = App.E.ctx, osc = ctx.createOscillator(), gain = ctx.createGain(), out = ctx.createMediaStreamDestination();
+        osc.frequency.value = 307; gain.gain.value = .28; osc.connect(gain).connect(out); osc.start(); phoneMic.osc = osc;
+        return out.stream;
+      } });
+    });
+    const saying = text => page.waitForFunction(text => document.querySelector("#kids-band .kv-flash.visible")?.textContent === text, text, { timeout: 6000 });
+    await tap(key("more")); await settle(); await tap(key("mic"));
+    await saying("Mikrofon je zakázaný: povol ho v prohlížeči");
+    assert.equal((await opened()).drawer, "more", "a refused microphone leaves Více open to try again");
+    await page.waitForTimeout(1200); // the band's word passes before the next
+    await page.evaluate(() => document.documentElement.classList.add("android"));
+    await tap(key("mic"));
+    await saying("Mikrofon je zakázaný: povol ho v nastavení aplikace");
+    await page.evaluate(() => { document.documentElement.classList.remove("android"); phoneMic.deny = false; });
+    await page.waitForTimeout(1200);
+    await tap(key("mic"));
+    await page.waitForFunction(() => App.KidsMusic.recording() === "recording" && App.KidsMusic.micLevel() > .1);
+    await page.waitForTimeout(400);
+    await tap(key("mic"));
+    await saying("Hlas nahrán");
+    assert.deepEqual([(await opened()).drawer, await page.locator('#kids-band .kv-musician[data-index="3"]').getAttribute("aria-pressed")], ["", "true"],
+      "a voice recorded closes Více, with the voice on the board");
+    await page.evaluate(() => { phoneMic.osc.stop(); delete phoneMic.devices.getUserMedia; });
+    await page.setViewportSize({ width: main[0], height: main[1] }); await page.waitForTimeout(150);
+
     // The stage: the band of the piece, a tap plays a member, a hold sits its part down until a tap stands it up.
     await page.evaluate(() => App.Kids.dispatch("song", false));
     await tap(key("stage")); await page.waitForFunction(() => document.querySelectorAll("#kids-band .kv-member").length > 0);
@@ -188,7 +315,17 @@ module.exports = async function mobileKids(reference) {
     await tap(drummer);
     assert.equal(await page.evaluate(() => App.KidsMusic.resting(App.P, 0)), false, "and a tap stands it up");
     await closesWithBack("the stage with its band");
+
+    // A cover held on the shelf asks the console's question; after a finger's hold its strip speaks of a tap and of
+    // back, and back (App.back, as Android's gesture) changes nothing and brings the band again.
+    await tap(key("more")); await settle(); await tap(key("shelf")); await tap(key("save"));
+    await hold(key("slot", '[data-index="0"]'), 2300);
+    await page.waitForFunction(() => document.querySelector("dialog[open]"));
+    assert.equal(await page.locator("dialog[open] .dlg-tip").textContent(), chromium ? "TAP THE THICK BUTTON TO GO ON · CANCEL OR BACK CHANGES NOTHING" : "THE THICK BUTTON GOES AHEAD · CANCEL OR ESC CHANGES NOTHING",
+      "the console's question speaks to the hand that held the cover: a finger, or the mouse");
+    assert.equal(await page.evaluate(() => App.back()), true);
+    await page.waitForFunction(() => App.Kids.active && document.querySelector("#kids-root .kv-cell"));
     assert.deepEqual(errors, []);
-    console.log("Pocket Band on a phone · landscape at 824×384, 800×360, 780×360, 915×412 and a short tablet, every target 48 px and every caption 13 px, three drawers, back and Escape closing what is open, the upright cover, real touch on the board, the strip, the effects and the stage, playing heard");
+    console.log("Pocket Band on a phone · landscape at 824×384, 800×360, 780×360, 915×412 and a short tablet, every target 48 px, every word inside its button and every caption 13 px, the sources grouped under their headings, three drawers with the + after the last place, the larger room's axes apart, back and Escape closing what is open (a name being typed first, the backup page to the shelf), the upright cover, real touch on the board, the strip, the effects and the stage, the count-in and its cue on a short phone, a refused and a recorded voice, playing heard, the console's question to a finger · " + engine + (chromium ? " touch" : " taps, the mouse holding and carrying"));
   } finally { await context.close(); }
 };

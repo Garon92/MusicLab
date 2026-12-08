@@ -3,12 +3,20 @@
    a held finger opens an object's menu and deletes a note, a dialog fills the screen and closes, App.back() closes the
    top-most thing and says when nothing was open, the beat is saved and exported from FILE, and nothing overflows. Upright,
    the console asks to be turned.
+   A finger is spoken to as a finger: no hint, message or dialog strip seen on the way names a click, SHIFT, ALT, CTRL, the
+   wheel or ESC, and FIND gives the finger's way. A value takes a sideways slide, so a swipe up or down scrolls the panel; a
+   double tap renames a track; the row names play and record with REC; held, M and S, SELECT, a pad and an ARRANGE slot
+   offer what a key does with a mouse; the whole song fits the screen and a slot moves to the other row; the status line
+   keeps its words whole.
    Touches go through the DevTools protocol in Chromium (real touch input, holds and slides); other engines tap only. */
 "use strict";
 const assert = require("node:assert/strict");
 
 const PHONES = [[824, 384], [800, 360], [780, 360], [915, 412]]; // a Galaxy S23 Ultra first, the main one
 const PANELS = ["mx", "song", "ed", "dv", "fx", "sg"];
+// What a mouse or a keyboard does, where a finger is meant: a CLICK that is not the metronome (THE CLICK, CLICK ON or OFF,
+// a part that ends with it), SHIFT, ALT, CTRL, CMD, the wheel and ESC.
+const DESK = /(?<!THE |ONE )\bCLICKS?\b(?!\s+(?:ON|OFF)\b|\s*(?:$|·|\s\s))|SHIFT|\bALT\b|CTRL|CMD|\bWHEEL\b|\bESC\b/i;
 
 module.exports = async function mobileConsole(reference) {
   const browser = reference.context().browser(), engine = browser.browserType().name(), chromium = engine === "chromium";
@@ -24,6 +32,17 @@ module.exports = async function mobileConsole(reference) {
     page.setDefaultTimeout(8000);
     await page.goto(url.href);
     await page.waitForFunction(() => window.App?.P && document.querySelector("#ed canvas") && document.fonts.status === "loaded");
+    // Every hint, message and dialog strip shown after a finger's press is kept, to be read for a mouse's words.
+    await page.evaluate(() => {
+      const seen = (window.saidToFinger = new Set()), st = document.getElementById("st");
+      const keep = () => {
+        if (!App.UI.touch) return;
+        for (const e of st.querySelectorAll(".st-h, .st-m")) if (e.textContent) seen.add(e.textContent);
+        for (const d of document.querySelectorAll("dialog.console-dialog[open]")) if (d.dataset.st) seen.add(d.dataset.st);
+      };
+      new MutationObserver(keep).observe(st, { childList: true, subtree: true, characterData: true });
+      new MutationObserver(keep).observe(document.body, { subtree: true, attributes: true, attributeFilter: ["data-st"] });
+    });
     const cdp = chromium ? await context.newCDPSession(page) : null;
     const touch = (type, points) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: points.map(([x, y]) => ({ x, y, radiusX: 4, radiusY: 4, force: 1 })) });
     const center = async (loc) => { const b = await loc.boundingBox(); assert.ok(b, "on screen"); return [b.x + b.width / 2, b.y + b.height / 2]; };
@@ -40,6 +59,12 @@ module.exports = async function mobileConsole(reference) {
     return { context, page, errors, finger, center };
   }
   const said = (page) => page.evaluate(() => document.querySelector(".st-m").textContent);
+  // The words on the status line are whole: the engine's readout gives way to a hint or a message that needs the room.
+  const whole = (page) => page.evaluate(() => {
+    const w = document.querySelector("#st .st-m:not(:empty)") || document.querySelector("#st .st-h");
+    return w.scrollWidth > w.clientWidth + 1 ? [w.textContent + " " + w.scrollWidth + ">" + w.clientWidth] : [];
+  });
+  const menu = (page) => page.evaluate(() => [...document.querySelectorAll(".mn .mn-i")].map((b) => b.textContent + (b.getAttribute("aria-disabled") ? " (off)" : "")));
   // Nothing wider or taller than the screen: the page, the console's frame, the transport row and the rail.
   const fits = (page) => page.evaluate(() => {
     const d = document.documentElement, out = [];
@@ -81,12 +106,23 @@ module.exports = async function mobileConsole(reference) {
         assert.deepEqual(await fits(page), [], "nothing overflows in " + id + at);
         assert.deepEqual(await small(page), [], "every target in " + id + " is 40 px or more" + at);
         assert.equal(await page.locator('#pk-rail [data-view="' + id + '"]').getAttribute("aria-pressed"), "true");
+        assert.deepEqual(await whole(page), [], "the status line keeps the words of " + id + " whole" + at);
+        if (id === "song") assert.ok(await page.evaluate(() => { const m = document.getElementById("mx"); return m.scrollHeight <= m.clientHeight + 1; }), "the whole song, 32 slots, fits the screen" + at);
       }
       // SONG holds the song's own settings, moved from the transport row, and the patterns to add.
       await finger.press(page.locator('#pk-rail [data-view="song"]'));
       for (const sel of [".nm", ".pm.swing", ".pm.sig", ".pm.key", ".pm.scale", ".clk", ".tapc"]) assert.ok(await page.locator("#mx .pk-proj " + sel).isVisible(), sel + " in SONG" + at);
       await finger.press(page.locator("#mx .pk-pat").nth(1));
       assert.deepEqual([await page.evaluate(() => App.P.chain.join()), await said(page)], ["1", "ADDED B TO SONG · SLOT 01 · SONG MODE ON · PLAY STARTS AT SLOT 01"], "a tapped letter joins the song" + at);
+      if (chromium) {
+        // The slots stand on two rows, and a slot is carried to a slot on the other row.
+        await page.evaluate(() => { for (let i = 0; i < 17; i++) App.Song.insert(App.P.chain.length, 2 + (i % 5)); });
+        const [[ax, ay], [bx, by]] = [await center(page.locator("#mx .mx-s .sl").nth(0)), await center(page.locator("#mx .mx-s .sl").nth(17))];
+        assert.ok(by > ay + 30, "slot 18 is on the second row" + at);
+        await finger.slide(ax, ay, bx - ax, by - ay);
+        assert.ok(await page.evaluate(() => App.P.chain.indexOf(1) >= 16), "slot 01 moved to the second row" + at + ": " + await page.evaluate(() => App.P.chain.join()));
+        await page.evaluate(() => { while (App.P.chain.length) App.Song.remove(0); App.Song.insert(0, 1); });
+      }
 
       // A beat tapped into the drum grid: one bar a page, a note per tap.
       await finger.press(page.locator('#pk-rail [data-view="ed"]'));
@@ -101,6 +137,10 @@ module.exports = async function mobileConsole(reference) {
       await page.waitForFunction(() => App.Seq.playing && App.E?.ctx.state === "running");
       await page.waitForFunction(() => { const b = new Float32Array(1024); App.E.mL.getFloatTimeDomainData(b); return b.some((v) => Math.abs(v) > 0.01); }, null, { timeout: 6000 });
       await page.waitForFunction(() => document.querySelector("#top .omv").textContent !== "-INF");
+      // The engine's readout says what its numbers are, and counts one voice as one.
+      await page.waitForFunction(() => document.querySelector("#st .st-s").dataset.tip);
+      assert.match(await page.locator("#st .st-s").textContent(), / · (?:1 VOICE|(?!1 )\d+ VOICES)$/, "the readout counts its voices" + at);
+      assert.match(await page.locator("#st .st-s").getAttribute("data-tip"), /^AUDIO ENGINE · SAMPLE RATE · OUTPUT LATENCY TO THE SPEAKERS( · DSP LOAD OF THE AUDIO THREAD)? · VOICES SOUNDING NOW$/);
 
       if (chromium) {
         // A held finger is the right-click: on a note it deletes the note, and the press draws nothing.
@@ -141,17 +181,133 @@ module.exports = async function mobileConsole(reference) {
       await page.waitForSelector("dialog.find-dialog[open]");
       assert.deepEqual(await page.evaluate(() => { const r = document.querySelector("dialog[open]").getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height), document.activeElement.tagName]; }),
         [0, 0, size[0], size[1], "DIALOG"], "FIND fills the screen, its field unfocused" + at);
+      // FIND gives the finger's way to each tool and leaves out what a finger cannot do.
+      const map = await page.evaluate(() => Object.fromEntries([...document.querySelectorAll(".find-map .find-option")].map((o) => [o.querySelector("strong").textContent, o.querySelector("small").textContent])));
+      assert.deepEqual([map["Object menu"], map["Any value"], map["Rename"], map["Mute / solo alone"], map["Select all notes"], "Fine adjustment" in map], ["HOLD", "SLIDE SIDEWAYS", "DOUBLE-TAP", "HOLD M OR S", "HOLD SELECT", false], "FIND speaks of fingers" + at);
+      assert.deepEqual(Object.values(map).filter((k) => DESK.test(k)), [], "no key or mouse words on FIND's map" + at);
       assert.deepEqual(await page.evaluate(() => [App.back(), !!document.querySelector("dialog[open]")]), [true, false], "back closes it" + at);
       await finger.press(page.locator('#pk-rail [data-view="song"]'));
       await finger.press(page.locator("#mx .mx-s .bt", { hasText: "ARRANGE" }));
       await page.waitForSelector("dialog[open][aria-label='Song arrangement']");
       assert.deepEqual(await page.evaluate(() => { const d = document.querySelector("dialog[open]"), r = d.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height), getComputedStyle(d.querySelector(".dlg-body")).overflowY]; }),
         [size[0], size[1], "auto"], "a dialog fills the screen and scrolls" + at);
+      assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll("dialog[open] .arr-bank > .bt")].filter((b) => b.getBoundingClientRect().width < 43.5).map((b) => b.textContent)), [], "ARRANGE's letters are a finger wide" + at);
       await finger.press(page.locator("dialog[open] .dlg-x"));
       assert.equal(await page.locator("dialog[open]").count(), 0, "its × closes it" + at);
 
       await finger.press(page.locator("#top .bt.ic"));
       await page.waitForFunction(() => !App.Seq.playing);
+
+      if (size === PHONES[0]) {
+        // REC with a finger: the row names in EDIT play the track, and while the transport runs they are recorded.
+        await finger.press(page.locator('#pk-rail [data-view="ed"]'));
+        await page.evaluate(() => App.select(0, 2));
+        await finger.press(page.locator("#top .bt", { hasText: /^REC$/ }));
+        assert.equal(await said(page), "REC ARMED · PRESS PLAY, THEN TAP THE ROW NAMES IN EDIT OR PLAY A MIDI KEYBOARD", "REC says what a finger plays" + at);
+        await finger.press(page.locator("#top .bt.ic"));
+        await page.waitForFunction(() => App.Seq.playing && App.Seq.now(0));
+        const kick = await page.evaluate(() => [document.querySelector("#ed canvas").getBoundingClientRect().left + 20, App.Ed.cellAt(0, 0).y]);
+        for (let i = 0; i < 4; i++) { await finger.tap(...kick); await page.waitForTimeout(250); }
+        await finger.press(page.locator("#top .bt.ic"));
+        await page.waitForFunction(() => !App.Seq.playing);
+        const took = await page.evaluate(() => App.P.tracks[0].clips[2].filter((n) => n.n === 36).length);
+        assert.ok(took >= 3, "the tapped row is recorded" + at + ": " + took + " notes");
+        assert.equal(await said(page), "TAKE · " + took + " NOTES INTO 01/C · UNDO REVERTS");
+        await finger.press(page.locator("#top .bt", { hasText: /^REC$/ }));
+        await page.evaluate(() => App.select(0, 0));
+      }
+      if (chromium && size === PHONES[0]) {
+        const choose = (name) => finger.press(page.locator(".mn .mn-i", { hasText: name }));
+        // Held, M and S do what ALT-click does with a mouse, and their menus name no key.
+        await finger.press(page.locator('#pk-rail [data-view="mx"]'));
+        await page.evaluate(() => document.getElementById("mx").scrollTop = 0);
+        const flags = (key) => page.evaluate((key) => App.P.tracks.map((t) => +!!t[key]).join(""), key);
+        const [m2, s3] = [await center(page.locator("#mx .mx-b.m").nth(1)), await center(page.locator("#mx .mx-b.s").nth(2))];
+        await finger.hold(...m2);
+        assert.deepEqual(await menu(page), ["Mute all the others"], "a held M mutes the others" + at);
+        await choose("Mute all the others");
+        assert.equal(await flags("mute"), "10111111");
+        await finger.hold(...m2); await choose("Unmute every track");
+        assert.equal(await flags("mute"), "00000000");
+        await finger.hold(...s3);
+        assert.deepEqual(await menu(page), ["Solo only this one"], "a held S solos only its track" + at);
+        await choose("Solo only this one");
+        assert.equal(await flags("solo"), "00100000");
+        await finger.hold(...s3); await choose("Clear every solo");
+        assert.equal(await flags("solo"), "00000000");
+
+        // A double tap renames a track where its name stands, on CLIPS; one tap on the selected name opens its DEVICE.
+        const [nx, ny] = await center(page.locator("#mx .mx-n").nth(3));
+        await finger.tap(nx, ny); await page.waitForTimeout(60); await finger.tap(nx, ny);
+        const typing = await (await page.waitForSelector("input.ed")).boundingBox();
+        assert.ok(typing.width >= 40 && Math.abs(typing.y + typing.height / 2 - ny) < 12, "the name is typed where it stands" + at);
+        await page.keyboard.type("RIFF"); await page.keyboard.press("Enter");
+        assert.deepEqual(await page.evaluate(() => [App.P.tracks[3].name, App.Pocket.view()]), ["RIFF", "mx"], "a double-tapped name is renamed on CLIPS" + at);
+        await page.waitForTimeout(600); // past the double tap
+        await finger.tap(nx, ny);
+        await page.waitForFunction(() => App.Pocket.view() === "dv");
+
+        // On DEVICE a swipe up over a value scrolls the panel and leaves the sound alone; a slide sideways sets the value.
+        await page.evaluate(() => App.select(1, 0));
+        const bass = () => page.evaluate(() => JSON.stringify(App.P.tracks[1])), sound = await bass();
+        const [vx, vy] = await page.evaluate(() => { const r = [...document.querySelectorAll("#dv .md-g .pm")].map((e) => e.getBoundingClientRect()).find((r) => r.width && r.top > innerHeight * 0.45 && r.bottom < innerHeight * 0.8); return [r.left + r.width / 2, r.top + r.height / 2]; });
+        await finger.slide(vx, vy, 0, -120);
+        await page.waitForTimeout(300);
+        assert.deepEqual([await page.evaluate(() => document.getElementById("dv").scrollTop > 40), await bass() === sound], [true, true], "a swipe up over a value scrolls DEVICE and sets nothing" + at);
+        await page.evaluate(() => document.getElementById("dv").scrollTop = 0);
+        const [wx, wy] = await center(page.locator("#dv .md-g .pm").nth(2));
+        await finger.slide(wx - 20, wy, 60, 0);
+        assert.notEqual(await bass(), sound, "a slide sideways sets a value" + at);
+        assert.match(await page.evaluate(() => document.querySelector(".st-h").textContent), /SLIDE SIDEWAYS = ADJUST/, "and its hint says so" + at);
+        await page.evaluate(() => App.undo());
+
+        // SELECT: a tap takes a note out of the selection or adds it; held, the tool selects all, copies and pastes.
+        await finger.press(page.locator('#pk-rail [data-view="ed"]'));
+        await page.evaluate(() => App.select(0, 0));
+        const select = page.locator("#ed .bt", { hasText: /^SELECT$/ }), picked = () => page.evaluate(() => App.Ed.selected().size);
+        await finger.press(select);
+        await finger.hold(...(await center(select)));
+        assert.deepEqual(await menu(page), ["Select all notes", "Copy notes (off)", "Paste notes (off)"], "a held SELECT has its keys' menu" + at);
+        await choose("Select all notes");
+        const all = await page.evaluate(() => App.P.tracks[0].clips[0].length), first = await page.evaluate(() => App.Ed.cellAt(0, 0));
+        assert.equal(await picked(), all, "every note selected" + at);
+        await finger.tap(first.x, first.y);
+        assert.deepEqual([await picked(), await page.evaluate(() => [...App.Ed.selected()].some((n) => n.s === 0 && n.n === 36))], [all - 1, false], "a tap takes a note out" + at);
+        await finger.tap(first.x, first.y);
+        assert.equal(await picked(), all, "and another puts it back" + at);
+        await finger.hold(...(await center(select))); await choose("Copy notes");
+        assert.equal(await said(page), all + " NOTES COPIED FROM 01/A · HOLD SELECT = PASTE AT THE START OF THE PAGE");
+        await page.evaluate(() => App.select(0, 3));
+        await finger.hold(...(await center(select))); await choose("Paste notes");
+        assert.equal(await page.evaluate(() => App.P.tracks[0].clips[3].length), all, "held SELECT pastes" + at);
+
+        // A pad's menu swaps it with another, as ALT and a drag do with a mouse.
+        await page.evaluate(() => App.select(0, 0));
+        const snare = await page.evaluate(() => [document.querySelector("#ed canvas").getBoundingClientRect().left + 20, App.Ed.cellAt(0, 1).y]);
+        await finger.hold(...snare);
+        assert.ok((await menu(page)).includes("Swap with pad"), "a pad's menu swaps" + at);
+        await choose("Swap with pad"); await choose("Pad 3 CLAP");
+        assert.equal(await page.evaluate(() => App.P.tracks[0].kit.pads.slice(0, 3).map((p) => p.name).join()), "KICK,CLAP,SNARE", "pads 2 and 3 swapped" + at);
+        await page.evaluate(() => App.undo());
+        await finger.press(page.locator("#ed .bt", { hasText: /^DRAW$/ }));
+
+        // ARRANGE: a slot's menu ends a range at it, as SHIFT-click does.
+        await page.evaluate(() => { for (const p of [0, 1, 2, 3]) App.Song.insert(App.P.chain.length, p); });
+        await finger.press(page.locator('#pk-rail [data-view="song"]'));
+        await finger.press(page.locator("#mx .mx-s .bt", { hasText: "ARRANGE" }));
+        await page.waitForSelector("dialog[open][aria-label='Song arrangement']");
+        await finger.press(page.locator("dialog[open] .arr-slot").nth(1));
+        await finger.hold(...(await center(page.locator("dialog[open] .arr-slot").nth(3))));
+        assert.deepEqual(await menu(page), ["Select slots 02–04"], "a held slot ends a range" + at);
+        await choose("Select slots 02–04");
+        assert.equal(await page.evaluate(() => [...document.querySelectorAll("dialog[open] .arr-slot[aria-pressed=true]")].map((b) => b.querySelector("small").textContent).join()), "02,03,04");
+        await finger.press(page.locator("dialog[open] .dlg-x"));
+        assert.equal(await page.locator("dialog[open]").count(), 0);
+        await page.evaluate(() => { while (App.P.chain.length) App.Song.remove(0); });
+      }
+      const [heard, mouse] = await page.evaluate((re) => [window.saidToFinger.size, [...window.saidToFinger].filter((t) => new RegExp(re, "i").test(t))], DESK.source);
+      assert.ok(heard > 10, "the walk's words were heard" + at + ": " + heard);
+      assert.deepEqual(mouse, [], "every hint and message seen speaks to a finger" + at);
 
       // Saved and exported from the FILE menu with a finger: the project as JSON, the beat as a WAV that sounds.
       const file = async (item) => {
@@ -184,5 +340,6 @@ module.exports = async function mobileConsole(reference) {
     } finally { await context.close(); }
   }
   assert.equal(await reference.evaluate(() => document.documentElement.classList.contains("pocket") || !!document.querySelector("#pk-rail")?.getClientRects().length), false, "the console on a desktop is untouched");
-  console.log("Mobile console · " + seen.join(", ") + " · " + engine + (chromium ? " touch: taps, holds and slides" : " taps") + " · six panels from the rail, a tapped beat heard, a slid level, held menus, full-screen dialogs, back, saved and exported, upright notice");
+  console.log("Mobile console · " + seen.join(", ") + " · " + engine + (chromium ? " touch: taps, holds and slides" : " taps") + " · six panels from the rail, a tapped beat heard, a slid level, held menus, full-screen dialogs, back, saved and exported, upright notice" +
+    " · a finger's words, a tapped row recorded" + (chromium ? ", a swipe that scrolls, a double-tap rename, M S SELECT pad and slot menus, a slot to the other row" : ""));
 };

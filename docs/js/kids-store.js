@@ -275,7 +275,7 @@
     if (state.value===null) return false;
     if (preview && (previews[index]?.info!==preview || previews[index].raw!==state.value)) return failure();
     try { project=soundProject(state.value); } catch { return failure(); }
-    project.name=name.trim().toUpperCase().slice(0,28);
+    project.name=name.trim().slice(0,28);
     const oldVersion=tag(state.base)??null, next=versioned(JSON.stringify(project)), version=tag(next);
     const open=linkedSlot()===index;
     if (open) App.P.name=project.name;

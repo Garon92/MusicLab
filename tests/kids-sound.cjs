@@ -100,7 +100,7 @@ module.exports=async function kidsSound(reference) {
     const scenes=[
       ["echo","Bez dozvuku","Doznívá",s=>s.fx],
       ["colour","Čistý","Drsný",s=>[1-+s.macros[0].split("/")[1],+s.macros[0].split("/")[0]]],
-      ["motion","Klid","Silně",s=>[+s.macros[0].split("/")[3],+s.macros[0].split("/")[2]]],
+      ["motion","Slabě","Silně",s=>[+s.macros[0].split("/")[3],+s.macros[0].split("/")[2]]],
       ["spin","Na místě","Dokola",s=>s.spin[0]==="off"?[null,0]:[+s.spin[0].split("@")[0],+s.spin[0].split("@")[1]]]
     ];
     for(const [id,bottom,top,pick] of scenes){

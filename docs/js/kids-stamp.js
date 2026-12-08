@@ -174,7 +174,9 @@
     let tile=drag.panel?pointed.closest(".kv-piece,.kv-vacant"):pointed.closest(miniature);
     if(!tile){
       if(drag.panel)tile=items.find(item=>x<=item.getBoundingClientRect().right) || items.at(-1);
-      else if(strip.contains(pointed))tile=miniAtGap(items,x,y);
+      // In the phone's Pořadí the places flow with the + in their row (the strip has no box of its own there), so its
+      // gutters belong to the row around them.
+      else if(strip.contains(pointed) || pointed===strip.parentElement && !strip.getClientRects().length)tile=miniAtGap(items,x,y);
     }
     if(tile && !tile.classList.contains("kv-vacant")){
       const box=tile.getBoundingClientRect(),after=x>box.left+box.width/2;

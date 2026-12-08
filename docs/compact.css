@@ -44,6 +44,7 @@
   #ed .ed-actions { flex-basis: 23px; }
   #ed .bt { min-width: 19px; padding-inline: 4px; }
   #ed .ed-actions .bt { height: 20px; }
+  #ed .ed-note .pm { padding: 0 .4rem; gap: .4rem; } /* the note values give way to a selection's count, as in the row above */
   #ed .ed-count { min-width: 16px; margin-right: 1px; }
   #ed .rd { flex: 1 1 70px; font-size: 9px; }
   .mx-g {

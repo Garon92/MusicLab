@@ -148,7 +148,7 @@
       return [settings,section("Macros",macros),section("Routes",list,add,help)];
     });
   }
-  function insertEditor(chain,draw,extra,branch=false) {
+  function insertEditor(chain,draw,branch=false) {
     const types=branch?branchEffects:effects;
     const inserts = h("div.rack-list");
     chain.forEach((f,j) => {
@@ -171,7 +171,7 @@
     const add = btn(branch ? "Add branch effect" : "Add insert","Append the selected processor to this path",() => {
       chain.push({type:type.value,value:.5,on:true}); change(); draw();
     }); add.disabled=chain.length>=8; add.dataset.why="EIGHT INSERTS IS THE MOST";
-    return [inserts,h("div.rack-row",null,type,add,extra)];
+    return [inserts,h("div.rack-row",null,type,add)];
   }
   function mixer(track = App.P.sel.t) {
     let path = "t"+track, branch=0;
@@ -208,7 +208,7 @@
         paths.push(h("div.rack-row",null,
           field("Branch",select("Edit branch",names.map((name,j)=>[j,name+(split.paths[j].solo?" · solo":"")]),branch,v=>{branch=+v;draw();})),
           field("Gain · dB",number("Branch gain",active.db,-60,12,.5,v=>{active.db=v;change();},0)),solo),
-          ...insertEditor(active.chain,draw,null,true));
+          ...insertEditor(active.chain,draw,true));
       }
       const side = h("div.rack-row",null,field("Key input",select("Sidechain key",[["off","Off"],...sourceOptions()],c.key,v => {c.key=v; change(); draw();})),
         field("Threshold · dB",number("Sidechain threshold",c.threshold,-60,0,.5,v => {c.threshold=v; change();},-30)),
@@ -217,7 +217,7 @@
         field("Response · ms",number("Sidechain response",Math.round(c.release*1000),12,600,1,v => {c.release=v/1000; change();},90)));
       const members = isTrack ? "" : App.P.tracks.map((t,j) => r.strips[j].bus === i ? t.name : "").filter(Boolean).join(" + ");
       return [controls,...(isTrack?[]:[h("p.rack-note",{text:"Inputs · "+(members || "No tracks assigned")})]),
-        section("Insert chain",...insertEditor(c.chain,draw,isTrack && btn("Parametric EQ…","Edit the post-insert spectrum and parametric bands",() => App.ParametricEQ.open(i)))),
+        section("Insert chain",...insertEditor(c.chain,draw)), // the track EQ after the inserts opens from TRACK EQ… in MASTER
         section("Split after inserts",topology,...paths),
         section("Sidechain compressor",side,h("p.dlg-tip",{text:c.key === "mic" ? "A MIC KEY NEEDS THE LIVE INPUT · OPEN IN IN SIGNAL"
           : "WHERE THIS CHANNEL GOES, AND ITS INSERTS, SPLIT AND SIDECHAIN"}))];

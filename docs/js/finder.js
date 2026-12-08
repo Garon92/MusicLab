@@ -10,6 +10,20 @@
   // Where each panel's tools stand on the map: four columns of about the same height. The third is the tallest and
   // fills 1100 × 620 to the line, so Signal, a single row on the right of the screen, heads the fourth.
   const COLUMNS=[["Transport","Song"],["Clip matrix","Edit","Master"],["Device","View","Keys"],["Signal","File","Gestures"]];
+  // After a finger's tap the map speaks of fingers, as the status line does (ui.js): a gesture by what a finger does, a
+  // key by the button on the screen that does the same. A hint that has no way for a finger is left off the map.
+  const FINGER={"DRAG · WHEEL":"DRAG","CLICK · WHEEL":"TAP","RIGHT-CLICK · HOLD":"HOLD","RIGHT-CLICK NAME":"HOLD ITS NAME","ALT-CLICK":"HOLD M OR S","ALT-DRAG":"HOLD A PAD","SHIFT-CLICK":"HOLD A SLOT",
+    "A–K · W E T Y U":"TAP THE ROW NAMES","Z · X":"","1–8 · UP DOWN":"TAP A TRACK","CTRL/CMD A":"HOLD SELECT","CTRL/CMD C · V":"HOLD SELECT","CTRL/CMD D":"DUP","DELETE":"DEL","ARROWS":"MOVE",
+    "LEFT RIGHT":"TAP A LETTER","\\":"HOLD FILL","CTRL/CMD K":"FIND","SPACE":"PLAY","CTRL/CMD Z":"UNDO","CTRL/CMD SHIFT Z":"REDO","CTRL/CMD S":"FILE",
+    "Undo a music edit":"ZPĚT","Redo a music edit":"VPŘED","RIGHT CLICK":"HOLD","CLICK / ARROWS":"TAP","RYTMUS / ESC":"RYTMUS","K NOTÁM / ESC":"K NOTÁM","BACK / ESC":"BACK","ARROWS / HOLD":"ARROWS / HOLD"};
+  const fingered=rows=>{
+    if(!App.UI.touch)return rows;
+    const say={...FINGER,...(App.Pocket?.on() && {"DRAG · WHEEL":"SLIDE SIDEWAYS","DRAG ITS BAR VALUE":"LENGTH IN EDIT"})};
+    return rows.flatMap(r=>{
+      const key=!r.key?"":say[r.label]??say[r.key]??(/^\d$/.test(r.key)?"":App.UI.fingers(r.key));
+      return r.info && !key?[]:[{...r,key,where:App.UI.fingers(r.where)}];
+    });
+  };
   let finder;
   function focusControl(el){
     if(!el)return;
@@ -46,6 +60,8 @@
     const add=(label,path,aliases,run,key)=>{const parts=path.split(" / ");rows.push({label,path,group:parts[0],where:parts[1]||"",aliases,run,key});};
     // A line of the legend: something to know, not somewhere to go.
     const note=(group,label,key,aliases="")=>rows.push({label,path:group,group,where:"",aliases,key,info:true});
+    // What a menu holds and the map has no room for: found by typing.
+    const more=(...row)=>{add(...row);rows[rows.length-1].more=true;};
     const P=App.P,s=P.sel;
 
     add("Play / stop","Transport","start transport přehrát zastavit",()=>App.playToggle(),"SPACE");
@@ -116,6 +132,7 @@
     add("Song mode on / off","Song / Song","chain play pattern loop režim",()=>press("mx","SONG"));
     add("Add pattern to song","Song / Drag it","append chain slot přidat",()=>App.Song.insert(P.chain.length,s.p));
     add("Song arrangement","Song / Arrange","timeline sections ripple insert move copy refrén sloka aranž přesun",()=>App.Song.open());
+    add("Range of slots","Song / Arrange","range several slots section menu rozsah výběr",()=>App.Song.open(),"SHIFT-CLICK");
     add("Tempo & meter map","Song / Arrange","BPM conductor ramp time signature takt tempo mapa zrychlit",()=>App.Song.open("conductor"));
     add("Song automation","Song / Arrange","continuous curves bend arrangement repeat stretch průběh obálka",()=>App.Song.open("automation"));
     add("Song chords","Song / Chords","harmony progression akordy bass voice leading",()=>App.Harmony.open());
@@ -127,7 +144,7 @@
 
     add("Draw notes","Edit / Draw","pencil tool kreslit",()=>press("ed","DRAW"));
     add("Transpose / move","Edit / Move","transpose octave semitone pitch up down higher lower shift move clip notes wrap transponovat oktáva posunout výš níž",()=>{App.Workspace.focus("ed");focusControl(document.querySelector('#ed [aria-label="Move one row up"]'));},"MOVE");
-    add("Select notes","Edit / Select","box marquee tool výběr",()=>press("ed","SELECT"));
+    add("Select notes","Edit / Select","box marquee tool výběr several add remove tap",()=>press("ed","SELECT"));
     add("Clip automation","Edit / Automation","curve envelope fade automatizace křivka",()=>{App.Workspace.focus("ed");App.Automation.open();});
     add("Euclidean rhythm","Edit / Euclid","spread hits evenly generator rytmus",()=>press("ed","EUCLID"));
     add("Note values","Edit / Vel Prob Rpt Len","probability velocity repeat ratchet length note value default selected pravděpodobnost hlasitost délka noty výchozí",()=>{App.Workspace.focus("ed");document.querySelector("#ed .ed-note .pm")?.focus();});
@@ -137,16 +154,21 @@
 
     add("Instrument patches","Device / Patch","patch presets settings předvolby zvuky",()=>App.Patches.open());
     add("Modulation matrix","Device / Modulation","LFO macros mappings envelope modulace makra",()=>App.Rack.modulate());
-    add("Modular instrument","Device / Source","patch graph oscillator noise envelope resonator kabely modulární",()=>instrument("graph"));
-    add("Wavetable instrument","Device / Source","resynthesis harmonic frames wave scan harmonické",()=>instrument("table"));
+    add("Modular instrument","Device / Engine","patch graph oscillator noise envelope resonator kabely modulární",()=>instrument("graph"));
+    add("Wavetable instrument","Device / Engine","resynthesis harmonic frames wave scan harmonické",()=>instrument("table"));
     add("Sample warp & slices","Device / Edit","warp tempo stretch audio slice transient řezy vzorku natáhnout",()=>sampler(i=>{App.AudioStudio.editSample(i);within("Source BPM");}));
     add("Multisample zones","Device / Mode","key velocity layers round robin multisampler zóny vrstvy",()=>sampler(i=>App.SamplerLab.zones(i)));
     add("Granular sampler","Device / Mode","grains density jitter granular zrno zrnka hustota",()=>sampler(i=>{App.Workspace.focus("dv");App.Dv.build();focusControl([...document.querySelectorAll("#dv [aria-label]")].find(e=>/PITCHED SAMPLE|sampler mode|playback mode/i.test(e.getAttribute("aria-label"))) || document.querySelector("#dv .pm.en"));App.UI.msg("CHOOSE GRAIN IN THE SAMPLER MODE CONTROL");}));
 
+    more("Swap two pads","Device / Pad menu","swap exchange switch pads alt drag prohodit pady",()=>{
+      App.Workspace.focus("dv");const pad=document.querySelector("#dv .pd.on");
+      if(pad)pad.dispatchEvent(new MouseEvent("contextmenu",{bubbles:true,cancelable:true}));else App.UI.msg("PADS ARE ON A DRUM TRACK · SELECT ONE, THEN OPEN A PAD'S MENU");
+    },"ALT-DRAG");
+
     add("Mixer routing & inserts","Master / Routing","inserts chain group bus compressor efekty sběrnice",()=>App.Rack.mixer());
     add("Parallel & band splits","Master / Routing","multiband crossover mid side branches paralelní pásma",()=>App.Rack.mixer());
     add("Sidechain","Master / Routing","ducking key source kompresor kopák",()=>{App.Rack.mixer();within("Sidechain key");});
-    add("Parametric EQ","Master / EQ","equalizer frequency Q resonance spectrum notch ekvalizér rezonance",()=>App.ParametricEQ.open(App.P.sel.t));
+    add("Track EQ","Master / Track EQ","parametric equalizer frequency Q resonance spectrum notch ekvalizér rezonance",()=>App.ParametricEQ.open(App.P.sel.t));
     add("Setting scenes","Master / Scenes","mix snapshots morph transition scény nastavení přechod",()=>App.Scenes.open());
     add("Impulse response reverb","Master / IR","import room custom convolution kernel impuls odezva",()=>App.SignalWorkshop.openImpulse());
 
@@ -165,9 +187,9 @@
     note("Keys","Play notes","A–K · W E T Y U","keyboard piano notes hrát klávesy");
     note("Keys","Octave down / up","Z · X","transpose keyboard oktáva");
     note("Keys","Select track","1–8 · UP DOWN","stopa");
-    note("Keys","Select all notes","CTRL/CMD A","select all vybrat vše");
+    note("Keys","Select all notes","CTRL/CMD A","select all vybrat vše menu hold");
     note("Keys","Move selected notes","ARROWS","nudge shift posun not transpose octave clip shift up down transponovat");
-    note("Keys","Copy / paste notes","CTRL/CMD C · V","copy paste clipboard duplicate another clip track pattern kopírovat vložit");
+    note("Keys","Copy / paste notes","CTRL/CMD C · V","copy paste clipboard duplicate another clip track pattern kopírovat vložit menu hold select");
     note("Keys","Duplicate notes","CTRL/CMD D","copy duplikovat");
     note("Keys","Delete notes","DELETE","remove smazat");
     note("Keys","Select pattern","LEFT RIGHT","pattern");
@@ -183,7 +205,7 @@
     note("Gestures","Object menu","RIGHT-CLICK · HOLD","context menu clip pattern track slot pad long press touch finger phone podržet nabídka");
     note("Gestures","Copy or move","DRAG THE GRIP","drag drop clip pattern slot pad track přetáhnout");
     note("Gestures","Rename","DOUBLE-CLICK","name track pad přejmenovat");
-    note("Gestures","Mute / solo alone","ALT-CLICK","exclusive only sólo mute solo ztlumit");
+    note("Gestures","Mute / solo alone","ALT-CLICK","exclusive only sólo mute solo ztlumit all the others menu right-click hold");
     note("Gestures","Pattern length","DRAG ITS BAR VALUE","bars length délka patternu takty");
     note("Gestures","Turn the page","HOLD NOTE AT EDGE","drag long note length turn page next bars otočit stránku dlouhá nota");
     note("Gestures","Copy a device","DRAG THE TRACK NAME","instrument copy sound zkopírovat nástroj");
@@ -216,14 +238,14 @@
   function open(){
     if(finder?.open){finder.querySelector("input").focus();return;}
     App.UI.closeMenu();App.releaseAll();
-    const last=document.activeElement, sourceDialog=document.querySelector("dialog[open]"), entries=catalogue();
+    const last=document.activeElement, sourceDialog=document.querySelector("dialog[open]"), entries=fingered(catalogue());
     const node=finder=App.Workspace.frame(h("dialog.console-dialog.find-dialog",{"aria-label":"Find command"}),"Find · map of the console"),body=h("div.dlg-body");
     const input=h("input.find-input",{type:"search","aria-label":"Search commands",placeholder:"Type a tool, a control or a track",autocomplete:"off",spellcheck:"false",role:"combobox","aria-controls":"find-results","aria-expanded":"true"});
     const map=h("div.find-map",{role:"listbox",id:"find-results","aria-label":"Matching commands"}),count=h("output.find-count",{"aria-live":"polite"});
     let order=[],index=0,navigating=false;
     // Everything fits one screen: groups flow into columns, and a long tail of matches is cut with a count.
     function render(){
-      const query=input.value.trim(), all=search(entries,query).filter(r=>query || !CAP[r.group]), best=all.find(r=>!r.info);
+      const query=input.value.trim(), all=search(entries,query).filter(r=>query || !CAP[r.group] && !r.more), best=all.find(r=>!r.info);
       // The best matches that fit the window are shown; a broad query on a small window drops the weakest ones.
       let shown=all.length;
       paint(all,query);

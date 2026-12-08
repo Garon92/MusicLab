@@ -11,7 +11,7 @@
     makeGroup("home","Home","Doma",[["doorbell","Doorbell","Zvonek"],["clock","Clock","Hodiny"],["keys","Keys","Klíče"],["glass","Glass","Sklenička"],["kettle","Kettle","Konvice"],["knock","Knock","Klepání"]]),
     makeGroup("travel","Outdoors","Venku",[["train","Train","Vlak"],["bike-bell","Bike bell","Zvonek kola"],["horn","Car horn","Klakson"],["rain","Rain","Déšť"],["siren","Siren","Siréna"],["thunder","Thunder","Hrom"]]),
     makeGroup("jungle","Jungle","Džungle",[["elephant","Elephant","Slon"],["monkey","Monkey","Opice"],["tiger","Tiger","Tygr"],["parrot","Parrot","Papoušek"],["snake","Snake","Had"],["toucan","Toucan","Tukan"]]),
-    makeGroup("silly","Silly","Legrace",[["burp","Burp","Krknutí"],["fart","Fart","Prdík"],["hiccup","Hiccup","Škyt"],["sneeze","Sneeze","Kýchnutí"],["raspberry","Raspberry","Prsknutí"],["giggle","Giggle","Chichot"]]),
+    makeGroup("silly","Silly","Legrace",[["burp","Burp","Krknutí"],["fart","Fart","Prdík"],["hiccup","Hiccup","Škytnutí"],["sneeze","Sneeze","Kýchnutí"],["raspberry","Raspberry","Prsknutí"],["giggle","Giggle","Chichot"]]),
     makeGroup("toys","Toys","Hračky",[["squeak","Squeaker","Kačenka"],["spring","Spring","Pružina"],["rattle","Rattle","Chrastítko"],["whistle","Whistle","Píšťalka"],["top","Spinning top","Káča"],["musicbox","Music box","Hrací skříňka"]]),
     makeGroup("space","Space","Vesmír",[["laser","Laser","Laser"],["ufo","Flying saucer","UFO"],["robot","Robot","Robot"],["rocket","Rocket","Raketa"],["star","Star","Hvězda"],["radar","Radar","Radar"]])
   ];

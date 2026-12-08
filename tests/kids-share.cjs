@@ -34,16 +34,17 @@ module.exports = async function kidsShare(reference) {
     await page.evaluate(() => App.Kids.dispatch("tempo", 0));
     await key("rename").click();
     await page.locator(".kv-rename-field").fill("Kravička a prdík");await page.keyboard.press("Enter");
-    assert.equal(await page.evaluate(() => App.P.name), "KRAVIČKA A PRDÍK");
-    assert.equal(await page.evaluate(() => [App.KidsStore.read(0).name, App.KidsStore.read(0).bpm, App.P.bpm].join(" ")), "KRAVIČKA A PRDÍK " + JSON.parse(made).bpm + " 76", "the shelf copy takes the name and keeps its own tempo");
-    assert.match(await page.locator(".kv-song-card").first().innerText(), /KRAVIČKA A PRDÍK/);
+    assert.equal(await page.evaluate(() => App.P.name), "Kravička a prdík"); // as it was typed, not in capitals
+    assert.equal(await page.locator(".kv-song-status").innerText(), "Písnička se jmenuje Kravička a prdík.");
+    assert.equal(await page.evaluate(() => [App.KidsStore.read(0).name, App.KidsStore.read(0).bpm, App.P.bpm].join(" ")), "Kravička a prdík " + JSON.parse(made).bpm + " 76", "the shelf copy takes the name and keeps its own tempo");
+    assert.match(await page.locator(".kv-song-card").first().innerText(), /Kravička a prdík/);
     await key("rename").click();await page.locator(".kv-rename-field").fill("Jiný");await page.keyboard.press("Escape");
-    assert.equal(await page.evaluate(() => App.P.name), "KRAVIČKA A PRDÍK", "Escape keeps the old name");
+    assert.equal(await page.evaluate(() => App.P.name), "Kravička a prdík", "Escape keeps the old name");
     assert.equal(await page.locator(".kv-sheet:not([hidden])").count(), 1, "and leaves the shelf open");
     await page.evaluate(() => App.Kids.dispatch("tempo", 2));
     // The sound of the whole song as a file.
     const [file] = await Promise.all([page.waitForEvent("download", { timeout: 40000 }), key("download").click()]); // rendering the whole song takes a while
-    assert.equal(file.suggestedFilename().normalize("NFC"), "KRAVIČKA A PRDÍK.wav"); // WebKit spells the accents decomposed, as macOS does
+    assert.equal(file.suggestedFilename().normalize("NFC"), "Kravička a prdík.wav"); // WebKit spells the accents decomposed, as macOS does
     const bytes = require("fs").readFileSync(await file.path());
     assert.ok(bytes.length > 100000 && bytes.toString("ascii", 0, 4) === "RIFF" && bytes.toString("ascii", 8, 12) === "WAVE", "a WAV file of " + bytes.length + " bytes");
     // A link, short enough to send, that opens the same song in a browser that never saw it.
@@ -70,7 +71,7 @@ module.exports = async function kidsShare(reference) {
       await there.goto(link);
       await there.waitForFunction(() => App.Kids?.active && document.querySelector("#kids-root .kv-cell") && App.P.chain.length === 4);
       assert.equal(await song(there), made, "the same song opens from the link");
-      assert.equal(await there.evaluate(() => [App.P.name, location.hash].join("|")), "KRAVIČKA A PRDÍK|", "with its name, and the link leaves the address so a reload does not open it again");
+      assert.equal(await there.evaluate(() => [App.P.name, location.hash].join("|")), "Kravička a prdík|", "with its name, and the link leaves the address so a reload does not open it again");
       await there.mouse.click(5, 5);await there.locator('#kids-root [data-k="play"]').click();
       await there.waitForFunction(() => App.Seq.playing && Math.max(...App.KidsMusic.levels()) > .001);
       await there.goto(legacy);

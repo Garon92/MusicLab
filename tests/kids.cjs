@@ -226,7 +226,9 @@ async function checkTurn(page,key) {
   await page.setViewportSize({width:1366,height:768});
   await page.evaluate(()=>{App.Kids.dispatch("pattern",2);App.Kids.dispatch("track",1);App.Kids.dispatch("note",2,3);});
   await key("play").tap();await page.waitForFunction(()=>App.Seq.playing);
-  const look=()=>page.evaluate(()=>{
+  // WebKit applies a new window size a frame later: look after two frames.
+  const look=()=>page.evaluate(async()=>{
+    await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
     const t=document.querySelector("#kids-root .kv-turn"),r=t.getBoundingClientRect(),play=document.querySelector('#kids-band [data-k="play"]').getBoundingClientRect();
     const hit=document.elementFromPoint(play.x+play.width/2,play.y+play.height/2),shown=e=>getComputedStyle(e).display!=="none";
     return {shown:shown(t),whole:r.width>=innerWidth-.5 && r.height>=innerHeight-.5,covers:t.contains(hit),inert:document.getElementById("kids-band").inert,phone:document.getElementById("kids-band").classList.contains("kv-phone"),
@@ -276,7 +278,7 @@ async function checkSongName(page) {
       return {text:t.textContent,height:r.height,whole:t.scrollWidth<=t.clientWidth+1,inside:r.left>=strip.left && r.right<=strip.right,
         clear:r.top>=board.bottom,edge:r.top<strip.top && r.bottom>strip.top,free:r.bottom<=place.top+1,size:parseFloat(getComputedStyle(t).fontSize)};
     });
-    assert.ok(/SKLENIČKA A KRÁVA/.test(tag.text) && tag.height<=24 && tag.whole && tag.inside && tag.clear && tag.edge && tag.free && tag.size>=13,
+    assert.ok(/Sklenička a kráva/.test(tag.text) && tag.height<=24 && tag.whole && tag.inside && tag.clear && tag.edge && tag.free && tag.size>=13,
       "the song's name on one line on the strip's edge at "+width+"×"+height+" "+JSON.stringify(tag));
   }
   await page.setViewportSize({width:1100,height:620});
@@ -346,6 +348,134 @@ async function checkTablets(page,key) {
   await page.evaluate(()=>{App.Kids.dispatch("erasePiece");App.Kids.dispatch("pattern",0);App.Kids.dispatch("track",4);});
 }
 
+// A walk as a first-time user found things said two ways. Each stays settled: Hajtka on the drummer's first row, noty
+// for placed notes and hudebník for the four players, Škytnutí beside Krknutí, a picture for keeping a song that is not
+// the file's arrow, the strip named as the cover reads with a dot for changes the cover does not show yet, the voice
+// named only when the song has one, a backup's song shown while it waits for a place, and no caption over its frame.
+async function checkWords(browser,href) {
+  const context=await browser.newContext({hasTouch:true,viewport:{width:1100,height:620}});
+  const page=await context.newPage(),errors=[];
+  page.on("pageerror",e=>errors.push(e.message));
+  page.setDefaultTimeout(7000);
+  const key=(k,attrs="")=>page.locator('#kids-root [data-k="'+k+'"]'+attrs).filter({visible:true});
+  const words=async loc=>(await loc.innerText()).replace(/\s+/g," ").trim();
+  const status=()=>words(page.locator("#kids-root .kv-song-status"));
+  const picture=k=>key(k).evaluate(b=>b.querySelector("svg").innerHTML);
+  const dotted=loc=>loc.evaluate(e=>e.classList.contains("kv-changed"));
+  async function hold(target,ms){
+    const r=await target.boundingBox();assert.ok(r);
+    await page.mouse.move(r.x+r.width/2,r.y+r.height/2);await page.mouse.down();await page.waitForTimeout(ms);await page.mouse.up();
+  }
+  try{
+    await page.goto(href);
+    await page.waitForFunction(()=>App.Kids?.active && document.querySelector("#kids-root .kv-cell"));
+    await page.mouse.click(5,5);
+    await key("rhythmTools").click();
+    assert.equal(await words(key("arm").locator("small")),"Ťukej vlevo. Noty se zapíšou do dílku A.");
+    assert.equal(await page.locator('#kids-root [data-k="finishTaps"]').getAttribute("aria-label"),"Dokončit zápis not");
+    await key("rhythmTools").click();await key("eraser").click();
+    assert.deepEqual((await page.locator("#kids-root .kv-eraser-tools[open] .kv-erase small").allInnerTexts()).map(t=>t.replace(/\s+/g," ")),
+      ["Jeden řádek · dílek A","Všechny řádky · dílek A","Všechny noty","Ve všech čtyřech dílcích"],"Guma names what is erased");
+    assert.equal(await key("erase").getAttribute("aria-label"),"Vymazat všechny řádky · Farma · dílek A");
+    await key("eraser").click();
+    const drums=key("track",'[data-index="0"]');
+    assert.equal(await drums.getAttribute("aria-label"),"Vybrat hudebníka: Bubny");
+    await drums.click();assert.equal(await words(key("pad",'[data-row="0"]')),"Hajtka");
+    await hold(drums,1200);
+    assert.equal(await words(page.locator("#kids-root .kv-sheet-title")),"Zvuky hudebníka · Bubny");
+    await key("back").click();
+    await key("track",'[data-index="9"]').click();assert.equal(await words(key("pad",'[data-row="2"]')),"Škytnutí");
+    await key("track",'[data-index="4"]').click();
+
+    // The strip names a song from the shelf as its cover reads; a dot, there and on Uložit změny, says the song has
+    // changes the cover does not show yet.
+    const strip=page.locator("#kids-root .kv-open-song");
+    await key("note",'[data-row="0"][data-col="0"]').click();
+    await key("shelf").click();
+    const filePicture=await picture("download");
+    assert.notEqual(await picture("save"),filePicture,"keeping a song is not the picture of a file that leaves");
+    await key("save").click();await key("back").click();
+    assert.deepEqual([await words(strip),await dotted(strip)],["1 · Kráva",false]);
+    await key("note",'[data-row="1"][data-col="2"]').click();await key("note",'[data-row="1"][data-col="4"]').click();
+    assert.deepEqual([await words(strip),await dotted(strip)],["1 · Kráva",true],"the cover's name, and a dot for what it does not show");
+    await key("shelf").click();
+    assert.equal(await words(page.locator('#kids-root [data-k="slot"][data-index="0"] .kv-song-info strong')),"1 · Kráva");
+    assert.ok(await dotted(key("save")),"Uložit změny carries the same dot");
+    await key("save").click();assert.equal(await dotted(key("save")),false);
+    await key("back").click();
+    assert.deepEqual([await words(strip),await dotted(strip)],["1 · Prase a kráva",false]);
+
+    // The link's note names the recorded voice only when the song has one.
+    await page.evaluate(()=>{Object.defineProperty(navigator,"share",{value:undefined,configurable:true});navigator.clipboard.writeText=async text=>{window.copiedLink=text;};});
+    await key("shelf").click();await key("share").click();
+    await page.waitForFunction(()=>/zkopírovaný/.test(document.querySelector("#kids-root .kv-song-status")?.textContent));
+    assert.equal(await status(),"Odkaz je zkopírovaný. Kdo ho otevře, uslyší tuhle písničku.");
+    await key("backup").click();
+    assert.equal(await status(),"Podrž Zálohu, až se kruh zaplní.");
+    await key("back").click();
+    await page.evaluate(async()=>{
+      const voice=new AudioBuffer({length:9600,sampleRate:48000});voice.getChannelData(0).fill(.2);
+      App.P.tracks[App.KidsMusic.tracks[3]].smp.id=await App.storeBuffer("MY VOICE",voice);App.commit();App.Kids.dispatch("track",4);
+    });
+    await key("shelf").click();await key("share").click();
+    await page.waitForFunction(()=>/hlasu/.test(document.querySelector("#kids-root .kv-song-status")?.textContent));
+    assert.equal(await status(),"Odkaz je zkopírovaný. Kdo ho otevře, uslyší tuhle písničku (bez nahraného hlasu).");
+    await hold(key("backup"),2300);await page.locator("#kids-root .kv-sheet-backup:not([hidden])").waitFor();
+    assert.equal(await picture("saveBackup"),filePicture,"a backup leaves as a file");
+    await page.evaluate(()=>{while(document.querySelector("#kids-root .kv-sheet:not([hidden])") && App.Kids.back());}); // back to the desk
+
+    // A backup's song that finds the shelf full is shown as its cover will look. Zrušit is a cross, apart from Zpátky's
+    // arrow; Zahodit says it lets that song go; and Zpátky ends the restore as Zrušit does, with a word of what came in.
+    assert.ok(await page.evaluate(async()=>{
+      const real=App.download;let file=null;App.download=blob=>{file=blob;};
+      try{await App.Kids.dispatch("backup");}finally{App.download=real;}
+      const d=App.Kids.dispatch;d("stamp",5,7);d("save");
+      for(let i=1;i<8;i++){d("new","discard");d("track",4+i%8);d("stamp",i%6,i);d("save");}
+      d("new","discard");window.bandBackup=file;return file instanceof Blob && App.KidsStore.slots().every(Boolean);
+    }),"a backup of one song, and every place on the shelf taken by another");
+    await page.evaluate(()=>App.Kids.dispatch("restoreBackup",window.bandBackup));
+    await page.waitForFunction(()=>document.querySelector("#kids-root .kv-sheet-replace:not([hidden]) .kv-sheet-title")?.textContent.startsWith("Kam dát písničku ze zálohy?"));
+    assert.deepEqual([await words(page.locator("#kids-root .kv-incoming .kv-song-info")),await page.locator("#kids-root .kv-incoming .kv-cover").count()],
+      ["Prase a kráva Ze zálohy",1],"the backup's song by its name and its cover");
+    assert.notEqual(await picture("cancelReplace"),await picture("back"),"Zrušit and Zpátky look apart");
+    assert.equal(await key("discardWork").getAttribute("aria-label"),"Zahodit písničku ze zálohy · podržet");
+    assert.match(await status(),/^Ze zálohy: Prase a kráva\. /);
+    await key("back").click();
+    await page.waitForFunction(()=>document.querySelector("#kids-root .kv-sheet-shelf:not([hidden])") && document.querySelector("#kids-root .kv-song-status")?.textContent==="Ze zálohy nepřibylo nic nového.");
+    await key("back").click();
+
+    // Every caption stays inside its key's frame, and the hold's length clear of the lock, on desktops and tablets.
+    for(const [width,height] of [[1366,768],[1024,768],[1180,820]]){
+      await page.setViewportSize({width,height});
+      for(const room of [false,true]){
+        if(room){await page.locator('#kids-root [aria-label="Zvětšit"]').click();await page.locator("#kids-root .ks-room").waitFor();}
+        const out=await page.evaluate(room=>{
+          const found=[];
+          for(const host of document.querySelectorAll("#kids-root button")){
+            const box=host.getBoundingClientRect();if(!box.width || host.closest("[hidden],[inert]"))continue;
+            const s=getComputedStyle(host),inner={l:box.left+parseFloat(s.borderLeftWidth),r:box.right-parseFloat(s.borderRightWidth),t:box.top+parseFloat(s.borderTopWidth),b:box.bottom-parseFloat(s.borderBottomWidth)};
+            const walk=document.createTreeWalker(host,NodeFilter.SHOW_TEXT);let n;
+            while((n=walk.nextNode())){
+              if(!n.textContent.trim() || n.parentElement.closest(".kv-lock-time,[aria-hidden=true]"))continue;
+              const range=document.createRange();range.selectNodeContents(n);
+              for(const t of range.getClientRects())if(Math.max(t.right-inner.r,inner.l-t.left,t.bottom-inner.b,inner.t-t.top)>.5)found.push(n.textContent.trim());
+            }
+          }
+          const time=document.querySelector("#kids-root .kv-header .kv-lock-time");
+          if(time && !room){
+            const t=time.getBoundingClientRect(),lock=time.parentElement.querySelector("svg path").getBoundingClientRect();
+            if(t.left<lock.right+3.5 && t.bottom>lock.top)found.push("2 s on the lock"); // half the stroke and 2 px between
+          }
+          return found;
+        },room);
+        assert.deepEqual(out,[],"captions inside their frames"+(room?" in the effects room":"")+" at "+width+"×"+height);
+        if(room)await page.keyboard.press("Escape");
+      }
+    }
+    assert.deepEqual(errors,[]);
+  }finally{await context.close();}
+}
+
 module.exports = async function kidsUI(reference) {
   const context=await reference.context().browser().newContext({hasTouch:true,viewport:{width:1100,height:620}});
   const page=await context.newPage(),errors=[];
@@ -369,6 +499,7 @@ module.exports = async function kidsUI(reference) {
     await held(key("lock"),()=>page.waitForFunction(()=>!App.Kids.active));
   }
   try {
+    await checkWords(reference.context().browser(),new URL("?kids",reference.url()).href);
     await page.goto(url.href);await page.waitForSelector("#ed canvas");
     const adult=await page.evaluate(()=>{
       const p=App.P;p.name="DESK ORIGINAL";p.bpm=132;p.tracks[1].clips[1]=[{n:41,s:1,l:2,p:1,v:.87}];App.commit();App.refresh();

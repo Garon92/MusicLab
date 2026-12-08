@@ -105,7 +105,7 @@
   const field=(name,el)=>h("label.rack-field",null,h("span",{text:name}),el);
   function open(ti=App.P.sel.t) {
     const E=App.audio();if(!E)return;
-    const P=App.P, dialog=App.Workspace.begin("Parametric EQ");
+    const P=App.P, dialog=App.Workspace.begin("Track EQ");
     dialog.classList.add("rack-dialog","eq-dialog");
     const body=h("div.dlg-body"), cv=h("canvas.eq-spectrum",{"aria-label":"Spectrum and draggable equalizer bands",tabindex:0});
     const track=h("select",{"aria-label":"EQ track"},P.tracks.map((t,i)=>h("option",{value:i,text:(i+1)+" · "+t.name})));

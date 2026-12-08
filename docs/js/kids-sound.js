@@ -6,7 +6,7 @@
     echo:{label:"Ozvěna",axes:["Ozvěna","Dozvuk"],ends:["Jednou","Ozvěny","Bez dozvuku","Doznívá"],colour:"#83d9cb"},
     colour:{label:"Ostrost",axes:["Jas","Zkreslení"],ends:["Temný","Jasný","Čistý","Drsný"],colour:"#ffb36f",
       routes:[["macro2","tone",-1,"Shade"],["macro1","drive",.85,"Saturation"]]},
-    motion:{label:"Chvění",axes:["Rychlost","Síla chvění"],ends:["Pomalu","Rychle","Klid","Silně"],colour:"#bda8ec",
+    motion:{label:"Chvění",axes:["Rychlost","Síla chvění"],ends:["Pomalu","Rychle","Slabě","Silně"],colour:"#bda8ec",
       routes:[["macro4","vibratoRate",1,"Vibrato speed"],["macro3","vibratoDepth",1,"Vibrato depth"]]},
     spin:{label:"Kolotoč",axes:["Rychlost","Kroužení"],ends:["Pomalu","Rychle","Na místě","Dokola"],colour:"#f3b6c6"}
   };
@@ -254,7 +254,7 @@
   const inlineFace='<div class="ks-shell">'+heading+modes+surface+'<div class="ks-inline-tools">'+restore+key("expand","Zvětšit","expand",'data-k="sound"')+'</div></div>';
   const fullFace='<div class="ks-shell"><header class="ks-head"><div class="ks-players">'+key("back","K notám","notes")+heading+'</div>'+
     modes+'<div class="ks-transport">'+key("play","Přehrát","play")+'</div></header><div class="ks-body">'+surface+
-    '<aside class="ks-monitors"><div class="ks-screen"><span>Zvuková vlna</span><canvas data-kid-screen="wave" role="img" aria-label="Živá zvuková vlna"></canvas></div><div class="ks-screen"><span>Hluboké a vysoké tóny</span><canvas data-kid-screen="bands" role="img" aria-label="Hluboké a vysoké tóny ve zvuku"></canvas></div>'+key("freeze","Zastavit obraz","freeze")+'</aside></div>'+
+    '<aside class="ks-monitors"><div class="ks-screen"><span>Vlna</span><canvas data-kid-screen="wave" role="img" aria-label="Živá zvuková vlna"></canvas></div><div class="ks-screen"><span>Hloubky a výšky</span><canvas data-kid-screen="bands" role="img" aria-label="Hluboké a vysoké tóny ve zvuku"></canvas></div>'+key("freeze","Zastavit obraz","freeze")+'</aside></div>'+
     '<footer class="ks-foot"><div class="ks-echo-controls">'+key("time","Rozestup ozvěn","time")+key("repeat","Počet ozvěn","repeat")+'</div><div class="ks-tools">'+restore+'</div></footer></div>';
   function open(host,api,options={}){
     detach();root=host;ui=api;compact=!!options.compact;

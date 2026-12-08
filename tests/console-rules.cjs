@@ -18,7 +18,7 @@ const states = [
   ["tuning", "App.InstrumentLab.tuning()"], ["modulation", "App.Rack.modulate()"], ["mixer", "App.Rack.mixer()"],
   ["zones", "{const i=App.P.tracks.findIndex(t=>t.kind==='smp');if(i>=0){App.select(i,0);App.SamplerLab.zones(i);}}"],
   ["impulse", "App.SignalWorkshop.openImpulse()"], ["bench", "App.SignalBench.open()"], ["scenes", "App.Scenes.open()"],
-  ["parametric eq", "App.ParametricEQ.open(App.P.sel.t)"], ["midi", "App.MidiIO.open()"], ["library", "App.Library.open()"],
+  ["track eq", "App.ParametricEQ.open(App.P.sel.t)"], ["midi", "App.MidiIO.open()"], ["library", "App.Library.open()"],
   ["open band song", "App.Kids.confirmImport(App.P,0)"], ["stems", "App.file('stems')"], ["reset", "App.file('new')"], ["find", "App.Finder.open()"],
 ];
 
@@ -101,6 +101,38 @@ module.exports = async function consoleRules(page) {
     }
   }
   await close();
+
+  // A selection of notes puts its count and values in the editor's lower row: at every size the console supports both
+  // rows of tools still fit and no button or value is cut (FILL spilled out of its frame at 1100 × 620).
+  const kept = await page.evaluate(() => {
+    const t = App.P.tracks.findIndex(x => x.kind === "syn"), p = App.P.sel.p, was = { sel: [App.P.sel.t, p], t, p, clip: JSON.stringify(App.P.tracks[t].clips[p]) };
+    App.P.tracks[t].clips[p] = [0, 3, 6, 10, 14].map((s, i) => ({ s, n: 48 + i * 3, l: 2, v: 0.8, p: 1 }));
+    App.select(t, p); App.commit(); App.refresh();
+    return was;
+  });
+  await page.locator("#ed canvas").focus();
+  await page.keyboard.press("Control+a");
+  for (const [width, height] of [[1100, 620], [1280, 720], [1366, 768], [1600, 900], [1920, 1080], [2560, 1080]]) {
+    await page.setViewportSize({ width, height });
+    await page.waitForTimeout(60);
+    const fit = await page.evaluate(() => {
+      const bad = [];
+      for (const row of document.querySelectorAll("#ed .hd")) {
+        const rb = row.getBoundingClientRect();
+        if (row.scrollWidth > row.clientWidth + 1) bad.push(row.className + " overflows by " + (row.scrollWidth - row.clientWidth) + " px");
+        for (const e of row.querySelectorAll("button, .pm")) {
+          if (!e.getClientRects().length) continue;
+          const b = e.getBoundingClientRect(), name = (e.getAttribute("aria-label") || e.textContent).trim().slice(0, 24);
+          if (e.scrollWidth > e.clientWidth + 1) bad.push(name + " is cut");
+          if (b.left < rb.left - 1 || b.right > rb.right + 1) bad.push(name + " leaves its row");
+        }
+      }
+      return { selected: App.Ed.selected().size, bad };
+    });
+    assert.deepEqual(fit, { selected: 5, bad: [] }, "the editor's tools fit beside a selection at " + width + " × " + height);
+  }
+  await page.keyboard.press("Escape");
+  await page.evaluate(was => { App.P.tracks[was.t].clips[was.p] = JSON.parse(was.clip); App.select(...was.sel); App.commit(); App.refresh(); }, kept);
   await page.setViewportSize({ width: 1100, height: 620 });
 
   // Any list a dialog holds is paged once it outgrows its box; the newest row opens its page; wheel and pager turn pages.
@@ -193,5 +225,5 @@ module.exports = async function consoleRules(page) {
   await page.locator('#kids-band [data-k="play"]').waitFor();
   await page.evaluate(() => App.Kids.leave());
   await page.setViewportSize({ width: 1600, height: 900 });
-  console.log("Console rules held in " + audited + " dialog states at three sizes · paging, status strip and command window");
+  console.log("Console rules held in " + audited + " dialog states at three sizes · the editor beside a selection at six · paging, status strip and command window");
 };

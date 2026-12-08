@@ -189,7 +189,7 @@
       // A slot of empty bars is stored as pattern A and stands for no pattern: selecting it leaves the editor where it is.
       if(App.P!==P){node.close();return;}apply(P,D,Math.min(App.Seq.start(),Math.max(0,D.chain.length-1)));if(P.chain[first]!=null && !P.arrangement.slots?.[first]?.rest)App.select(P.sel.t,P.chain[first]);node.close();
       const map=P.arrangement.tempo.length+P.arrangement.meters.length;
-      App.UI.msg("ARRANGEMENT APPLIED · "+P.chain.length+" SLOTS"+(map?" · TEMPO / METER MAP: "+map+(map===1?" CHANGE":" CHANGES")+" AFTER BAR 1":"")+" · UNDO REVERTS");
+      App.UI.msg("ARRANGEMENT APPLIED · "+P.chain.length+(P.chain.length===1?" SLOT":" SLOTS")+(map?" · TEMPO / METER MAP: "+map+(map===1?" CHANGE":" CHANGES")+" AFTER BAR 1":"")+" · UNDO REVERTS");
     },"confirm-action");
     const tabs=[["song","Arrangement"],["map","Tempo & meter"],["automation","Song automation"]].map(([id,title])=>{
       const b=button(title,"Show "+title,()=>{tab=id;render();});b.dataset.section=id;return b;
@@ -206,6 +206,8 @@
           const b=button("", "Select slot · Shift-click a range",e=>{select(i,e.shiftKey);grid.children[i]?.focus({preventScroll:true});});
           b.className="bt arr-slot";b.setAttribute("aria-label","Slot "+pad(i)+", "+(s.rest?"empty":"pattern "+App.PATS[s.p]));
           b.setAttribute("aria-pressed",String(i>=first&&i<=last));b.append(h("small",{text:pad(i)}),h("b",{text:s.rest?"—":App.PATS[s.p]}));grid.append(b);
+          // A finger has no SHIFT: a slot's menu ends the range there.
+          b.oncontextmenu=()=>App.UI.menu(b,[{label:"Select slots "+pad(Math.min(anchor,i))+"–"+pad(Math.max(anchor,i)),value:"range",key:"SHIFT-CLICK",tip:"SLOTS "+pad(Math.min(anchor,i))+" TO "+pad(Math.max(anchor,i))+" SELECTED TOGETHER · WHAT ARRANGE DOES NEXT WORKS ON ALL OF THEM",disabled:anchor===i,why:"THE RANGE STARTS AT THIS SLOT · ANOTHER SLOT'S MENU ENDS IT THERE"}],()=>{select(i,true);grid.children[i]?.focus({preventScroll:true});},{label:"Slot "+pad(i)});
         }
         if(!n)grid.append(h("span.arr-empty",{text:"Empty song · insert a pattern or empty bars"}));
         sections.replaceChildren(h("option",{value:"",text:"Select section"}),...A.sections.map((s,i)=>h("option",{value:i,text:s.name+" · "+pad(s.first)+"–"+pad(s.first+s.count-1)})));

@@ -171,6 +171,8 @@ html.face-kids body:has(>#kids-root[hidden])::before{content:"";position:fixed;l
 .kv-header .kv-monitor-bands{flex:1 0 77px}.kv-header .kv-monitor-wave{flex:1.6 0 64px}
 .kv-header .kv-lock{border-width:1px;background:#e7dec8;color:#4f5b56;box-shadow:0 2px #8d917e}
 .kv-lock-time{position:absolute;right:5px;top:5px;pointer-events:none;font:650 10px/1.1 system-ui,sans-serif}
+/* The lock stands a little aside of the hold's length in the corner, so the two stay apart on the narrowest key. */
+.kv-button:has(>.kv-lock-time)>svg{translate:-3px 0}
 .kv-header-menu{position:relative;flex:0 0 auto}
 .kv-header-menu[open]{z-index:4}
 .kv-header-menu summary{list-style:none}
@@ -277,6 +279,9 @@ html.face-kids body:has(>#kids-root[hidden])::before{content:"";position:fixed;l
 .kv-slot.filled{display:flex;align-items:center;justify-content:flex-start;gap:9px;flex:1 1 auto;min-width:0;height:clamp(70px,10.7vh,106px);padding:3px 7px;background:#fff6e1;border:2px solid #8b8b77;box-shadow:0 2px #999780;text-align:left}
 .kv-slot[aria-pressed=true]{border-color:#416152;background:#e4edda}
 .kv-slot .kv-sleeve{position:relative;display:block;flex:0 0 auto;width:clamp(94px,8.8vw,132px);height:100%}
+/* Restoring into a full shelf: the backup's song that waits for a place stands beside the answers, as its cover will. */
+.kv-incoming{display:flex;align-items:center;gap:9px;flex:0 1 auto;min-width:0;height:64px;margin-inline-start:auto;padding:3px 12px 3px 4px;border:2px dashed #8b8b77;border-radius:12px;background:#fff6e1}
+.kv-incoming .kv-sleeve{position:relative;display:block;flex:0 0 auto;width:78px;height:100%}
 .kv-song-info{display:grid;min-width:0;gap:4px;font-size:clamp(15px,1.22vw,19px);line-height:1.15}
 .kv-song-info>strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .kv-song-info>span{font-size:13px;font-weight:500;color:#41564c}
@@ -385,7 +390,8 @@ html.face-kids body:has(>#kids-root[hidden])::before{content:"";position:fixed;l
    playable control; its two directions and the recorder sit beside it. */
 .ks-key{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:4px;
   width:clamp(82px,8vw,144px);padding:4px 6px;color:#293b40;font:650 clamp(12px,1.35vh,16px)/1.08 system-ui,sans-serif}
-.ks-key>svg{width:clamp(23px,3.8vh,42px);height:clamp(23px,3.8vh,42px);flex-shrink:0}
+/* A name that takes two lines takes the room from the picture, never from the frame. */
+.ks-key>svg{width:clamp(23px,3.8vh,42px);height:clamp(23px,3.8vh,42px);flex-shrink:1;min-height:18px}
 .ks-key-name{display:block;pointer-events:none;text-align:center}
 .ks-key[hidden],.ks-cue[hidden]{display:none}
 .ks-key:disabled .ks-key-name{opacity:.60}
@@ -448,6 +454,14 @@ html.face-kids body:has(>#kids-root[hidden])::before{content:"";position:fixed;l
   width:max-content;height:max-content;background:transparent;padding:0;border:0;box-shadow:none;gap:4px
 }
 .ks-inline .ks-stage .ks-instrument{--axis-w:clamp(47px,4.6vw,65px);--axis-h:clamp(29px,4vh,39px)}
+/* The larger room on a phone has a small square, too narrow for both words of its horizontal axis: they stand at the
+   ends of a wider axis, left and right of the square and level with its arrow, which keeps the square's range. */
+@container (max-height:260px){
+  .ks-room .ks-stage .ks-instrument{--axis-w:88px;--side:min(calc(100cqw - 2 * var(--axis-w) - 8px),calc(100cqh - var(--axis-h) - 4px));
+    grid-template:"y pad ." var(--side) "x x x" var(--axis-h) / var(--axis-w) var(--side) var(--axis-w)}
+  .ks-room .ks-axis-x{padding:0 2px}
+  .ks-room .ks-axis-x .ks-ruler{inset:50% calc(var(--axis-w) + 4px + var(--end)) auto}
+}
 .ks-stage .ks-pad{height:100%;width:100%}
 .ks-scope{position:relative;min-width:0;z-index:4}
 .ks-scope summary,.ks-scope-list .kv-button{
@@ -633,8 +647,8 @@ html.face-kids body:has(>#kids-root[hidden])::before{content:"";position:fixed;l
 
 /* Rename, download and share the open song. The name is typed into a field as large as a button. */
 .kv-rename-row{display:flex;align-items:center;gap:clamp(6px,.8vw,12px);margin:0 0 clamp(6px,1vh,12px)}
-.kv-rename-field,.kv-share-link{flex:1;min-width:0;min-height:64px;padding:0 16px;border:var(--kv-rim) solid var(--kid-ink);border-radius:14px;background:#fffaf0;color:var(--kid-ink);font:700 clamp(18px,2.4vh,26px)/1 system-ui,sans-serif;text-transform:uppercase}
-.kv-share-link{font-size:13px;text-transform:none;margin-top:6px;width:100%}
+.kv-rename-field,.kv-share-link{flex:1;min-width:0;min-height:64px;padding:0 16px;border:var(--kv-rim) solid var(--kid-ink);border-radius:14px;background:#fffaf0;color:var(--kid-ink);font:700 clamp(18px,2.4vh,26px)/1 system-ui,sans-serif}
+.kv-share-link{font-size:13px;margin-top:6px;width:100%}
 .kv-rename-field:focus-visible,.kv-share-link:focus-visible{outline:3px dashed var(--kid-focus);outline-offset:2px}
 .kv-share-song{background:#cfe9dc}.kv-download-song{background:#e3dcf3}.kv-rename-song{background:#fbe6b3}
 /* The shelf fits its panel at every size. The actions give up room down to their longest word, a name of two words
@@ -806,6 +820,11 @@ html.face-kids body::after,body.band-open::after{content:none}
   max-width:calc(100% - 2 * clamp(10px,1vw,18px));display:block;padding:1px 9px;border:1.5px solid var(--kid-ink);border-radius:10px;
   background:#fff1c9;font:750 13px/15px system-ui,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
   -webkit-line-clamp:none;overflow-wrap:normal;hyphens:manual;-webkit-hyphens:manual;pointer-events:none}
+/* A song from the shelf with changes its cover does not show yet: a dot after its name, and the same dot on Uložit změny. */
+.kv-chain-name>.kv-open-song.kv-changed{padding-right:22px}
+.kv-open-song.kv-changed::after,.kv-song-action.kv-changed::after{content:"";position:absolute;width:9px;height:9px;border:1.5px solid var(--kid-ink);border-radius:50%;background:#e8823a}
+.kv-open-song.kv-changed::after{right:7px;top:calc(50% - 4.5px)}
+.kv-song-action.kv-changed::after{right:7px;top:7px}
 @media(max-height:690px){.kv-bottom{margin-top:5px}}
 
 /* While the collection on the board is still on its way, its pads and beats wait faded, as its card does; they come
@@ -850,6 +869,8 @@ html.face-kids body::after,body.band-open::after{content:none}
 @media(prefers-reduced-motion:reduce){.kv-turn-tablet{animation:none}}
 .kv-turn-small{display:none}
 @media(orientation:landscape){.kv-turn-upright{display:none}.kv-turn-small{display:block}.kv-turn-tablet{animation:none;transform:rotate(90deg)}.kv-turn-arrow{display:none}}
+/* A phone or a tablet in the hand is no computer: the word about a computer's window is left off its cover. */
+@media(hover:none) and (pointer:coarse){.kv-turn-computer{display:none}}
 
 /* The pages of a long song strip: whole rows of places stand in the middle with the arrows beside them, and small dots
    under the strip's name say which page of how many, the page shown filled. */
@@ -932,7 +953,10 @@ html.face-kids body::after,body.band-open::after{content:none}
 .kv-phone .kv-sources{display:flex;flex-direction:column;gap:4px;padding:3px;overflow:hidden auto;overscroll-behavior:contain;scroll-snap-type:y proximity;
   border-width:1px;border-radius:14px;scrollbar-width:none}
 .kv-phone .kv-sources::-webkit-scrollbar{display:none}
-.kv-phone .kv-sources-title{display:none}
+/* The sets under Sady, then the musicians under Hudebníci, in the order the tablet reads them. */
+.kv-phone .kv-sources-title{flex:none;padding:3px 0 1px;font-size:13px;line-height:1.15;scroll-snap-align:start}
+.kv-phone .kv-sources-title:nth-child(2),.kv-phone .kv-musician:is([data-index="0"],[data-index="1"],[data-index="2"],[data-index="3"]){order:1}
+.kv-phone .kv-sources-title:nth-child(2){margin-top:4px}
 .kv-phone .kv-musician{flex:0 0 auto;width:100%;height:calc(var(--ph-key) + 14px);scroll-snap-align:start}
 .kv-phone .kv-board{--head-width:var(--pad-col);--lane-gap:3px;padding:2px;border-width:1px;border-radius:14px;grid-template-rows:16px minmax(0,1fr)}
 .kv-phone .kv-score{gap:2px}
@@ -942,6 +966,15 @@ html.face-kids body::after,body.band-open::after{content:none}
 .kv-phone .kv-board-name{font-size:13px}
 .kv-phone .kv-beats i,.kv-phone .kv-beats i.major{height:15px;font-size:13px}
 @media(max-height:379px){.kv-phone .kv-board{grid-template-rows:minmax(0,1fr)}.kv-phone .kv-score-head{display:none}}
+/* A phone too short for that header row keeps its count-in and its cue on the board: the column moving through the
+   count-in takes the beat numbers' colour, and "Ťukej sem" points at the pictures from Hrát na obrázky until they are
+   tapped after the count-in (kids-view.js kv-cue). */
+@media(max-height:379px){
+  .kv-phone .kv-board.kv-counting .kv-cell.beat{background:#f7a07c;box-shadow:inset 3px 0 #a9533b}
+  .kv-phone .kv-board.kv-live-input.kv-cue::after{content:"← Ťukej sem";position:absolute;z-index:3;left:calc(var(--pad-col) + 12px);top:50%;transform:translateY(-50%);
+    padding:9px 13px;border:2px solid #9a4634;border-radius:12px;background:#ffd9b9;color:#5c3028;font:800 16px/1 system-ui,sans-serif;white-space:nowrap;
+    box-shadow:0 3px #423b32;pointer-events:none}
+}
 /* The right rail: A–D two by two, then Pořadí, Efekty and Kapela, each as wide as the rail. */
 .kv-phone .kv-bottom{grid-area:2/2/3/3;display:grid;grid-template-columns:repeat(2,var(--ph-key));
   grid-template-rows:var(--ph-key) var(--ph-key) repeat(3,minmax(var(--ph-key),calc(var(--ph-key)*1.35)));align-content:start;gap:var(--ph-gap);margin:0;padding:0;min-height:0}
@@ -994,6 +1027,9 @@ html.face-kids body::after,body.band-open::after{content:none}
 .kv-phone .kv-drawer-order .kv-sequence{flex:1;min-height:0;align-items:flex-start}
 .kv-phone .kv-drawer-order .kv-chain-print{align-content:flex-start}
 .kv-phone .kv-drawer-order .kv-chain-turn{align-self:center}
+/* Not turned in pages, the places and the + flow as one, so the + stands after the last place, where a new piece lands. */
+.kv-phone .kv-drawer-order .kv-arrange:not(.kv-paged) .kv-sequence{flex-wrap:wrap;align-content:flex-start}
+.kv-phone .kv-drawer-order .kv-arrange:not(.kv-paged) .kv-chain-print{display:contents}
 /* Efekty: the four scenes and the two tools beside the pad. */
 .kv-phone .kv-drawer-effects .kv-effects{flex:1;min-height:0;min-width:0}
 .kv-phone .kv-drawer-effects .ks-inline .ks-shell{grid-template-areas:"head head head stage" "echo colour reset stage" "motion spin expand stage";
@@ -1018,3 +1054,5 @@ html.face-kids body::after,body.band-open::after{content:none}
 .kv-phone .kv-sheet-body{overflow:auto;justify-content:flex-start;gap:8px}
 .kv-phone .kv-sheet-wardrobe .kv-sheet-body{justify-content:center}
 .kv-phone .kv-costume{height:min(58vh,240px)}
+/* The rename row's Hotovo and Zrušit: as tall as the field the name is typed in, and as wide as their words. */
+.kv-phone .kv-rename-row>.kv-button{flex:none;width:auto;min-width:64px;height:64px;padding-inline:8px}

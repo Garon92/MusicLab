@@ -109,7 +109,7 @@
       h("b",{text:"TRACK FOLLOW"}),tracks,status,h("div.dlg-buttons",null,btn("Cancel","Discard changes",()=>node.close()),btn("Apply harmony","Apply timeline and track assignments",()=>{
         P.harmony={chords,follow};App.commit();node.dirty=null;node.close();
         const n=follow.filter(m=>m!=="off").length;
-        App.UI.msg(chords.length ? "CHORD TRACK APPLIED · "+chords.length+" CHORDS · "+(n ? n+(n===1?" TRACK FOLLOWS":" TRACKS FOLLOW")+" IT, AND THE LOOP IS AS LONG AS THE PROGRESSION" : "NO TRACK FOLLOWS IT YET") : "CHORD TRACK CLEARED");
+        App.UI.msg(chords.length ? "CHORD TRACK APPLIED · "+chords.length+(chords.length===1?" CHORD · ":" CHORDS · ")+(n ? n+(n===1?" TRACK FOLLOWS":" TRACKS FOLLOW")+" IT, AND THE LOOP IS AS LONG AS THE PROGRESSION" : "NO TRACK FOLLOWS IT YET") : "CHORD TRACK CLEARED");
       },"confirm-action")));
     node.dirty=()=>JSON.stringify({chords,follow})!==JSON.stringify({chords:P.harmony.chords,follow:P.harmony.follow}) && "THE CHORDS AND TRACK ASSIGNMENTS · APPLY HARMONY KEEPS THEM";
     node.classList.add("pf-dialog");node.append(body);draw(0);node.showModal();

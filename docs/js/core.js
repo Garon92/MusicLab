@@ -93,7 +93,7 @@
       case "st": return sign(v, String(v));
       case "ct": return sign(v, Math.round(v) + "c");
       case "db": return sign(v, v.toFixed(1));
-      case "oct": return sign(v, v.toFixed(2));
+      case "oct": return sign(v, d.int ? String(v) : v.toFixed(2)); // whole octaves print whole
       case "gain": return fDb(v * v);
       case "pan": return Math.abs(v) < 0.005 ? "C" : (v < 0 ? "L" : "R") + Math.round(Math.abs(v) * 100);
       case "note": return noteName(v);
@@ -135,7 +135,8 @@
   // reach every value the display can show (a step of 1.2% used to land on 14 and 16 and never on 15).
   const res = (d, v) => {
     switch (d.u) {
-      case "pc": case "pan": case "oct": return 0.01;
+      case "pc": case "pan": return 0.01;
+      case "oct": return d.int ? 1 : 0.01;
       case "pc1": return 0.001;
       case "ct": return 1;
       case "db": case "bpm": return 0.1;
@@ -222,7 +223,7 @@
       EN("design", "ENGINE", "SYNTH ENGINE", ["CLASSIC", "MODULAR", "WAVETABLE"]),
       N("scan", "SCAN", "WAVETABLE FRAME POSITION", 0, 1, 0, { u:"pc1" }),
       EN("w1", "WAVE", "OSC 1 WAVEFORM", WAVES, 2),
-      N("oct1", "OCTAVE", "OSC 1 OCTAVE", -3, 3, 0, { int: 1, u: "st", bi: 1 }),
+      N("oct1", "OCTAVE", "OSC 1 OCTAVE", -3, 3, 0, { int: 1, u: "oct", bi: 1 }),
       N("lv1", "LEVEL", "OSC 1 LEVEL", 0, 1, 0.8, { u: "pc" }),
       EN("w2", "WAVE", "OSC 2 WAVEFORM", WAVES, 2),
       N("semi2", "SEMI", "OSC 2 TRANSPOSE", -24, 24, 0, { int: 1, u: "st", bi: 1 }),
@@ -434,7 +435,9 @@
   const sanitize = (src) => {
     const P = baseProject();
     if (!src || typeof src !== "object" || !Array.isArray(src.tracks)) return null;
-    P.name = str(src.name, P.name, 28);
+    // A project keeps its name as it was typed: the console shows every name in capitals (style.css), and a band song
+    // reads as the child wrote it, on its cover, in its link and in its file name.
+    P.name = typeof src.name === "string" && src.name.trim() ? src.name.trim().slice(0, 28) : P.name;
     Object.assign(P, fit(DEF.top, src));
     for (const k of ["click", "song", "fold"]) P[k] = num(src[k], 0, 1, 0, 1);
     P.chain = Array.isArray(src.chain) ? src.chain.filter((x) => Number.isInteger(x) && x >= 0 && x < 8).slice(0, 32) : [];

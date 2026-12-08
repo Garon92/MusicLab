@@ -658,7 +658,7 @@
       else if (v === "mid" || v === "wav" || v === "loop") {
         // An export says what it took: the song, one pattern, launched clips or a take. An empty source is not exported.
         const P = App.P, src = P.performance.source, song = Seq.songOn(), bank = song ? App.songPatterns(P) : [P.sel.p];
-        const what = src === "live" ? "LAUNCHED CLIPS · " + P.performance.bars + " BARS" : src === "take" ? "RECORDED TAKE" : song ? "SONG · " + P.chain.length + " SLOTS" : "PATTERN " + App.PATS[P.sel.p];
+        const what = src === "live" ? "LAUNCHED CLIPS · " + P.performance.bars + (P.performance.bars === 1 ? " BAR" : " BARS") : src === "take" ? "RECORDED TAKE" : song ? "SONG · " + P.chain.length + (P.chain.length === 1 ? " SLOT" : " SLOTS") : "PATTERN " + App.PATS[P.sel.p];
         const empty = src === "arrangement" && !bank.some(p => P.tracks.some(t => t.clips[p].length)) && !(v !== "mid" && App.AudioStudio.durationSteps(P));
         if (empty) { UI.msg("NOTHING TO EXPORT · " + (song ? "THE SONG'S PATTERNS ARE" : "PATTERN " + App.PATS[P.sel.p] + " IS") + " EMPTY"); return; }
         if (v === "mid") { download(Seq.midi(),name + ".mid"); UI.msg("MIDI EXPORTED · " + what); return; }
@@ -757,7 +757,7 @@
     if (!Seq.playing) {
       const P = App.P, bank = Seq.songOn() ? App.songPatterns(P) : [P.sel.p];
       if (!bank.some(p => P.tracks.some(t => t.clips[p].length)) && !P.click && !App.AudioStudio.durationSteps(P) && P.performance.source === "arrangement")
-        UI.msg(App.recArm ? "RECORDING INTO PATTERN " + App.PATS[P.sel.p] + " · PLAY THE KEYS" : "EMPTY " + (Seq.songOn() ? "SONG" : "PATTERN") + " · CLICK THE NOTE GRID OR ARM REC AND PLAY");
+        UI.msg(App.recArm ? "RECORDING INTO PATTERN " + App.PATS[P.sel.p] + " · " + (UI.touch ? "TAP THE ROW NAMES IN EDIT OR PLAY A MIDI KEYBOARD" : "PLAY THE KEYS") : "EMPTY " + (Seq.songOn() ? "SONG" : "PATTERN") + " · CLICK THE NOTE GRID OR ARM REC AND PLAY");
       // The launcher and a recorded take replace the song as what PLAY plays. Say so, since nothing else on the console does.
       else if (P.performance.source === "take") UI.msg("PLAYING THE RECORDED TAKE · CLICK TAKE IN THE SONG ROW TO PLAY PATTERNS AGAIN");
     }
@@ -803,7 +803,7 @@
       return;
     }
     if (e.altKey) return;
-    const s = App.P.sel;
+    const s = App.P.sel, said = () => UI.msg("TRACK " + pad2(App.P.sel.t + 1) + " " + App.P.tracks[App.P.sel.t].name + " · EDITING " + pad2(App.P.sel.t + 1) + "/" + App.PATS[App.P.sel.p]);
     switch (e.code) {
       case "Space": e.preventDefault(); if (!e.repeat) App.playToggle(); return;
       case "Escape": if (App.Workspace.focused()) App.Workspace.focus(""); else App.silence(); return;
@@ -815,11 +815,11 @@
       case "ArrowUp": case "ArrowDown": {
         e.preventDefault();
         App.select(clamp(s.t + (e.code === "ArrowUp" ? -1 : 1), 0, 7));
-        UI.msg("TRACK " + pad2(App.P.sel.t + 1) + " " + App.P.tracks[App.P.sel.t].name + " · EDITING " + pad2(App.P.sel.t + 1) + "/" + App.PATS[App.P.sel.p]);
+        said();
         return;
       }
     }
-    if (/^Digit[1-8]$/.test(e.code)) { App.select(+e.code[5] - 1); return; }
+    if (/^Digit[1-8]$/.test(e.code)) { App.select(+e.code[5] - 1); said(); return; }
     if (e.repeat) return;
     if (e.code === "KeyZ" || e.code === "KeyX") {
       const T = App.P.tracks[App.P.sel.t];
@@ -843,6 +843,7 @@
 
   /* ── frame loop ── */
   let sysT = 0;
+  const readout = document.querySelector(".st-s");
   function frame(ts) {
     requestAnimationFrame(frame);
     const c = Seq.frame();
@@ -853,7 +854,9 @@
     const E = App.E;
     if (!E) { UI.sys("AUDIO STARTS ON FIRST CLICK OR KEY"); return; }
     const lat = Math.round(((E.ctx.baseLatency || 0) + (E.ctx.outputLatency || 0)) * 1000);
-    UI.sys((E.ctx.sampleRate / 1000).toFixed(1) + " KHZ · " + lat + " MS" + (E.ctx.renderCapacity ? " · DSP " + Math.round(E.load * 100) + "%" : "") + " · " + E.voices.length + " VOICES");
+    // The readout says what its numbers are, like any other thing on the console.
+    readout.dataset.tip ||= "AUDIO ENGINE · SAMPLE RATE · OUTPUT LATENCY TO THE SPEAKERS" + (E.ctx.renderCapacity ? " · DSP LOAD OF THE AUDIO THREAD" : "") + " · VOICES SOUNDING NOW";
+    UI.sys((E.ctx.sampleRate / 1000).toFixed(1) + " KHZ · " + lat + " MS" + (E.ctx.renderCapacity ? " · DSP " + Math.round(E.load * 100) + "%" : "") + " · " + E.voices.length + (E.voices.length === 1 ? " VOICE" : " VOICES"));
     // runaway guards: a forgotten recording must not eat the machine's memory
     if (App.recTo && App.recTo.rec.seconds() > 300) App.recStop();
     if (App.taping && App.taping.seconds() > 1800) App.tape();

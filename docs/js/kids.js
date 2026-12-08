@@ -40,7 +40,7 @@
     const num=(v,lo,hi,d)=>Number.isFinite(+v)?App.clamp(+v,lo,hi):d,int=(v,n)=>Number.isInteger(v)&&v>=0&&v<n;
     if(data?.v!==1)throw Error("Unknown song link");
     const P=music.newProject();
-    if(typeof data.name==="string" && data.name.trim())P.name=data.name.trim().toUpperCase().slice(0,28);
+    if(typeof data.name==="string" && data.name.trim())P.name=data.name.trim().slice(0,28);
     if(int(data.tempo,4))music.tempo(P,data.tempo);
     (Array.isArray(data.costumes)?data.costumes:[]).slice(0,4).forEach((c,i)=>{if(int(c,4)&&c)music.costume(P,i,c);});
     P.chain=(Array.isArray(data.chain)?data.chain:[]).filter(p=>int(p,4)).slice(0,32);
@@ -127,7 +127,7 @@
       const song=restoring.songs[0];
       if(store.onShelf(song)>=0){restoring.songs.shift();restoring.skipped++;continue;}
       const free=shelves.findIndex((x,k)=>!x && k!==store.lastRemoval);
-      if(free<0){App.KidsView.keep("restore",App.KidsView.songTitle(store.describe(song))||"Písnička");return null;}
+      if(free<0){App.KidsView.keep("restore",store.describe(song));return null;}
       if(!store.place(free,song,null)){restoring=null;updateShelves();return "Písničky se nepodařilo změnit.";}
       restoring.placed.push(free);restoring.songs.shift();updateShelves();
     }
@@ -163,8 +163,17 @@
       canEraseSourceInBand:pieces.some(p=>sourceClips[p].some(n=>music.owns(who,n.n))),
       costumes:music.costumes(P),tempo:music.tempoIndex(P),volume,playing:App.Seq.playing,song:!!P.song,chain:P.chain.slice(),
       armed,micState:music.recording(),recording:music.recording()==="recording",hasVoice:!!P.tracks[6].smp.id,canUndo:store.canUndo(),canRedo:store.canRedo(),shelf:shelves,
-      slot:store.slot,lastRemoval:store.lastRemoval,feedback,downloading,downloaded,title:openTitle(),
+      slot:store.slot,lastRemoval:store.lastRemoval,feedback,downloading,downloaded,title:openTitle(),changed:unsaved(),
       resting:music.tracks.map((_,k)=>music.resting(P,k)),startFrom:startPlace()};
+  }
+  // Whether the song open from the shelf has changes its cover does not show yet. Both sides are read through sanitize,
+  // so it is worked out again only when the song or its cover is no longer what it was at the last paint.
+  let changes={key:"",value:false};
+  function unsaved(){
+    const slot=store.slot;if(slot<0)return false;
+    const key=slot+" "+(shelves[slot]?.revision??"")+" "+JSON.stringify(App.P);
+    if(changes.key!==key)changes={key,value:store.changed(slot)};
+    return changes.value;
   }
   // The tab and the history name the band and the open song, as the console's tab names MUSICLAB.
   function title(){
@@ -269,7 +278,7 @@
   function sayMissing(gs){
     if(!gs?.length)return;
     const names=gs.map(g=>App.KidsWorld.groups[g].label),list=names.length>1?names.slice(0,-1).join(", ")+" a "+names.at(-1):names[0];
-    flash({type:"missing",subject:names.length>1?"Zvuky sad "+list+" se nenačetly. Klepni na ně znovu.":"Zvuky sady "+list+" se nenačetly. Klepni na ni znovu."});
+    flash({type:"missing",subject:names.length>1?"Zvuky sad "+list+" se nenačetly. Ťukni na ně znovu.":"Zvuky sady "+list+" se nenačetly. Ťukni na ni znovu."});
   }
   async function hydrate(){
     const P=App.P,epoch=++noticeEpoch;
@@ -320,7 +329,7 @@
     if(!away){
       away=document.createElement("section");away.className="kids-surface kv-away";away.setAttribute("aria-labelledby","kids-away-title");
       away.innerHTML='<div class="kv-away-main"><div class="kv-away-band" aria-hidden="true">'+[0,1,2,3].map(i=>'<span>'+App.KidsView.character(i,0)+'</span>').join("")+'</div>'+
-        '<h1 id="kids-away-title">Pocket Band hraje v jiné kartě</h1><p>Klepni a kapela přejde sem.</p></div>';
+        '<h1 id="kids-away-title">Pocket Band hraje v jiné kartě</h1><p>Ťukni a kapela přejde sem.</p></div>';
       const main=away.querySelector(".kv-away-main");
       const here=document.createElement("button");here.type="button";here.className="kv-button kv-away-here";here.dataset.k="here";
       here.innerHTML=App.KidsView.icon("play")+"<span>Hrát tady</span>";here.addEventListener("click",()=>void takeOver());
@@ -581,7 +590,8 @@
       case "mic":
         void music.record((mode,error)=>{
           if(!store.active)return;if(mode==="recording")recordSince=performance.now();
-          // A refused microphone is the browser's setting, which a parent can change: say so, apart from a missing one.
+          // A refused microphone is the browser's setting (the app's, in the Android app), which a parent can change: say
+          // so, apart from a missing one.
           if(error)flash(error==="empty"?"quiet":error==="storage"?"error":error==="denied"?"micDenied":"micError");else paint();
         },()=>{if(store.active){music.select(P,3);commit();App.E?.syncTrack(6);music.audition(3,3);flash("recorded");}});return;
       // The link goes where the device sends things, else onto the clipboard, else the shelf shows it (App.share).
@@ -592,7 +602,7 @@
       case "download":return downloadSong();
       case "rename":{
         if(typeof i!=="string" || !i.trim())return false;
-        const name=i.trim().toUpperCase().slice(0,28),slot=store.slot;
+        const name=i.trim().slice(0,28),slot=store.slot;
         if(slot>=0){if(!store.rename(slot,name,shelves[slot])){updateShelves();flash("error");return false;}}
         else P.name=name;
         commit(); // a step back of its own: Zpět on a later note keeps the name

@@ -305,7 +305,7 @@ module.exports = async function regressions(page) {
   assert.deepEqual(await state(() => [...document.querySelectorAll("#ed .ed-tools .grp")].filter(g => g.hidden).length), 2, "chords, octaves and the scale fold are absent on a drum track");
   const len = page.locator("#ed .ed-tools .pm", { hasText: "LENGTH" });
   await len.click(); await page.keyboard.type("2"); await page.keyboard.press("Enter");
-  assert.deepEqual(await state(() => [App.P.pats[0].bars, document.querySelector("#mx .mx-p .pm .v").textContent]), [2, "2 BAR"], "the length typed in the editor is the pattern's, as on its letter");
+  assert.deepEqual(await state(() => [App.P.pats[0].bars, document.querySelector("#mx .mx-p .pm .v").textContent]), [2, "2 BARS"], "the length typed in the editor is the pattern's, as on its letter");
   await state(() => App.select(2, 0));
   assert.equal(await state(() => [...document.querySelectorAll("#ed .ed-tools .grp")].filter(g => g.hidden).length), 0);
   await reset();
@@ -598,7 +598,7 @@ module.exports = async function regressions(page) {
   await state(() => App.select(0, 0));
   const padRowAt = await cell(0, 2), edFrame = await page.locator("#ed canvas").boundingBox();
   await page.mouse.click(edFrame.x + 20, padRowAt.y, { button: "right" });
-  assert.deepEqual(await state(() => [document.querySelector(".mn").getAttribute("aria-label"), ...[...document.querySelectorAll(".mn .mn-i")].map(b => b.textContent)]), ["Pad 3 CLAP", "Rename", "Load audio…", "Back to init sound"]);
+  assert.deepEqual(await state(() => [document.querySelector(".mn").getAttribute("aria-label"), ...[...document.querySelectorAll(".mn .mn-i")].map(b => b.textContent)]), ["Pad 3 CLAP", "Rename", "Load audio…", "Back to init sound", "Swap with padALT-DRAG"]);
   await page.keyboard.press("Escape");
 
 
@@ -1320,7 +1320,7 @@ module.exports = async function regressions(page) {
     await p.keyboard.press("Escape");
     await p.waitForFunction(() => App.Kids.active && document.querySelector("#kids-root .kv-cell"));
     await key("mic").click();
-    await p.waitForFunction(() => document.querySelector(".kv-flash.visible")?.textContent === "Mikrofon je zakázaný: povolte ho v prohlížeči", null, { timeout: 4000 });
+    await p.waitForFunction(() => document.querySelector(".kv-flash.visible")?.textContent === "Mikrofon je zakázaný: povol ho v prohlížeči", null, { timeout: 4000 });
     assert.deepEqual(thrown, [], "nothing threw");
   } finally { await files.close(); }
 
@@ -1522,7 +1522,7 @@ module.exports = async function regressions(page) {
     await namePage.evaluate(() => { App.Kids.dispatch("load", 0); App.Kids.dispatch("rename", 'a/b:c*?"<>|. '); });
     await key("shelf").click();
     const [named] = await Promise.all([namePage.waitForEvent("download", { timeout: 30000 }), key("download").click()]);
-    assert.equal(named.suggestedFilename(), "ABC.wav", "characters a file system refuses are left out");
+    assert.equal(named.suggestedFilename(), "abc.wav", "characters a file system refuses are left out");
   } finally { await namePage.close(); }
 
   // A change of the song's order while it played stopped the band and started it again on the same beat: everything
@@ -1642,7 +1642,7 @@ module.exports = async function regressions(page) {
     await bandKey(p, "note", '[data-row="3"][data-col="5"]').click();
     await bandKey(p, "undo").click();
     await bandKey(p, "shelf").click(); await bandKey(p, "new").click();
-    assert.deepEqual(await p.evaluate(() => [App.KidsStore.read(0).name, App.KidsStore.slots().filter(Boolean).length]), ["MOJE", 1], "the saved song keeps its new name");
+    assert.deepEqual(await p.evaluate(() => [App.KidsStore.read(0).name, App.KidsStore.slots().filter(Boolean).length]), ["Moje", 1], "the saved song keeps its new name");
     await bandKey(p, "note", '[data-row="0"][data-col="0"]').click(); await bandKey(p, "note", '[data-row="2"][data-col="4"]').click();
     await bandKey(p, "shelf").click(); await bandKey(p, "save").click();
     await pressFor(p, bandKey(p, "removeSlot", '[data-index="1"]'), 1400);
@@ -1672,7 +1672,7 @@ module.exports = async function regressions(page) {
     await lost.route(/\/audio\/kids\/(laser|ufo|robot|rocket|star|radar)\.wav/, r => blocked ? r.abort("internetdisconnected") : r.fallback());
     const p = await lost.newPage();
     await p.goto(bandAt()); await onDesk(p);
-    await p.waitForFunction(() => document.querySelector(".kv-flash.visible.bad")?.textContent === "Zvuky sady Vesmír se nenačetly. Klepni na ni znovu.", null, { timeout: 20000 });
+    await p.waitForFunction(() => document.querySelector(".kv-flash.visible.bad")?.textContent === "Zvuky sady Vesmír se nenačetly. Ťukni na ni znovu.", null, { timeout: 20000 });
     blocked = false;
     await bandKey(p, "track", '[data-index="11"]').click();
     await p.waitForFunction(() => App.KidsWorld.loaded(7) && !App.KidsWorld.missing(7), null, { timeout: 8000 });
@@ -1712,9 +1712,9 @@ module.exports = async function regressions(page) {
     await bandKey(p, "shelf").click(); await bandKey(p, "save").click();
     for (const name of ["Moje kravička", "Nové jméno"]) { await bandKey(p, "rename").click(); await p.locator(".kv-rename-field").fill(""); await p.keyboard.type(name); await p.keyboard.press("Enter"); }
     await bandKey(p, "back").click(); await bandKey(p, "undo").click();
-    assert.deepEqual([await p.locator("#kids-root .kv-open-song").innerText(), await p.evaluate(() => App.KidsStore.read(0).name)], ["1 · MOJE KRAVIČKA", "MOJE KRAVIČKA"], "a step back over a rename renames the saved copy too");
+    assert.deepEqual([await p.locator("#kids-root .kv-open-song").innerText(), await p.evaluate(() => App.KidsStore.read(0).name)], ["1 · Moje kravička", "Moje kravička"], "a step back over a rename renames the saved copy too");
     await bandKey(p, "shelf").click(); await bandKey(p, "new").click();
-    assert.equal(await p.evaluate(() => App.KidsStore.read(0).name), "MOJE KRAVIČKA");
+    assert.equal(await p.evaluate(() => App.KidsStore.read(0).name), "Moje kravička");
     await bandKey(p, "shelf").click(); await bandKey(p, "slot", '[data-index="0"]').click();
     await bandKey(p, "shelf").click(); await pressFor(p, bandKey(p, "removeSlot", '[data-index="0"]'), 1400);
     await p.reload(); await onDesk(p);
@@ -1727,7 +1727,7 @@ module.exports = async function regressions(page) {
     await p.evaluate(() => { window.said = []; new MutationObserver(() => window.said.push(document.querySelector(".kv-flash").textContent)).observe(document.querySelector(".kv-flash"), { childList: true }); });
     await bandKey(p, "pad", '[data-row="0"]').click();
     await bandKey(p, "note", '[data-row="0"][data-col="0"]').click();
-    const named = "Zvuky sady Vesmír se nenačetly. Klepni na ni znovu.";
+    const named = "Zvuky sady Vesmír se nenačetly. Ťukni na ni znovu.";
     const told = await p.evaluate(() => window.said);
     assert.ok(told.length >= 2 && told.every(t => t === named) && await p.evaluate(() => App.KidsMusic.grid(App.P, 11, 0)[0][0]) === 0, "its pad says why it is silent, and a beat on it gets no silent note: " + JSON.stringify(told));
   } finally { await consistent.close(); }
@@ -1827,7 +1827,7 @@ module.exports = async function regressions(page) {
       "the share sheet, then the clipboard, then the link shown");
     // Sdílet on the shelf says which way the link went.
     await p.locator("#kids-root .kv-sheet-backup [data-k=\"back\"]").click();
-    await bandKey(p, "shelf").click();
+    await p.waitForSelector("#kids-root .kv-sheet-shelf:not([hidden])"); // back from Záloha lands on the shelf
     await p.evaluate(() => { window.sent = null; Object.defineProperty(navigator, "share", { configurable: true, value: async data => { window.sent = data; } }); });
     await bandKey(p, "share").click();
     await p.waitForFunction(() => window.sent && /nasdílený/.test(document.querySelector(".kv-song-status").textContent));
@@ -1839,6 +1839,178 @@ module.exports = async function regressions(page) {
     await p.waitForFunction(url => document.querySelector(".kv-song-status .kv-share-link")?.value === url && /Zkopíruj si odkaz/.test(document.querySelector(".kv-song-status").textContent), sent.url);
   } finally { await ways.close(); }
 
+  // ── What a sixth walk through the console as a first-time user found (2026-12-08). ──
   await reset();
-  console.log("Regressions · arrow-key moves, untouched values, view outside undo, scheduled notes kept, modular patch finite, mix aligned with stems, last zone, MIDI rests, pieced project files, sample store cleared, input delay, note values, launcher hands the transport back, lists in popups, wheel grid, console number fields, long audio in a sampler, first recording on its frame, transport after a dialog, editor keys from anywhere, reasons on unavailable buttons, typed time unit, idle and lit controls, undo while playing, draft guard, duplicate on the beat, folded rows, song start slot, module wiring, loop export, page turn on drag, pad row menu, no console under a reload into the kids' face, kids' slow tap, unsaved song kept, piece name, replaced kids' sounds reach a browser that kept the old ones, kids' master volume, a recorded voice sings to its next note, console menus that change nothing, a loop kept by Add to song, the TYPE list on a click, every edit reported, reasons on disabled items, undo named after what it undoes, notes in view at 1100 × 620, list marks in their cells, dialog tips, one undo per tap run, PITCH on its octave, the kids' desk before all its sounds, its address and tab, a link pasted into an open tab, still screens rest, a full stage, links with a stray character, work never thrown away, downloads at full level, a shelf that fits, undo under a running loop, a pulse to play along to, a track menu that changes nothing, a manifest per face, offline with the worker and fresh after a deploy, one band per browser, a parents' gate, a count-in, the open song named, a change of order with nothing cut, Zpět of an order, a tick on every beat, the gate on every way out, a way back from a small window, a waiting tab that takes the band, a rename kept, a deletion kept, one copy of a link, sounds that did not come, reasons on every control out of use, SONG CLICK and takes reported, undo of several tracks named, transpose found, the remembered face kept by a takeover, the gate sheet on the waiting screen, a rename undone on the shelf too, a deleted song that says it went, a badge for sounds that did not come, Zpět across a reload, a shelf backup, no silent track jump, a deletion reported, FIND on one Escape, each track's own sound as its reset, copy and paste of notes, a tape that says it rolls, a WAV without its silent tail");
+  await page.setViewportSize({ width: 1100, height: 620 });
+
+  // The status line ran each hint's parts together: the runs of spaces that set a reason apart from what a control is,
+  // or a value from its gestures, collapsed to one space. UNDO and REDO also named CTRL alone, where Cmd works as well.
+  const redo6 = page.getByRole("button", { name: "REDO", exact: true });
+  await state(() => App.UI.msg("")); // a message stands in the hint's place while it lasts
+  await redo6.hover();
+  const gap6 = await state(() => {
+    const el = document.querySelector(".st-h"), width = () => { const r = document.createRange(); r.selectNodeContents(el); return r.getBoundingClientRect().width; };
+    const wide = width(); el.style.whiteSpace = "nowrap"; const narrow = width(); el.style.whiteSpace = "";
+    return { text: el.textContent, more: Math.round(wide - narrow), em: parseFloat(getComputedStyle(el).fontSize) };
+  });
+  assert.ok(gap6.text === "NOTHING TO REDO    REDO · CTRL/CMD SHIFT Z" && gap6.more > gap6.em, "a reason stands apart from what the control is: " + JSON.stringify(gap6));
+  await page.getByRole("button", { name: "UNDO", exact: true }).hover();
+  assert.match(await hintNow(), /UNDO · CTRL\/CMD Z$/, "UNDO names the key on both systems");
+  await state(() => App.AudioStudio.open());
+  await page.locator("dialog[open]").last().getByRole("button", { name: "Record take", exact: true }).hover();
+  assert.match(await stripNow(), /^SELECT A REGION FIRST · A TAKE IS ANOTHER PASS OF IT {4}RECORD ONE ALTERNATE PASS/);
+  assert.equal(await state(() => getComputedStyle([...document.querySelectorAll("dialog[open]")].pop(), "::after").whiteSpace), "pre", "and so does a dialog's strip");
+
+  // AUDIO… › Record region recorded in silence: the transport stood still, its own button was locked while the
+  // recording ran, and the region landed without a word on where. A stopped transport now plays along from the cursor
+  // and stops with the recording, the music where it lies (from step 2, the kick on 4 comes two steps in); past the end
+  // of the music nothing does, and the status says so while it records. In a page of its own: by this point WebKit's
+  // worker clock in the long-lived page ticks about once a second, and a transport needs it past its first step.
+  await close();
+  const rec6 = await page.context().browser().newPage({ viewport: { width: 1100, height: 620 } });
+  try {
+    const at6 = new URL(page.url()); at6.search = ""; at6.hash = "";
+    await rec6.goto(at6.href); await rec6.waitForSelector("#ed canvas"); await rec6.mouse.click(5, 5);
+    await rec6.evaluate(() => { App.P.tracks[0].clips[0] = [0, 4, 8, 12].map(s => ({ s, n: 36, l: 1, v: 0.9, p: 1 })); App.select(0, 0); App.commit(); App.refresh(); App.AudioStudio.open(); });
+    const studio6 = rec6.locator("dialog[open]").last(), sb6 = name => studio6.getByRole("button", { name, exact: true });
+    await studio6.getByRole("combobox", { name: "Record source", exact: true }).selectOption("track");
+    const cursor6 = studio6.getByRole("spinbutton", { name: "Cursor · step", exact: true });
+    await cursor6.fill("2"); await cursor6.press("Tab");
+    await sb6("Record region").click();
+    await rec6.waitForFunction(() => App.Seq.playing && App.Seq.frame()?.absoluteStep >= 6, null, { timeout: 15000 });
+    await sb6("Stop recording").click();
+    await rec6.waitForFunction(() => App.P.audio.regions.length === 1 && !document.querySelector("dialog[open] .ast-status").textContent.startsWith("RECORDING ·"), null, { timeout: 15000 });
+    const landed6 = await rec6.evaluate(() => {
+      const r = App.P.audio.regions[0], buffer = App.samples.get(r.takes[0].sample).buffer, x = buffer.getChannelData(0);
+      let peak = 0; for (const v of x) peak = Math.max(peak, Math.abs(v));
+      let k = 0; while (k < x.length && Math.abs(x[k]) < peak * 0.1) k++;
+      const kick = (App.Conductor.time(App.P, 4) - App.Conductor.time(App.P, 2)) * 1000;
+      return { at: r.at, track: r.track, peak: +peak.toFixed(3), late: +(k / buffer.sampleRate * 1000 - kick).toFixed(2), playing: App.Seq.playing, said: document.querySelector("dialog[open] .ast-status").textContent };
+    });
+    assert.ok(landed6.at === 2 && landed6.track === 0 && landed6.peak > 0.05 && Math.abs(landed6.late) < 3 && !landed6.playing,
+      "the region holds the beat where it was made over, and the transport stopped with it: " + JSON.stringify(landed6));
+    assert.match(landed6.said, /^RECORDING ADDED · 01 DRUMS AT 1\.1\.3 · \d+\.\d S$/, "it says where it landed");
+    await cursor6.fill("64"); await cursor6.press("Tab");
+    await sb6("Record region").click();
+    await rec6.waitForFunction(() => /^RECORDING · \d+\.\d S · STOP TO PLACE REGION · PAST THE END OF THE MUSIC/.test(document.querySelector("dialog[open] .ast-status").textContent), null, { timeout: 15000 });
+    assert.equal(await rec6.evaluate(() => App.Seq.playing), false, "past the end of the music nothing plays along");
+    await sb6("Stop recording").click();
+    await rec6.waitForFunction(() => /^NOTHING WAS PLAYING/.test(document.querySelector("dialog[open] .ast-status").textContent), null, { timeout: 15000 });
+  } finally { await rec6.close(); }
+
+  // A menu item's hint was only its own label in capitals: Export audio and Export loop, Low-pass and Voice cutoff,
+  // Back to BASS patch and Blank synth read alike on the status line.
+  const menu6 = async (open) => {
+    await open();
+    await page.locator(".mn .mn-i").first().waitFor();
+    const items = await state(() => [...document.querySelectorAll(".mn .mn-i")].map(b => [b.firstChild.textContent, b.dataset.tip || ""]));
+    await state(() => App.UI.closeMenu());
+    return items;
+  };
+  const bare6 = items => items.filter(([label, tip]) => tip === label.toUpperCase()).map(([label]) => label);
+  await state(() => { App.Song.insert(0, 0); App.select(0, 0); App.commit(); App.refresh(); });
+  const menus6 = {
+    file: await menu6(() => page.locator("#top button.mnu", { hasText: "FILE" }).click()),
+    track: await menu6(() => page.locator("#mx .mx-n").nth(1).click({ button: "right" })),
+    clip: await menu6(() => page.locator("#mx .cl").first().click({ button: "right" })),
+    pattern: await menu6(() => page.locator("#mx .mx-p b").first().click({ button: "right" })),
+    slot: await menu6(() => page.locator("#mx .sl").first().click({ button: "right" })),
+    pad: await menu6(() => page.locator("#dv .pd").first().click({ button: "right" })),
+  };
+  await state(() => { App.select(1, 0); App.refresh(); App.Automation.open(); });
+  menus6.lanes = await menu6(() => page.getByRole("button", { name: "Automation target", exact: true }).click());
+  await state(() => App.Automation.close?.());
+  await close();
+  for (const [name, items] of Object.entries(menus6)) assert.deepEqual(bare6(items), [], "every item of the " + name + " menu says what it does: " + JSON.stringify(items));
+  const tip6 = (items, label) => items.find(([l]) => l === label)?.[1] || "";
+  assert.match(tip6(menus6.file, "Export loop"), /EXACTLY AS LONG AS THE MUSIC/);
+  assert.match(tip6(menus6.lanes, "Low-pass"), /AFTER THE DEVICE/);
+  assert.match(tip6(menus6.lanes, "Voice cutoff"), /DEVICE'S OWN FILTER/);
+  assert.match(tip6(menus6.track, "Blank synth"), /DEFAULT VALUES/);
+
+  // OSC 1 OCTAVE was shown in semitones (+1 ST), and its range was given in them.
+  await state(() => { App.select(1, 0); App.refresh(); });
+  const octave6 = page.locator("#dv .pm").filter({ has: page.locator(".l", { hasText: /^OCTAVE$/ }) }).first();
+  await octave6.hover();
+  await page.mouse.wheel(0, -100);
+  await page.waitForFunction(() => App.P.tracks[1].syn.oct1 === 1);
+  await page.mouse.move(2, 2); await octave6.hover();
+  assert.match(await hintNow(), /^OSC 1 OCTAVE {2}\+1 OCT {4}/, "a notch is an octave, and it reads in octaves");
+  assert.deepEqual(await state(() => [App.fmt(App.DEF.syn.fenv, 1.5) + App.UNIT.oct, App.nudge(App.DEF.syn.oct1, 1, -1, false)]), ["+1.50 OCT", 0], "a fractional octave keeps its decimals");
+
+  // At 1100 × 620 a selection's count widened the editor's lower row, and FILL's name spilled out of its frame.
+  await state(() => { App.P.tracks[1].clips[0] = [0, 4, 8, 12].map(s => ({ s, n: 40, l: 1, v: 0.8, p: 1 })); App.select(1, 0); App.commit(); App.refresh(); });
+  await page.keyboard.press("Control+a");
+  const fill6 = await state(() => {
+    const row = document.querySelector("#ed .ed-actions"), b = [...row.querySelectorAll("button")].find(x => x.textContent.trim() === "FILL"), rb = row.getBoundingClientRect(), fb = b.getBoundingClientRect();
+    return { selected: App.Ed.selected().size, spill: b.scrollWidth - b.clientWidth, row: row.scrollWidth - row.clientWidth, inside: fb.right <= rb.right + 1 };
+  });
+  assert.ok(fill6.selected === 4 && fill6.spill <= 0 && fill6.row <= 1 && fill6.inside, "FILL keeps its frame beside a selection: " + JSON.stringify(fill6));
+  await page.keyboard.press("Escape");
+
+  // A note the clip's end cut short set the length of every note drawn after it: a 4 drawn became a 2 from then on.
+  await state(() => { App.P.tracks[1].clips[0] = []; App.select(1, 0); App.commit(); App.refresh(); });
+  const low6 = await state(() => App.Ed.rows() - 2), from6 = await cell(0, low6), to6 = await cell(3, low6);
+  await page.mouse.move(from6.x, from6.y); await page.mouse.down(); await page.mouse.move(to6.x, to6.y, { steps: 6 }); await page.mouse.up();
+  for (const [s, r] of [[14, low6 - 2], [6, low6 - 4]]) { const c = await cell(s, r); await page.mouse.click(c.x, c.y); }
+  assert.equal(await state(() => App.P.tracks[1].clips[0].map(n => n.s + "+" + n.l).join(",")), "0+4,6+4,14+2", "the next note keeps the length that was drawn");
+
+  // Export loop said seconds of tail lay over the start when nothing rang on: it counted the whole silent render.
+  const loop6 = await state(async () => {
+    const P = App.P; P.tracks.forEach(t => { t.clips = t.clips.map(() => []); }); P.tracks[0].clips[0] = [{ s: 0, n: 36, l: 1, v: 0.9, p: 1 }]; P.chain = []; P.song = 0; App.select(0, 0); App.commit();
+    const music = App.Conductor.time(P, App.Seq.projectSteps(P)), wav = await App.Seq.bounceWav(), loop = await App.Seq.bounceLoop();
+    return { music, wav: wav.duration, folded: loop.folded };
+  });
+  assert.ok(loop6.folded <= loop6.wav - loop6.music + 0.001 && loop6.folded >= loop6.wav - loop6.music - 0.03, "the loop's tail is the one the WAV export hears: " + JSON.stringify(loop6));
+  await Promise.all([page.waitForEvent("download", { timeout: 30000 }), state(() => App.file("loop"))]);
+  await page.waitForFunction(() => /^LOOP EXPORTED/.test(document.querySelector(".st-m").textContent), null, { timeout: 30000 });
+  assert.doesNotMatch(await saidNow(), /TAIL/, "and a loop with nothing ringing on says nothing of a tail");
+
+  // FIND listed Modular and Wavetable under a SOURCE control the device does not have, and the track EQ under the
+  // master's own EQ. The EQ had three names (TRACK EQ…, Parametric EQ…, PARAMETRIC EQ) and a second button in Routing.
+  await page.keyboard.press("Control+k");
+  const find6 = page.getByRole("combobox", { name: "Search commands" });
+  const path6 = async (query, label) => { await find6.fill(query); return state(l => { const o = [...document.querySelectorAll(".find-option")].find(x => x.querySelector("strong").textContent === l); return o && o.closest(".find-group").getAttribute("aria-label") + " / " + o.querySelector("small").textContent; }, label); };
+  assert.deepEqual([await path6("wavetable", "Wavetable instrument"), await path6("modular", "Modular instrument"), await path6("equalizer", "Track EQ")],
+    ["Device / Engine", "Device / Engine", "Master / Track EQ"], "FIND points at the controls that are there");
+  await close();
+  await page.getByRole("button", { name: "TRACK EQ…", exact: true }).click();
+  await page.getByRole("dialog", { name: "Track EQ" }).waitFor();
+  await close();
+  assert.ok(menus6.track.some(([l]) => l === "Track EQ…") && !menus6.track.some(([l]) => /parametric/i.test(l)), "the track's menu gives it the same name");
+  await page.getByRole("button", { name: "ROUTING…", exact: true }).click();
+  await page.locator("dialog[open]").getByRole("combobox", { name: "Mixer channel" }).waitFor();
+  assert.equal(await page.locator("dialog[open] button").filter({ hasText: /EQ/i }).count(), 0, "and Routing holds no second way to it");
+  await close();
+
+  // Moving selected notes said nothing, though moving a whole clip did; keys 1–8 chose a track in silence where the
+  // arrows named it.
+  await state(() => { App.P.tracks[0].clips[0] = [0, 4, 8, 12].map(s => ({ s, n: 36, l: 1, v: 0.8, p: 1 })); App.select(0, 0); App.commit(); App.refresh(); });
+  await page.keyboard.press("Control+a");
+  await page.keyboard.press("ArrowRight");
+  assert.equal(await saidNow(), "4 NOTES 1 STEP LATER · THE FIRST NOW AT 1.1.2 · UNDO REVERTS");
+  await page.waitForTimeout(450); // the keys rest: the move lands, and the next press counts from there
+  await page.keyboard.press("ArrowDown");
+  assert.equal(await saidNow(), "4 NOTES KICK › SNARE · THE FIRST NOW AT 1.1.2 · UNDO REVERTS");
+  await page.waitForTimeout(450);
+  const grab6 = await cell(1, 1), drop6 = await cell(3, 1);
+  await page.mouse.move(grab6.x, grab6.y); await page.mouse.down(); await page.mouse.move(drop6.x, drop6.y, { steps: 6 }); await page.mouse.up();
+  assert.equal(await saidNow(), "4 NOTES 2 STEPS LATER · THE FIRST NOW AT 1.1.4 · UNDO REVERTS", "a drag says it as well");
+  await page.keyboard.press("Escape");
+  await page.mouse.move(2, 2);
+  await page.keyboard.press("3");
+  assert.match(await saidNow(), /^TRACK 03 \S+ · EDITING 03\/A$/, "a digit names the track it chose");
+
+  // "2 BAR": the pattern's length and the song's went without their plural.
+  await state(() => { App.P.pats[0].bars = 2; App.P.chain = [0, 0]; App.P.song = 1; App.commit(); App.refresh(); });
+  assert.deepEqual(await state(() => [...document.querySelectorAll("#mx .mx-p .pm .v")].slice(0, 2).map(v => v.textContent).concat(document.querySelector("#mx .mx-len").textContent)),
+    ["2 BARS", "1 BAR", "4 BARS"], "a count of bars takes its plural");
+
+  // The README put Wavetable in the synth's Voice section and the track EQ under Master → EQ….
+  const readme6 = require("fs").readFileSync(require("path").join(__dirname, "../README.md"), "utf8");
+  assert.ok(!/Voice section/.test(readme6) && /\*\*Engine → Wavetable\*\*/.test(readme6) && !/Master → EQ…/.test(readme6) && /Master → Track EQ…/.test(readme6), "the README names the controls the console shows");
+  await page.setViewportSize({ width: 1600, height: 900 });
+
+  await reset();
+  console.log("Regressions · arrow-key moves, untouched values, view outside undo, scheduled notes kept, modular patch finite, mix aligned with stems, last zone, MIDI rests, pieced project files, sample store cleared, input delay, note values, launcher hands the transport back, lists in popups, wheel grid, console number fields, long audio in a sampler, first recording on its frame, transport after a dialog, editor keys from anywhere, reasons on unavailable buttons, typed time unit, idle and lit controls, undo while playing, draft guard, duplicate on the beat, folded rows, song start slot, module wiring, loop export, page turn on drag, pad row menu, no console under a reload into the kids' face, kids' slow tap, unsaved song kept, piece name, replaced kids' sounds reach a browser that kept the old ones, kids' master volume, a recorded voice sings to its next note, console menus that change nothing, a loop kept by Add to song, the TYPE list on a click, every edit reported, reasons on disabled items, undo named after what it undoes, notes in view at 1100 × 620, list marks in their cells, dialog tips, one undo per tap run, PITCH on its octave, the kids' desk before all its sounds, its address and tab, a link pasted into an open tab, still screens rest, a full stage, links with a stray character, work never thrown away, downloads at full level, a shelf that fits, undo under a running loop, a pulse to play along to, a track menu that changes nothing, a manifest per face, offline with the worker and fresh after a deploy, one band per browser, a parents' gate, a count-in, the open song named, a change of order with nothing cut, Zpět of an order, a tick on every beat, the gate on every way out, a way back from a small window, a waiting tab that takes the band, a rename kept, a deletion kept, one copy of a link, sounds that did not come, reasons on every control out of use, SONG CLICK and takes reported, undo of several tracks named, transpose found, the remembered face kept by a takeover, the gate sheet on the waiting screen, a rename undone on the shelf too, a deleted song that says it went, a badge for sounds that did not come, Zpět across a reload, a shelf backup, no silent track jump, a deletion reported, FIND on one Escape, each track's own sound as its reset, copy and paste of notes, a tape that says it rolls, a WAV without its silent tail, hints set apart, recording over the music, menu hints, octaves, FILL beside a selection, the drawn length kept, a loop's true tail, FIND paths, one track EQ, moved notes said, plural bars");
 };

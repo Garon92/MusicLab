@@ -108,6 +108,11 @@
       hd.ou = btn("+", "VIEW ONE OCTAVE UP · WHEEL OVER GRID = SCROLL PITCH", () => view(12));
       hd.draw = btn("DRAW", "CLICK TO DRAW · SHIFT-CLICK TO SELECT NOTES", () => chooseTool("draw"));
       hd.select = btn("SELECT", "CLICK NOTES OR DRAG A BOX IN EMPTY SPACE · SHIFT ADDS TO THE SELECTION", () => chooseTool("select"));
+      // The tool's own menu does what its keys do, for a finger, which has none: every note, a copy, a paste.
+      const keyed = (code) => shortcuts({ code, ctrlKey: true, target: cv, preventDefault() {}, stopPropagation() {} });
+      hd.select.oncontextmenu = () => UI.menu(hd.select, [{ label: "Select all notes", value: "KeyA", key: "CTRL/CMD A", tip: "EVERY NOTE OF THIS CLIP IN THE SELECTION" },
+        { label: "Copy notes", value: "KeyC", key: "CTRL/CMD C", disabled: !selection.size, why: "SELECT NOTES FIRST", tip: "KEEP THE SELECTED NOTES TO PASTE HERE OR IN ANOTHER CLIP" },
+        { label: "Paste notes", value: "KeyV", key: "CTRL/CMD V", disabled: !board, why: "NOTHING COPIED YET · SELECT NOTES, THEN COPY THEM", tip: "THE COPIED NOTES GO IN AT THE STEP UNDER THE POINTER, ELSE AT THE PAGE'S FIRST STEP · NOTES UNDER THEM ARE REPLACED" }], keyed, { label: "Select" });
       hd.auto = btn("AUTOMATION", "DRAW CURVES THAT MOVE LEVEL, PAN, FILTER OR SENDS WHILE THIS CLIP PLAYS", () => {
         cancelGesture();
         App.Automation.open();
@@ -171,7 +176,7 @@
       window.addEventListener("blur", () => { if (act) cancelGesture(); });
       cv.addEventListener("pointerleave", () => { if (act) return; hov = null; rd.textContent = ""; UI.hint(null); later(); });
       cv.addEventListener("contextmenu", held);
-      cv.addEventListener("dblclick", rename);
+      cv.addEventListener("dblclick", (e) => { if (!UI.touch) rename(e); }); // a finger drums on a pad's row; it renames from the pad's menu
       cv.addEventListener("wheel", (e) => {
         e.preventDefault();
         const { T } = ctx(), m = at(e);
@@ -187,7 +192,7 @@
     /* ── clip operations ── */
     // Moving a selection with the arrow keys is one edit however many steps it takes. While it travels, the notes
     // it passes over are left alone; what lies under it where it comes to rest is replaced, as when a drag is dropped.
-    let travel = 0, travelClip = null;
+    let travel = 0, travelClip = null, travelFrom = null;
     const land = () => {
       if (!travel) return;
       clearTimeout(travel); travel = 0;
@@ -631,7 +636,10 @@
       return changed;
     }
     function nudge(ds, dr, octave) {
-      if (!selection.size || !shiftGroup(originals(selection), ds, dr, octave)) return;
+      if (!selection.size) return;
+      const before = originals(selection);
+      if (!shiftGroup(before, ds, dr, octave)) { UI.msg("NO ROOM TO MOVE THE SELECTED NOTES FURTHER"); return; }
+      if (!travel) travelFrom = before; // a run of keys is counted from where it began
       const { clip, T } = ctx();
       if (ds) revealSelection();
       if (dr && isKeys(T)) {
@@ -643,7 +651,19 @@
       // Still travelling: nothing is replaced and no undo step is written until the keys rest (see land).
       travelClip = clip;
       clearTimeout(travel); travel = setTimeout(land, 350);
-      App.touch(); draw(); App.Mx.draw();
+      App.touch(); draw(); App.Mx.draw(); moved(travelFrom);
+    }
+    // Moved notes say how far they went and where the first of them now stands, as a moved clip does.
+    function moved(before) {
+      const { clip, T } = ctx(), pairs = [...before].filter(([nt]) => clip.includes(nt));
+      if (!pairs.length) return;
+      const [first, was] = pairs.reduce((a, b) => (b[0].s < a[0].s ? b : a)), ds = first.s - was.s, dn = first.n - was.n;
+      const order = pitchRows(), rows = order.indexOf(first.n) - order.indexOf(was.n), name = (n) => rowList().find((o) => o.n === n)?.label || App.noteName(n);
+      const far = [ds && Math.abs(ds) + (Math.abs(ds) === 1 ? " STEP " : " STEPS ") + (ds > 0 ? "LATER" : "EARLIER"),
+        dn && (isKeys(T) && new Set(pairs.map(([nt, o]) => nt.n - o.n)).size === 1 ? (dn > 0 ? "UP " : "DOWN ") + Math.abs(dn) + " ST"
+          : !isKeys(T) && new Set(pairs.map(([, o]) => o.n)).size === 1 ? name(was.n) + " › " + name(first.n)
+          : Math.abs(rows) + (Math.abs(rows) === 1 ? " ROW " : " ROWS ") + (rows > 0 ? "DOWN" : "UP"))].filter(Boolean);
+      UI.msg(pairs.length + (pairs.length === 1 ? " NOTE " : " NOTES ") + (far.join(" AND ") || (pairs.length === 1 ? "BACK WHERE IT WAS" : "BACK WHERE THEY WERE")) + " · " + (pairs.length === 1 ? "NOW AT " : "THE FIRST NOW AT ") + stepName(first.s) + " · UNDO REVERTS");
     }
     function shortcuts(e) {
       if (App.Automation.active() || e.target.closest?.("input, select, textarea, [contenteditable], [role=dialog], dialog") ||
@@ -733,7 +753,7 @@
       const a = act;
       if (!a) return;
       act = null; edgeStop();
-      if (a.mode === "key") { App.E?.noteOff(a.ti, a.n); key(a.n, false); }
+      if (a.mode === "key") App.noteOff("ed:" + a.n);
       if (a.created) for (const nt of a.grp) { const i = a.clip.indexOf(nt); if (i >= 0) a.clip.splice(i, 1); }
       if (a.erased) for (const nt of a.erased) if (!a.clip.includes(nt)) a.clip.push(nt);
       for (const [nt, old] of a.old) {
@@ -785,7 +805,8 @@
           return;
         }
         if (e.button === 0) {
-          pickPad(o); begin(e, "key", { n: o.n, ti }); App.audio()?.noteOn(ti, o.n, 0.85); key(o.n, true); draw();
+          // A row's name plays like a key, and with REC armed while the transport runs it is recorded as one (main.js).
+          pickPad(o); begin(e, "key", { n: o.n, ti }); App.noteOn(o.n, 0.85, "ed:" + o.n); draw();
         }
         return;
       }
@@ -806,7 +827,7 @@
         const tail = Math.min(hit.s + hit.l, G.steps); // a note that runs past the clip is grabbed where the clip ends
         const resize = tail <= G.end && m.x >= G.gx + (tail - G.start) * G.cw - grab;
         const group = selection.has(hit) ? [...selection] : [hit];
-        begin(e, resize ? "size" : "move", { note: hit, grp: group, old: originals(group), st0: m.step, r0: m.row });
+        begin(e, resize ? "size" : "move", { note: hit, grp: group, old: originals(group), st0: m.step, r0: m.row, flip: tool === "select" && e.pointerType === "touch" });
         selection = new Set(group); pen.l = hit.l; pen.v = hit.v;
         hear(hit.n, hit.v);
       } else {
@@ -882,7 +903,7 @@
       else if (act.mode === "box") box(m);
       else if (act.mode === "erase") { erase(m); updateSelection(); }
       else if (act.mode === "size") {
-        let delta = m.step - act.st0;
+        let delta = m.step - act.st0; act.drawn = delta !== 0;
         if (act.created && delta) delta = Math.max(1, m.step - act.note.s + 1) - act.old.get(act.note).l;
         delta = clamp(delta, act.shortest, act.longest);
         for (const [nt, old] of act.old) nt.l = old.l + delta;
@@ -901,15 +922,18 @@
       const a = act;
       if (a.clip !== ctx().clip) { cancelGesture(); return; }
       act = null;
-      if (a.mode === "key") { App.E?.noteOff(a.ti, a.n); key(a.n, false); }
+      if (a.mode === "key") App.noteOff("ed:" + a.n);
       if (a.ch) {
         if (a.grp) {
           const available = new Set(a.clip);
-          carve(a.clip, a.grp.filter(nt => available.has(nt))); pen.l = a.note.l;
+          carve(a.clip, a.grp.filter(nt => available.has(nt))); if (!a.created || a.drawn) pen.l = a.note.l; // not a length the clip's end cut short
         }
         a.clip.sort((x, y) => x.s - y.s || x.n - y.n);
         App.commit(); App.Mx.draw();
+        if (a.mode === "move") moved(a.old);
       }
+      // A finger has no SHIFT: in SELECT its tap on a note adds the note to the selection, or takes it out.
+      if (a.flip && !a.ch) { selection = new Set(a.previous); if (a.previous.has(a.note)) selection.delete(a.note); else selection.add(a.note); }
       updateSelection(); hover(at(e));
     }
 

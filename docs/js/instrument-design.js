@@ -120,8 +120,8 @@
           b.oncontextmenu=e=>{
             e.preventDefault();
             const direct={from:n.id,to:"out",port:"audio",amount:1},no=refusal(direct);
-            App.UI.menu(b,[{label:"Cable from here",value:"from"},...(L.inputs[n.type].length?[{label:"Cable to here",value:"to"}]:[]),
-              {label:"Connect to output",value:"out",disabled:!!no,why:no},"-",{label:"Remove module",value:"remove"}],v=>{
+            App.UI.menu(b,[{label:"Cable from here",value:"from",tip:"THE NEXT CABLE STARTS AT THIS MODULE · CONNECT ADDS IT"},...(L.inputs[n.type].length?[{label:"Cable to here",value:"to",tip:"THE NEXT CABLE ENDS AT THIS MODULE · CONNECT ADDS IT"}]:[]),
+              {label:"Connect to output",value:"out",disabled:!!no,why:no,tip:"A CABLE FROM THIS MODULE STRAIGHT TO THE OUTPUT"},"-",{label:"Remove module",value:"remove",tip:"TAKE THIS MODULE AND ITS CABLES OUT OF THE GRAPH"}],v=>{
               if(v==="remove")remove(n);
               else if(v==="out")connect(direct);
               else{if(v==="from")source=n.id;else target=n.id;fault="";drawWire();report();}

@@ -135,7 +135,7 @@
     const unit=App.P.performance.quant==="bar"?App.spb(App.P):App.P.performance.quant==="beat"?App.beatSteps(App.P):1;
     const steps=int(Math.ceil((at-c.from)/unit)*unit,1,limit,1);
     App.P.performance.take={steps,origin:c.from,events:normalize(c.events.filter(e=>e.at<steps),steps)};
-    App.commit(); App.UI.msg("PERFORMANCE RECORDED · "+steps+" STEPS");
+    App.commit(); App.UI.msg("PERFORMANCE RECORDED · "+steps+(steps===1?" STEP":" STEPS"));
   }
   const field = (label,control) => h("label.pf-field",null,h("span",{text:label}),control);
   function select(label,options,value,onchange) {

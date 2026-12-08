@@ -52,6 +52,7 @@ html.pocket #top > .tc.grp:last-of-type { border-left: 1px solid var(--ln2); }
 /* ── the status line ── */
 html.pocket #st { gap: 10px; padding: 0 8px; font-size: 10px; letter-spacing: 0.06em; }
 html.pocket #st .st-s { flex: 0 1 auto; min-width: 0; max-width: 34%; overflow: hidden; text-overflow: ellipsis; }
+html.pocket #st.pk-full .st-s { display: none; } /* a hint or a message that needs the whole line has it (pocket.js) */
 
 /* ── what every panel shares: a header of 40 px controls that slides when it is longer than the screen ── */
 html.pocket #app > .pn, html.pocket #sg { min-height: 0; min-width: 0; }
@@ -68,8 +69,9 @@ html.pocket :is(#ed, #dv) .hd .pm .v { font-size: 13px; }
 html.pocket .bt.ar { width: 44px; }
 html.pocket .bt.ar::before { width: 11px; height: 11px; }
 
-/* every press that can be dragged lets a vertical swipe scroll the panel; the values themselves take the finger */
-html.pocket :is(.cl, .sl, .pd, .mx-n, .mx-p, .pk-pat) { touch-action: pan-y; }
+/* every press that can be dragged lets a vertical swipe scroll the panel; a value and a dialog's field take a sideways
+   slide (ui.js), so a swipe up or down that starts on one scrolls too */
+html.pocket :is(.cl, .sl, .pd, .mx-n, .mx-p, .pk-pat, .pm, dialog.console-dialog :is(select, input)) { touch-action: pan-y; }
 
 /* ── CLIPS: the clip matrix and the mixer; it scrolls under its pattern row on the smaller phones ── */
 html.pocket #mx { overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; }
@@ -105,12 +107,15 @@ html.pocket .pk-pat b { font-weight: 500; font-size: 16px; }
 html.pocket .pk-pat small { font-size: 9px; letter-spacing: 0.04em; }
 html.pocket .pk-pat.has { color: var(--t1); } html.pocket .pk-pat.has small { color: var(--t2); }
 html.pocket .pk-pat:hover { background: var(--pn2); }
+/* the song's buttons and its length on one row, its 32 slots on two: the whole song on the screen, nothing to scroll */
 html.pocket #app[data-pocket=song] #mx > .mx-s {
-  flex: none; display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); grid-auto-rows: 44px; gap: 1px; border-top: 0;
+  flex: none; display: grid; grid-template-columns: repeat(16, minmax(0, 1fr)); grid-auto-rows: 44px; gap: 1px; border-top: 0;
 }
-html.pocket #app[data-pocket=song] .mx-s > .bt { grid-column: span 2; height: 44px; justify-content: center; font-size: 10px; }
+html.pocket #app[data-pocket=song] .mx-s > .bt { grid-column: span 3; height: 44px; justify-content: center; font-size: 10px; }
 html.pocket #app[data-pocket=song] .mx-s .sl { font-size: 15px; }
-html.pocket #app[data-pocket=song] .mx-s .mx-len { grid-column: 1 / -1; justify-content: flex-start; padding: 0 10px; font-size: 10px; }
+html.pocket #app[data-pocket=song] .mx-s .mx-len { grid-area: 1 / 13 / 2 / -1; justify-content: flex-start; padding: 0 10px; font-size: 10px; }
+/* so a slot or a letter is dragged any way the finger goes: down to a slot, or to a slot on the other row */
+html.pocket #app[data-pocket=song] #mx :is(.sl, .pk-pat) { touch-action: none; }
 
 /* ── EDIT: the grid takes the whole height; its tools stand in a column beside it, under the right thumb ── */
 html.pocket #ed { --pitch-row-height: 32px; --pitch-rows-min: 5; --lane-height: 28px; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr) 104px; }
@@ -189,4 +194,5 @@ html.pocket dialog.console-dialog .dlg-hd { height: 44px; }
 html.pocket dialog.console-dialog .dlg-hd .dlg-x { width: 56px; }
 html.pocket dialog.console-dialog::after { height: 26px; line-height: 26px; }
 html.pocket .find-map { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 1.2em; }
+html.pocket dialog.console-dialog .arr-bank > .bt { min-width: 44px; justify-content: center; } /* ARRANGE's letters: a finger wide */
 html.pocket .find-option:not(.info) { height: 40px; }

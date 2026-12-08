@@ -75,6 +75,7 @@
     park(ed.querySelector(".ed-tools"), tools); park(ed.querySelector(".ed-actions"), tools);
     show(view);
     clearInterval(ticker); ticker = setInterval(label, 250);
+    (said ||= new MutationObserver(roomy)).observe($("st"), { childList: true, subtree: true, characterData: true }); roomy();
     relayout();
   }
 
@@ -82,12 +83,21 @@
     if (!on) return;
     on = false;
     clearInterval(ticker);
+    said?.disconnect(); $("st").classList.remove("pk-full");
     unpark();
     rail.remove(); song.box.remove(); tools.remove();
     root.classList.remove("pocket");
     delete $("app").dataset.pocket;
     App.Workspace.focus("");
     relayout();
+  }
+
+  // The status line keeps its words whole: the engine's readout gives way while the hint or the message needs its room.
+  let said = null;
+  function roomy() {
+    const st = $("st"), words = st.querySelector(".st-m:not(:empty)") || st.querySelector(".st-h");
+    st.classList.remove("pk-full");
+    if (on && words && words.scrollWidth > words.clientWidth + 1) st.classList.add("pk-full");
   }
 
   // The root size changes with the layout: everything drawn on a canvas is measured again.
@@ -132,8 +142,9 @@
   }
 
   // A tap on the selected clip opens it in the editor, a tap on the selected track's name its device: on a phone the
-  // panel beside them is not on screen.
-  let chosen = null;
+  // panel beside them is not on screen. A name's switch waits out a double tap, whose second tap renames the track there.
+  let chosen = null, waiting = 0;
+  const TWICE = 320;
   document.addEventListener("pointerdown", (e) => {
     chosen = null;
     if (!on || e.button !== 0) return;
@@ -141,10 +152,14 @@
     if (cell) chosen = { cell, x: e.clientX, y: e.clientY };
   }, true);
   document.addEventListener("click", (e) => {
-    if (!on || !chosen || !chosen.cell.contains(e.target) || Math.hypot(e.clientX - chosen.x, e.clientY - chosen.y) > 12 || UI.held(e)) return;
-    show(chosen.cell.classList.contains("cl") ? "ed" : "dv");
+    if (e.detail > 1) clearTimeout(waiting); // the second tap of a double tap: no switch
+    if (!on || !chosen || e.detail > 1 || !chosen.cell.contains(e.target) || Math.hypot(e.clientX - chosen.x, e.clientY - chosen.y) > 12 || UI.held(e)) return;
+    const clip = chosen.cell.classList.contains("cl");
     chosen = null;
+    clearTimeout(waiting);
+    if (clip) show("ed"); else waiting = setTimeout(() => { if (view === HOME) show("dv"); }, TWICE);
   });
+  document.addEventListener("dblclick", () => clearTimeout(waiting), true);
 
   App.Pocket = { on: () => on, show, home, view: () => view, focused, mark, QUERY };
   media.addEventListener("change", () => (media.matches ? enter() : leave()));

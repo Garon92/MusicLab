@@ -3,6 +3,10 @@
   "use strict";
   const { UI, clamp, curveBase, curveValue } = App, { h, btn } = UI;
   const names = {vol:"Level", pan:"Pan", filter:"Low-pass", dly:"Delay send", rev:"Reverb send", cutoff:"Voice cutoff", macro1:"Macro 1", macro2:"Macro 2", macro3:"Macro 3", macro4:"Macro 4"};
+  // What each lane drives, for the menu's hints: two of them are filters, at two places in the track.
+  const tips = {vol:"THE TRACK'S LEVEL ON THE MIXER", pan:"THE TRACK'S PAN ON THE MIXER", filter:"A LOW-PASS ON THE TRACK'S OUTPUT, AFTER THE DEVICE · ONLY THIS CURVE MOVES IT · TOP = OPEN",
+    dly:"THE TRACK'S SEND TO THE MASTER DELAY", rev:"THE TRACK'S SEND TO THE MASTER REVERB", cutoff:"THE CUTOFF OF THE DEVICE'S OWN FILTER, IN EVERY VOICE"};
+  const tipOf = k => tips[k] || "MACRO " + k.slice(5) + " OF MODULATION… · IT MOVES WHAT ITS ROUTES REACH";
   const nameOf = k => k.startsWith("macro") ? (App.Rack.macroLabel?.(App.P.sel.t,Number(k.slice(5))-1) || names[k]) : names[k];
   let host, panel, graph, target, modeButton, deleteButton, readout, playhead;
   let key = "vol", defaultMode = "linear", active = false, selected = -1, lastBank, gesture;
@@ -230,13 +234,13 @@
   function mount(el) {
     host = el;
     target = btn("", "CHOOSE THE TRACK PARAMETER TO AUTOMATE", () => {
-      UI.menu(target,App.automationKeys.filter(k=>k!=="cutoff" || track().kind!=="kit" || bank().cutoff).map(k => ({value:k,label:nameOf(k),on:k===key,key:bank()[k] ? "CURVE" : ""})), k => {
+      UI.menu(target,App.automationKeys.filter(k=>k!=="cutoff" || track().kind!=="kit" || bank().cutoff).map(k => ({value:k,label:nameOf(k),on:k===key,key:bank()[k] ? "CURVE" : "",tip:tipOf(k)})), k => {
         key = k; selected = -1; sync();
       });
     });
     target.setAttribute("aria-label","Automation target"); target.setAttribute("aria-haspopup","menu"); target.classList.add("mnu");
     modeButton = btn("", "INTERPOLATION FOR THIS LANE · LINEAR GLIDES OR STEP HOLDS", () => {
-      UI.menu(modeButton,["linear","step"].map(m => ({label:m,value:m,on:m === (lane()?.mode || defaultMode)})), m => {
+      UI.menu(modeButton,["linear","step"].map(m => ({label:m,value:m,on:m === (lane()?.mode || defaultMode),tip:m === "step" ? "STEP · EACH POINT HOLDS ITS VALUE UNTIL THE NEXT" : "LINEAR · THE VALUE GLIDES FROM POINT TO POINT"})), m => {
         defaultMode = m;
         if (lane()) {
           lane().mode = m;

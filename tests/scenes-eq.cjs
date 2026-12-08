@@ -6,11 +6,10 @@ module.exports=async function scenesEq(reference) {
   const errors=[];page.on("pageerror",e=>errors.push(e.message));
   try{
     await page.goto(reference.url());
-    await page.getByRole("button",{name:"ROUTING…"}).click();
-    let d=page.getByRole("dialog",{name:"Mixer routing"});
-    await d.getByLabel("Mixer channel").selectOption("t1");
-    await d.getByRole("button",{name:"Parametric EQ…"}).click();
-    d=page.getByRole("dialog",{name:"Parametric EQ"});
+    await page.evaluate(()=>{App.select(1);App.refresh();});
+    await page.getByRole("button",{name:"TRACK EQ…"}).click();
+    let d=page.getByRole("dialog",{name:"Track EQ"});
+    assert.equal(await d.getByLabel("EQ track").inputValue(),"1","TRACK EQ… opens the selected track's EQ");
     await d.getByLabel("EQ band",{exact:true}).selectOption("1");
     async function number(label,value){const el=d.getByLabel(label,{exact:true});await el.fill(String(value));await el.press("Tab");}
     await number("Frequency · Hz",1000);await number("Gain · dB",12);await number("Q",3);

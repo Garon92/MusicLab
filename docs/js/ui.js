@@ -70,20 +70,43 @@
     hintEl = document.querySelector(".st-h"); msgEl = document.querySelector(".st-m"); sysEl = document.querySelector(".st-s");
     UI.tip();
   };
-  // After a finger's press the hints speak of fingers: a right-click is a hold, a click a tap, and the wheel and SHIFT,
-  // which a phone does not have, are left out.
+  // After a finger's press every hint and message speaks of fingers: a right-click is a hold, a click a tap (the CLICK of
+  // the metronome stays one), and on a phone (pocket.js) a value's drag is a slide sideways. A part that only names what
+  // a phone has not (SHIFT, ALT, CTRL, the wheel, a key) is left out; where a finger has a way of its own, the way is said.
   const IDLE_TOUCH = "TAP GRID = NOTE · DRAG A VALUE = ADJUST · HOLD ANYTHING = ITS MENU · DRAG A GRIP = COPY OR MOVE · FIND = MAP OF EVERYTHING";
-  const fingers = (t) => !UI.touch || !t ? t : t.replace(/RIGHT-CLICK/g, "HOLD").replace(/DOUBLE-CLICK/g, "DOUBLE-TAP")
-    .replace(/\bCLICK(?= = | TO | IT\b| A | ONE\b| THE | GRID| NOTES?\b| EMPTY| AGAIN| HERE)/g, "TAP")
-    .replace(/ \/ WHEEL( \/ ARROWS)?/g, "").replace(/\s*·\s*(SHIFT = FINE|WHEEL[^·]*)/g, "");
+  const TOUCH = [
+    [/SHIFT-CLICK = ADD \/ REMOVE/i, "TAP = ADD / REMOVE"], [/SHIFT ADDS TO THE SELECTION/i, "A TAP ADDS OR REMOVES ONE · HOLD = SELECT ALL, COPY, PASTE"],
+    [/SHIFT-CLICK MORE, OR CTRL\/CMD A/i, "TAP MORE IN SELECT, OR HOLD SELECT = ALL"], [/CTRL\/CMD A SELECTS ALL/i, "HOLD SELECT = SELECT ALL"],
+    [/CTRL\/CMD A, THEN/i, "HOLD SELECT = SELECT ALL, THEN"], [/THEN CTRL\/CMD C/i, "THEN HOLD SELECT = COPY"],
+    [/CTRL\/CMD V PASTES AT THE STEP UNDER THE POINTER/i, "HOLD SELECT = PASTE AT THE START OF THE PAGE"],
+    [/ALT-CLICK = (MUTE ALL THE OTHERS|SOLO ONLY THIS ONE), AGAIN = NONE/i, "HOLD = $1"], [/SHIFT-CLICK A RANGE/i, "HOLD = A RANGE"], [/ENTER = GO$/, "TAP = GO"],
+    [/DOUBLE-CLICK = RENAME · RIGHT-CLICK = PAD MENU/i, "HOLD = PAD MENU, RENAME"], // a pad's row in the editor: a finger's taps drum on it
+  ];
+  const KEY = /^(?:(?:OR|AND|THEN|HOLD) )?(?:(?:SHIFT|ALT)(?:-|\s*=|\s+ADDS\b|\s*$)|CTRL\b|CMD\b|WHEEL\b|ARROWS\b|(?:SPACE|ESC)(?:\s*=|\s*$)|ESC CANCELS$|\[ AND \]|A-K\b|DELETE OR BACKSPACE$)/i;
+  const like = (m, s) => (m === m.toUpperCase() ? s : m === m.toLowerCase() ? s.toLowerCase() : s[0] + s.slice(1).toLowerCase());
+  const part = (p) => {
+    let gone = false; // a part's own list, between commas: "AGAIN = NONE" or "OR …" goes with what it follows
+    p = p.split(", ").filter((bit) => !(gone = KEY.test(bit) || (gone && /^(AGAIN|OR|THEN)\b/i.test(bit)))).join(", ");
+    return p.replace(/RIGHT-CLICK/gi, (m) => like(m, "HOLD")).replace(/DOUBLE-CLICK/gi, (m) => like(m, "DOUBLE-TAP"))
+      .replace(/(THE |ONE )?\b(CLICK)(S?)\b/gi, (m, pre, w, s, at, all) => (pre || /^(\s+(ON|OFF)\b|\s*$)/i.test(all.slice(at + m.length)) ? m : like(w, "TAP") + s))
+      .replace(/ \/ WHEEL( \/ ARROWS)?/gi, "").replace(/\bESC OR | OR ESC\b/gi, "");
+  };
+  const fingers = (UI.fingers = (t) => {
+    if (!UI.touch || !t) return t;
+    for (const [re, to] of TOUCH) t = t.replace(re, (m, g) => like(m, to.replace("$1", g)));
+    const bits = t.split(/( · |\s{3,})/);
+    let out = "", gap = "";
+    for (let i = 0; i < bits.length; i += 2) { const p = part(bits[i]); if (!p.trim()) continue; out += (out ? gap : "") + p; gap = bits[i + 1] ?? ""; }
+    return App.Pocket?.on() ? out.replace(/\bDRAG = (ADJUST|STEP)\b/g, "SLIDE SIDEWAYS = $1").replace("DRAG A VALUE = ADJUST", "SLIDE A VALUE SIDEWAYS = ADJUST") : out;
+  });
   UI.tip = () => {
     const el = UI.tipEl?.isConnected ? UI.tipEl : (UI.tipEl = null);
     const text = fingers(fixed ?? (el ? UI.tipOf(el) : null));
-    if (hintEl) hintEl.textContent = text ?? (UI.touch ? IDLE_TOUCH : IDLE);
+    if (hintEl) hintEl.textContent = text ?? fingers(UI.touch ? IDLE_TOUCH : IDLE);
     // An open dialog covers the status line, so it carries its own strip: the same hint, else what the dialog is for.
     const dlg = [...document.querySelectorAll("dialog.console-dialog[open]")].pop();
     if (!dlg) return;
-    const own = dlg.dataset.notice || (el && dlg.contains(el) && text) || [...dlg.querySelectorAll(".dlg-tip")].map(n => n.textContent.trim()).filter(Boolean).join(" · ") || "ESC = CLOSE · CTRL/CMD K = FIND";
+    const own = fingers(dlg.dataset.notice || (el && dlg.contains(el) && text) || [...dlg.querySelectorAll(".dlg-tip")].map(n => n.textContent.trim()).filter(Boolean).join(" · ")) || (UI.touch ? "× = CLOSE" : "ESC = CLOSE · CTRL/CMD K = FIND");
     if (dlg.dataset.st !== own) dlg.dataset.st = own;
   };
   // What a control says for itself. One that cannot be used now says why first (data-why), then what it is.
@@ -104,7 +127,7 @@
   // A press on a control that cannot be used says why: on the status line, and in the strip of the dialog it is in,
   // which covers that line.
   UI.say = (el) => {
-    const text = UI.tipOf(el), dlg = el.closest?.("dialog.console-dialog[open]");
+    const text = fingers(UI.tipOf(el)), dlg = el.closest?.("dialog.console-dialog[open]");
     UI.msg(text);
     if (dlg) App.Workspace?.note?.(dlg, text);
   };
@@ -112,7 +135,7 @@
   UI.hint = (t) => { fixed = t; UI.tip(); };
   UI.msg = (t) => {
     if (!msgEl) return;
-    msgEl.textContent = t;
+    msgEl.textContent = fingers(t);
     clearTimeout(msgT);
     msgT = setTimeout(() => (msgEl.textContent = ""), 6000);
   };
@@ -189,7 +212,7 @@
     for (const it of items) {
       if (it === "-") { if (!rule) { m.append(h("div.mn-s")); rule = true; } continue; }
       rule = false;
-      const b = h("button.mn-i" + (it.on ? ".on" : ""), { type:"button", role:"menuitem", tip: it.tip || it.label.toUpperCase() }, h("span", { text: it.label }), it.key ? h("span.k", { text: it.key }) : null);
+      const b = h("button.mn-i" + (it.on ? ".on" : ""), { type:"button", role:"menuitem", tip: it.tip || it.label.toUpperCase() }, h("span", { text: it.label }), fingers(it.key) ? h("span.k", { text: fingers(it.key) }) : null); // a key a finger has not is left out
       if (it.disabled) { b.setAttribute("aria-disabled", "true"); if (it.why) b.dataset.why = it.why; }
       b.onclick = e => { if (it.disabled) { UI.say(b); return; } shut(e.detail === 0); pick(it.value ?? it.label); };
       m.append(b);
@@ -243,6 +266,7 @@
   // After a click the focus goes nowhere, so SPACE plays and the arrows move the selection again.
   UI.edit = (target, text, done, max = 24, keyboard = false) => {
     const r = target.getBoundingClientRect ? target.getBoundingClientRect() : target;
+    if (!r.width || !r.height) return; // nothing on screen to type over (a name in a panel out of view): no entry typed blind
     const inp = h("input.ed", { "aria-label": target.getAttribute?.("aria-label") || target.dataset?.tip || "Edit value", maxlength: max, spellcheck: "false", autocomplete: "off" });
     inp.value = text;
     inp.style.cssText = `left:${r.left}px;top:${r.top}px;width:${Math.max(r.width, 70)}px;height:${r.height}px`;
@@ -443,10 +467,13 @@
       e.preventDefault(); // no focus from the mouse, either button: the keys stay with the transport and the editor
       if (e.button !== 0) return;
       const x0 = e.clientX, y0 = e.clientY, v0 = get(), n0 = App.toN(d, v0), slop = e.pointerType === "touch" ? 8 : 3; // a fingertip wavers
+      // On a phone a finger slides a value sideways: a swipe up or down scrolls the panel (pocket.css), and when the
+      // browser takes the swipe for that, the value goes back to where it was.
+      const side = e.pointerType === "touch" && !!App.Pocket?.on();
       let moved = false, changed = false;
       el.setPointerCapture(e.pointerId);
       const mv = (ev) => {
-        const dist = ev.clientX - x0 - (ev.clientY - y0);
+        const dist = ev.clientX - x0 - (side ? 0 : ev.clientY - y0);
         if (!moved && (Math.abs(dist) < slop || UI.held(ev))) return; // held still, the finger reset the value instead
         if (!moved) { moved = true; el.classList.add("dr"); }
         if (d.bool) return;
@@ -460,6 +487,7 @@
         el.removeEventListener("pointerup", up);
         el.removeEventListener("pointercancel", up);
         el.classList.remove("dr");
+        if (moved && side && ev.type === "pointercancel") { put(v0); return; }
         if (moved) { if (changed) done(); return; }
         if (ev.type !== "pointercancel" && !UI.held(ev)) activate(false);
       };
@@ -602,11 +630,12 @@
 
   const scrub = (e, el, k) => {
     seen(el);
-    const x0 = e.clientX, y0 = e.clientY, i0 = el.selectedIndex, v0 = parseFloat(el.value), q = k === "num" ? numOf(el) : null;
+    const x0 = e.clientX, y0 = e.clientY, i0 = el.selectedIndex, s0 = el.value, v0 = parseFloat(s0), q = k === "num" ? numOf(el) : null;
+    const side = e.pointerType === "touch" && !!App.Pocket?.on(); // as a value on a phone: sideways, and a scroll puts it back
     let moved = false, dirty = false;
     try { el.setPointerCapture(e.pointerId); } catch (_) { /* a synthetic pointer has no capture */ }
     const mv = (ev) => {
-      const dist = ev.clientX - x0 - (ev.clientY - y0);
+      const dist = ev.clientX - x0 - (side ? 0 : ev.clientY - y0);
       if (!moved && Math.abs(dist) < 4) return;
       if (!moved) { moved = true; el.classList.add("dr"); }
       if (k === "list") { if (stepList(el, i0 + Math.round(dist / 14), true)) dirty = true; return; }
@@ -617,6 +646,7 @@
     const up = (ev) => {
       el.removeEventListener("pointermove", mv); el.removeEventListener("pointerup", up); el.removeEventListener("pointercancel", up);
       el.classList.remove("dr");
+      if (moved && side && ev.type === "pointercancel") { if (dirty && el.isConnected) { if (k === "list") el.selectedIndex = i0; else el.value = s0; fire(el, "input"); } return; }
       if (moved) { if (dirty) changed(el); return; }
       if (ev.type === "pointercancel" || !el.isConnected) return;
       el.focus({ preventScroll: true });

@@ -4,7 +4,7 @@
 "use strict";
 const assert = require("node:assert/strict");
 const sizes = [[1100,620],[1280,720],[1366,768],[1600,900],[1920,1080],[2560,1080]];
-const names = ["Vlna","Hloubky a výšky","Vodopád","Tóny","Rytmus","Síla zvuku","Vlevo a vpravo","Kdo hraje"];
+const names = ["Vlna","Hloubky a výšky","Vodopád","Tóny","Doby","Síla zvuku","Vlevo a vpravo","Kdo hraje"];
 
 module.exports = async function kidsScopes(reference) {
   const context = await reference.context().browser().newContext({ viewport: { width: 1100, height: 620 } });

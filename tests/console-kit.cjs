@@ -69,7 +69,7 @@ module.exports = async function consoleKit(page) {
   const bars = head(2).locator(".pm"), selectedBefore = await state(() => App.P.sel.p);
   await wheel(bars, 3);
   assert.equal(await state(() => App.P.pats[2].bars), 4);
-  assert.equal((await bars.locator(".v").textContent()).trim(), "4 BAR");
+  assert.equal((await bars.locator(".v").textContent()).trim(), "4 BARS");
   await bars.click({ button: "right" });
   assert.equal(await state(() => App.P.pats[2].bars), 1, "right-click puts a value back");
   assert.equal(await state(() => App.P.sel.p), selectedBefore, "adjusting a length neither selects nor drags the pattern");

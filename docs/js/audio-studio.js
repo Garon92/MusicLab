@@ -7,6 +7,8 @@
   const beatTime=(s,P=App.P)=>App.Conductor.time(P,s);
   const after=(s,sec,P=App.P)=>App.Conductor.step(P,beatTime(s,P)+sec);
   const endOf=(r,P=App.P)=>after(r.at,r.len*r.repeats,P);
+  // Where a recording landed: bar.beat.step, or the step itself when it lies between steps.
+  const placeOf=(s,P=App.P)=>{if(Math.abs(s-Math.round(s))>.0005)return "STEP "+(+s.toFixed(3));const p=App.Conductor.position(P,Math.round(s));return (p.bar+1)+"."+(Math.floor(p.inside/p.beatSteps)+1)+"."+(p.inside%p.beatSteps+1);};
   const reg = r => {
     const takes = (Array.isArray(r?.takes) ? r.takes : []).slice(0,64)
       .filter(t => idOf(t?.sample)).map(t => ({sample:idOf(t.sample), offset:num(t.offset,0,7200,0)}));
@@ -168,6 +170,7 @@
     ++generation; clearTimeout(captureTimer);stopLoop();
     const c=capture; capture=null;
     if(c?.awaitingNewInput)c.E.closeInput();
+    if(c?.started && App.Seq.playing)App.Seq.stop();
     if(c?.rec && !c.stopping) c.rec.stop().catch(()=>{});
     if(App.E) stopSources(App.E);
     if (studio?.open) studio.close();
@@ -183,6 +186,7 @@
   async function finishCapture() {
     const c=capture;
     if (!c || c.stopping)return c?.stopping;
+    if(c.started && App.Seq.playing)App.Seq.stop(); // the transport the recording started stops with it
     if(!c.rec){
       capture=null;
       if(c.awaitingNewInput)c.E.closeInput();
@@ -202,7 +206,7 @@
       const buffer=crop(raw,from-first,c.end ? c.end-c.when : length);
       // Silence is not added: a recording of a track or of the output hears only what plays while it runs.
       let peak=0;for(let ch=0;ch<buffer.numberOfChannels;ch++){const x=buffer.getChannelData(ch);for(let i=0;i<x.length;i+=8)if(Math.abs(x[i])>peak)peak=Math.abs(x[i]);}
-      if(peak<.0005) throw Error(c.src==="mic" ? "ONLY SILENCE CAME FROM THE INPUT · NOTHING ADDED" : "NOTHING WAS PLAYING, SO NOTHING WAS RECORDED · PRESS PLAY TRANSPORT OR PLAY THE KEYS WHILE IT RECORDS");
+      if(peak<.0005) throw Error(c.src==="mic" ? "ONLY SILENCE CAME FROM THE INPUT · NOTHING ADDED" : "NOTHING WAS PLAYING, SO NOTHING WAS RECORDED · PLAY THE KEYS WHILE IT RECORDS, OR RECORD WHERE THE MUSIC PLAYS");
       const what=c.src==="mic" ? "INPUT" : c.src==="mix" ? "MIX" : "PRINT "+App.pad2(c.track+1);
       const name=(c.mode==="take" ? "TAKE" : c.mode==="loop" ? "LAYER" : what)+" "+(App.P.audio.regions.length+1);
       const id=App.addBuffer(name,buffer,{floating:true});
@@ -217,7 +221,8 @@
           if(skip>=0 && skip<loopClock.len) voice(c.E,layer,now+.005,skip+.005);
         }
       }
-      App.commit(); refreshPlayback(); notice=(c.mode==="loop"?"LAYER RECORDED": "RECORDING ADDED")+(lag ? " · MOVED "+Math.round(lag*1000)+" MS EARLIER FOR INPUT DELAY" : "");
+      App.commit(); refreshPlayback();
+      notice=(c.mode==="loop"?"LAYER RECORDED":c.mode==="take"?"TAKE ADDED":"RECORDING ADDED")+" · "+App.pad2(c.track+1)+" "+App.P.tracks[c.track].name+" AT "+placeOf(c.at)+" · "+buffer.duration.toFixed(1)+" S"+(lag ? " · MOVED "+Math.round(lag*1000)+" MS EARLIER FOR INPUT DELAY" : "");
     } catch(e) {if(c===capture) notice=e.message;}
     finally { if(c===capture){ capture=null;render(); } }
   }
@@ -256,16 +261,23 @@
         c.end=c.when+loopLength(c.at);
       } else {
         c.when=E.ctx.currentTime+.09;
+        // A stopped transport plays along from where the recording lands and stops with it. Past the end of the music
+        // nothing would, and the status says so for as long as it records.
+        if(!App.Seq.playing) {
+          const step=Math.floor(c.at+1e-6);
+          if(step<App.Seq.rangeSteps()){c.started=true;c.when=App.Seq.play(undefined,step,c.when)+beatTime(c.at)-beatTime(step);}
+          else c.warn="PAST THE END OF THE MUSIC · NOTHING PLAYS ALONG"+(src!=="mic"?" · PLAY THE KEYS":"");
+        }
         if(mode==="take") {
           const next=App.Seq.nextGrid?.(1);
-          if(next && App.Seq.playing){
+          if(next && App.Seq.playing && !c.started){
             const cycle=App.Seq.rangeSteps?.() ?? Infinity;
             const wait=Number.isFinite(cycle)?((r.at-next.step+cycle)%cycle):Math.max(0,r.at-next.step);
             c.when=next.time+(Number.isFinite(cycle)&&r.at<next.step?beatTime(cycle)-beatTime(next.step)+beatTime(r.at):beatTime(next.step+wait)-beatTime(next.step));
           }
           c.end=c.when+r.len;
         }
-        if(mode==="region" && App.Seq.playing) {
+        if(mode==="region" && App.Seq.playing && !c.started) {
           const next=App.Seq.nextGrid(snap || 1);if(next){c.when=next.time;c.at=next.step;}
         }
       }
@@ -276,8 +288,8 @@
           else finishCapture();
         };wait();
       }
-      const idle=src!=="mic" && !App.Seq.playing && !loopClock;
-      notice=(mode==="region"?"RECORDING · STOP TO PLACE REGION":"RECORDING ONE PASS")+(idle?" · NOTHING IS PLAYING: PRESS PLAY TRANSPORT OR PLAY THE KEYS":"");render();
+      if(!c.warn && src!=="mic" && !App.Seq.playing && !loopClock)c.warn="NOTHING ELSE PLAYS · PLAY THE KEYS WHILE IT RECORDS";
+      notice=(mode==="region"?"RECORDING · STOP TO PLACE REGION":"RECORDING ONE PASS")+(c.warn?" · "+c.warn:"");render();
     } catch(e) {
       if(capture===c){
         capture=null;
@@ -462,8 +474,8 @@
     if(view==="timeline"){
       body.append(h("div.ast-toolbar",null,action("Resample…","RENDER A TRACK OR BUS RANGE INTO A REGION OR SAMPLER",openResample,!idle && BUSY),
         action("Import audio…","PLACE FILES CONSECUTIVELY AT THE CURSOR",()=>App.pickFile("audio/*",files=>importFiles(files,track,cursor)),!idle && BUSY),
-        sourceCtl, delayCtl, action(capture?.mode==="region"?"Stop recording":"Record region","CAPTURE AUDIO INTO THE SELECTED LANE",()=>capture?finishCapture():record("region"),!!capture && capture.mode!=="region" && "WHILE ANOTHER RECORDING RUNS","rec"+(capture?.mode==="region"?".on":"")),
-        action("Record take","RECORD ONE ALTERNATE PASS OF THE SELECTED REGION",()=>record("take"),!idle && BUSY || !r && "SELECT A REGION FIRST · A TAKE IS ANOTHER PASS OF IT","rec"),
+        sourceCtl, delayCtl, action(capture?.mode==="region"?"Stop recording":"Record region",capture?.mode==="region"?"STOP AND PLACE THE REGION"+(capture.started?" · THE TRANSPORT STOPS WITH IT":""):"RECORD INTO THE SELECTED LANE AT THE CURSOR · A STOPPED TRANSPORT PLAYS ALONG FROM THERE AND STOPS WITH IT",()=>capture?finishCapture():record("region"),!!capture && capture.mode!=="region" && "WHILE ANOTHER RECORDING RUNS","rec"+(capture?.mode==="region"?".on":"")),
+        action("Record take","RECORD ONE ALTERNATE PASS OF THE SELECTED REGION · A STOPPED TRANSPORT PLAYS ALONG FROM ITS START",()=>record("take"),!idle && BUSY || !r && "SELECT A REGION FIRST · A TAKE IS ANOTHER PASS OF IT","rec"),
         action(App.Seq.playing?"Stop transport":"Play transport","PLAY TIMELINE WITH THE SONG OR CURRENT PATTERN",()=>{stopLoop();App.Seq.toggle();render();},!!capture && capture.src==="mic" && "WHILE THE MICROPHONE RECORDS")));
     } else {
       const group=layersAt(cursor,loopLength());
@@ -516,9 +528,10 @@
         draw();paintStamp=now;width=canvas.clientWidth;height=canvas.clientHeight;
         if(capture?.when && !capture.stopping){
           const t=capture.E.ctx.currentTime-capture.when,out=studio.querySelector(".ast-status");
-          const label=t<0?"ARMED · RECORDING IN "+(-t).toFixed(1)+" S":
+          let label=t<0?"ARMED · RECORDING IN "+(-t).toFixed(1)+" S":
             capture.end?"RECORDING · "+t.toFixed(1)+" / "+(capture.end-capture.when).toFixed(1)+" S":
             "RECORDING · "+t.toFixed(1)+" S · STOP TO PLACE REGION";
+          if(capture.warn)label+=" · "+capture.warn; // a warning stays while it applies
           if(out.textContent!==label)out.textContent=label;
         }
       }

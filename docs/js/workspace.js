@@ -245,8 +245,10 @@
       const button = btn(action.label, action.tip || action.label, () => node.close(action.id), action.primary ? "confirm-action" : "");
       buttons.append(button);
     });
-    // Short enough for the strip of this narrow dialog at every size: the rows above already say what will change.
-    content.append(list, buttons, h("p.dlg-tip", { text: "THE THICK BUTTON GOES AHEAD · CANCEL OR ESC CHANGES NOTHING" }));
+    // Short enough for the strip of this narrow dialog at every size: the rows above already say what will change. After
+    // a finger's press it speaks of a tap, and of the back gesture that closes it as Escape does (App.back).
+    const tip = App.UI.touch ? "TAP THE THICK BUTTON TO GO ON · CANCEL OR BACK CHANGES NOTHING" : "THE THICK BUTTON GOES AHEAD · CANCEL OR ESC CHANGES NOTHING";
+    content.append(list, buttons, h("p.dlg-tip", { text: tip }));
     node.append(content);
     const result = new Promise(resolve => node.addEventListener("close", () => resolve(node.returnValue || null), { once: true }));
     node.showModal();
