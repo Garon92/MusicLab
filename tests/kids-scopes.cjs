@@ -64,7 +64,7 @@ module.exports = async function kidsScopes(reference) {
     }, null, { timeout: 5000 });
     // The flower: two passes of the piece, and only the first beat has a petal.
     await page.waitForFunction(() => { const b = document.querySelector('[data-kid-screen="rhythm"]').dataset.beats.split(",").map(Number); return b[0] > .5 && b.slice(1).every(v => v < .2); }, null, { timeout: 9000 });
-    await page.waitForFunction(() => +document.querySelector('.kv-band-voice[data-part="0"]').style.getPropertyValue("--level") > .05, null, { timeout: 4000 });
+    await page.waitForFunction(() => +document.querySelector('.kv-band-voice[data-part="0"] .kv-band-bar i').style.getPropertyValue("--level") > .05, null, { timeout: 4000 });
     assert.ok(+await read("stereo", "width") < .02, "a dry kick sounds in the middle");
     // With echo the sound spreads to both sides.
     await page.evaluate(() => { App.P.fx.mixDelay = .6; App.P.fx.mixReverb = .6; App.E.syncFx(); });
@@ -88,9 +88,9 @@ module.exports = async function kidsScopes(reference) {
     const meter = () => page.locator(".kv-band-meter").evaluate(m => [m.getAttribute("aria-label"), [...m.querySelectorAll(".kv-band-voice")].map(v => v.dataset.part + (v.classList.contains("kv-seated") ? " sits" : ""))]);
     await page.evaluate(() => App.Kids.dispatch("rest", 2, true));
     assert.deepEqual(await meter(), ["Kdo hraje: nikdo · Sedí: Melodie", ["2 sits"]]);
-    await page.waitForFunction(() => +document.querySelector('.kv-band-voice[data-part="2"]').style.getPropertyValue("--level") < .005, null, { timeout: 4000 }); // the notes just placed have rung out on the meter
+    await page.waitForFunction(() => +document.querySelector('.kv-band-voice[data-part="2"] .kv-band-bar i').style.getPropertyValue("--level") < .005, null, { timeout: 4000 }); // the notes just placed have rung out on the meter
     await play(true);
-    const seated = await page.evaluate(async () => { let peak = 0; const end = performance.now() + 1200; while (performance.now() < end) { peak = Math.max(peak, +document.querySelector('.kv-band-voice[data-part="2"]').style.getPropertyValue("--level") || 0); await new Promise(requestAnimationFrame); } return peak; });
+    const seated = await page.evaluate(async () => { let peak = 0; const end = performance.now() + 1200; while (performance.now() < end) { peak = Math.max(peak, +document.querySelector('.kv-band-voice[data-part="2"] .kv-band-bar i').style.getPropertyValue("--level") || 0); await new Promise(requestAnimationFrame); } return peak; });
     await play(false);
     assert.ok(seated < .02, "a seated melody gives its meter nothing: " + seated);
     await page.evaluate(() => App.Kids.dispatch("rest", 2, false));

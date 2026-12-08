@@ -24,7 +24,7 @@
       r: App.N("r", "RPT", "REPEATS · HITS SPREAD ACROSS THE NOTE'S LENGTH", 1, 8, 1, { int: 1, f: spread("r", String) }),
       l: App.N("l", "LEN", "LENGTH IN STEPS · STOPS AT THE NEXT NOTE ON THE ROW AND AT THE END OF THE CLIP", 1, 256, 1, { int: 1, f: spread("l", String) }),
     };
-    const CHORD = { k: "chord", l: "CHORD", name: "WHAT A CLICK IN THE GRID DRAWS · ONE NOTE, A TRIAD OR A SEVENTH CHORD OF THE SCALE", opts: ["OFF", "TRIAD", "SEVENTH"], min: 0, max: 2, def: 0 };
+    const CHORD = { k: "chord", l: "CHORD", name: "WHAT A CLICK IN THE GRID DRAWS · ONE NOTE, A TRIAD OR A SEVENTH CHORD OF THE SCALE · ON A ROW OUTSIDE THE SCALE A DOMINANT CHORD", opts: ["OFF", "TRIAD", "SEVENTH"], min: 0, max: 2, def: 0 };
     const chordSize = () => [1, 3, 4][pen.chord];
     // Four bars to a page; on a phone (pocket.js) one, so a step is as wide as a finger.
     const pageBars = () => (App.Pocket?.on() ? 1 : 4);
@@ -886,9 +886,20 @@
         clip.splice(clip.indexOf(nt), 1); selection.delete(nt);
         App.E?.cutNote(ti, nt.n); // what it was sounding stops with it
         App.commit(); App.Mx.draw();
-        UI.msg((T.kind === "kit" ? o.label : App.noteName(nt.n)) + " AT " + stepName(nt.s) + " DELETED · UNDO REVERTS");
+        sayGone([nt]);
       }
       updateSelection(); draw();
+    }
+    // What a right-click took, or put back in the lane, is said alike for the mouse's right button, which acts on its
+    // press and its drag, and for a held finger.
+    function sayGone(gone) {
+      const { ti, pi, T } = ctx(), [nt] = gone;
+      if (gone.length > 1) UI.msg(gone.length + " NOTES DELETED FROM " + pad2(ti + 1) + "/" + PATS[pi] + " · UNDO REVERTS");
+      else UI.msg((T.kind === "kit" ? R.find((o) => o.n === nt.n)?.label ?? App.noteName(nt.n) : App.noteName(nt.n)) + " AT " + stepName(nt.s) + " DELETED · UNDO REVERTS");
+    }
+    function sayBack(notes) {
+      const steps = new Set(notes.map((nt) => nt.s));
+      UI.msg(laneTitle() + (steps.size === 1 ? " AT " + stepName(notes[0].s) : " OF " + notes.length + " NOTES") + " BACK TO " + laneText(NOTE[lane].def) + " · UNDO REVERTS");
     }
     // A note held against the side of the page turns the page under it, so it can be stretched or carried past what
     // is in view. The drag goes on from the pointer, which now stands on the new page.
@@ -955,6 +966,8 @@
         a.clip.sort((x, y) => x.s - y.s || x.n - y.n);
         App.commit(); App.Mx.draw();
         if (a.mode === "move") moved(a.old);
+        if (a.mode === "erase") sayGone([...a.erased]);
+        if (a.mode === "lane" && a.reset) sayBack([...a.old.keys()]);
       }
       // A finger has no SHIFT: in SELECT its tap on a note adds the note to the selection, or takes it out.
       if (a.flip && !a.ch) { selection = new Set(a.previous); if (a.previous.has(a.note)) selection.delete(a.note); else selection.add(a.note); }

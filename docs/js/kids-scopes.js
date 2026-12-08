@@ -2,12 +2,16 @@
    bank; a tap on them opens the screens up close (kids-view.js): a wave with an afterglow, a fine spectrum with falling
    peaks, a waterfall of pitches over time, the twelve tones on a keyboard, the eight beats of the piece as a flower,
    left and right as a cloud of dots and the loudness of the last seconds. The eighth, who plays how loudly, is drawn by
-   kids-view.js from the strips' own meters. Each screen sets data-level; some also say what they read. */
+   kids-view.js from the strips' own meters. Each screen sets data-level; some also say what they read.
+   The spectrum is worked out only while a screen that reads it is shown, and a screen shown again starts from the sound
+   of now: nothing it remembered from before it was hidden is drawn. */
 (() => {
   "use strict";
   const left=new Float32Array(4096),right=new Float32Array(4096),samples=new Float32Array(4096);
-  let bins=null,source=null,displays=[],frameCount=0,still=0;
+  let bins=null,source=null,displays=[],frameCount=0,still=0,drawing=0,analysed=-1;
   const drawn=new WeakMap(); // the size each screen was last drawn at
+  const seen=new WeakMap(); // the drawing each screen was last drawn in
+  const SPECTRAL=new Set(["bands","spectrum","waterfall","keys"]); // the screens that read the spectrum
   const colors=["#f6806e","#ff9b6a","#ffbb5b","#ffd76e","#cde174","#8ee0a7","#64deca","#6acbde","#96b6ed","#b2a1ee","#dea9d8","#f7abc4"];
   const glassColour="#243750",gridColour="#41536a",light="#fff1c9",playing="#f0a53a";
   const kept=new WeakMap(); // what a screen carries from one frame to the next
@@ -25,17 +29,26 @@
       const x=rgb(ca),y=rgb(cb),k=b>a?(t-a)/(b-a):0;return x.map((v,j)=>Math.round(v+(y[j]-v)*k));
     });
   })();
+  // The wave as it sounds now; the spectrum is added by spectrum() when a screen shown reads it.
   function signals(){
     const E=App.E;
     if(!E){samples.fill(0);left.fill(0);right.fill(0);return {peak:0,rms:0,bands:Array(12).fill(0),hz:0};}
     E.anL.getFloatTimeDomainData(left);E.anR.getFloatTimeDomainData(right);
     let peak=0,energy=0;const recent=samples.length-2048;
     for(let i=0;i<samples.length;i++){const v=(left[i]+right[i])*.5;samples[i]=v;peak=Math.max(peak,Math.abs(v));if(i>=recent)energy+=v*v;}
+    return {peak,rms:Math.sqrt(energy/2048),bands:Array(12).fill(0),hz:0};
+  }
+  // The analyser smooths each spectrum it works out into the one before. Asked again after drawings without it, it would
+  // give mostly the sound from before that pause, so that first reading is taken without the smoothing: a spectrum
+  // screen shown again starts from the sound of now.
+  function spectrum(data){
+    const E=App.E;if(!E)return;
     if(!bins || bins.length!==E.anF.frequencyBinCount)bins=new Float32Array(E.anF.frequencyBinCount);
-    E.anF.getFloatFrequencyData(bins);
-    const hz=E.ctx.sampleRate/E.anF.fftSize;
-    const bands=colors.map((_,i)=>App.clamp((loudest(36*470**(i/12),36*470**((i+1)/12),hz)+78)/65,0,1));
-    return {peak,rms:Math.sqrt(energy/2048),bands,hz};
+    if(analysed===drawing-1)E.anF.getFloatFrequencyData(bins);
+    else{const k=E.anF.smoothingTimeConstant;E.anF.smoothingTimeConstant=0;E.anF.getFloatFrequencyData(bins);E.anF.smoothingTimeConstant=k;}
+    analysed=drawing;
+    const hz=data.hz=E.ctx.sampleRate/E.anF.fftSize;
+    data.bands=colors.map((_,i)=>App.clamp((loudest(36*470**(i/12),36*470**((i+1)/12),hz)+78)/65,0,1));
   }
   // The loudest bin between two frequencies, in dB.
   function loudest(fa,fb,hz){
@@ -43,12 +56,14 @@
     let hi=-Infinity;for(let k=a;k<b;k++)if(bins[k]>hi)hi=bins[k];
     return hi;
   }
-  function fit(canvas){
+  // again: the screen was not drawn in the drawing before, so the picture it holds is from before and is wiped.
+  function fit(canvas,again){
     const w=canvas.clientWidth,h=canvas.clientHeight;if(w<2 || h<2)return null;
     const d=Math.min(2,window.devicePixelRatio||1),W=Math.round(w*d),H=Math.round(h*d),fresh=canvas.width!==W||canvas.height!==H;
     if(fresh){canvas.width=W;canvas.height=H;}
     const g=canvas.getContext("2d");g.setTransform(d,0,0,d,0,0);
-    return {g,w,h,d,fresh};
+    if(again && !fresh){g.fillStyle=glassColour;g.fillRect(0,0,w,h);}
+    return {g,w,h,d,fresh:fresh||again};
   }
   // The glass and its dot grid; a lower alpha leaves an afterglow of the frames before.
   function glass(g,w,h,alpha=1){
@@ -207,14 +222,19 @@
     // wakes them all for as long again, so nothing shows a picture left over from before.
     still=data.peak<1e-4 && beat<0?still+1:0;
     for(const canvas of displays){
-      if(!canvas.clientWidth){drawn.delete(canvas);continue;}
+      if(!canvas.clientWidth){drawn.delete(canvas);seen.delete(canvas);continue;}
       if(drawn.get(canvas)!==canvas.clientWidth+"x"+canvas.clientHeight)still=0;
     }
     if(still>90)return;
-    for(const canvas of displays){
-      if(!canvas.clientWidth || canvas.closest('[data-frozen="true"]'))continue;
+    const shown=displays.filter(canvas=>canvas.clientWidth && !canvas.closest('[data-frozen="true"]'));
+    drawing++;
+    if(shown.some(canvas=>SPECTRAL.has(canvas.dataset.kidScreen)))spectrum(data);
+    for(const canvas of shown){
       drawn.set(canvas,canvas.clientWidth+"x"+canvas.clientHeight);
-      const c=fit(canvas);if(!c)continue;
+      // A screen not drawn in the drawing before (hidden or frozen) forgets what it kept from then.
+      const again=seen.get(canvas)!==drawing-1;seen.set(canvas,drawing);
+      if(again)kept.delete(canvas);
+      const c=fit(canvas,again);if(!c)continue;
       screens[canvas.dataset.kidScreen]?.(c,canvas,data,beat);
       canvas.dataset.level=data.peak.toFixed(4);
     }

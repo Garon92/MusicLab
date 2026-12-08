@@ -71,8 +71,13 @@ html.face-kids.unloaded body:has(>#kids-root[hidden])::before,html.unloaded #kid
 .kv-main{display:grid;grid-template-columns:clamp(214px,19.3vw,316px) minmax(600px,1fr) minmax(226px,24%);gap:clamp(6px,.65vw,14px);min-width:0;min-height:0}
 .kv-sources{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(4px,.58vh,9px);padding:clamp(3px,.34vw,6px);border:var(--kv-rim) solid #59665e;border-radius:19px;background:#daccae;box-shadow:inset 0 2px 3px #947f5c44}
 .kv-musician{min-width:64px;min-height:64px;width:100%;height:100%;padding:2px;position:relative;isolation:isolate;overflow:hidden;border-radius:12px;border-color:#73766a;background:color-mix(in srgb,var(--part) 22%,#f9edcd);box-shadow:0 2px #777766}
-.kv-character-wrap{display:grid;place-items:center;height:100%;width:100%;min-height:0;min-width:0}
-.kv-character-wrap .kv-picture{height:100%;width:100%}.kv-character-wrap .kv-character{height:100%;width:120%}
+/* A musician's mouth follows its sound on every frame. Its picture has the size of its card in px, measured once per
+   resize (kids-view.js sizes): a picture of a fixed size that is no grid item is a layout of its own to the browser, so
+   the moving mouth lays out that picture alone, not the whole desk. Until it is measured it takes the same size in %.
+   The card's size never comes from the picture (contain), or a picture measured once would hold its card open. */
+.kv-character-wrap{display:block;height:100%;width:100%;min-height:0;min-width:0;contain:size}
+.kv-character-wrap .kv-picture{height:100%;width:100%}
+.kv-character-wrap .kv-character{height:var(--face-h,100%);width:var(--face-w,120%);margin-left:calc(50% - var(--face-w,120%)/2)}
 .kv-character .kv-mouth{transform:scale(1,calc(.35 + var(--amplitude,0)*2.9));transform-origin:0 0}
 .kv-source-lamp,.kv-pad-lamp{position:absolute;width:7px;height:7px;border-radius:50%;background:#79837833;right:6px;bottom:6px}
 .kv-source-print{position:absolute;bottom:6%;inset-inline:8% 18%;height:5px;display:flex;gap:2px;pointer-events:none}
@@ -95,12 +100,15 @@ html.face-kids.unloaded body:has(>#kids-root[hidden])::before,html.unloaded #kid
 .kv-row-pad.hit{animation:kv-hit .19s ease-out}
 @keyframes kv-hit{0%{filter:brightness(1.23);transform:translateY(2px)}}
 .kv-step-keys{border-radius:10px;overflow:hidden;background:color-mix(in srgb,var(--row-ink) 33%,#f8f0da);box-shadow:inset 0 -2px 0 #394b4822}
-.kv-cell{width:100%;height:100%;min-width:64px;min-height:64px;padding:2px;border:none;background:transparent;box-shadow:inset -1px 0 #58666124;border-radius:0;container-type:size}
+.kv-cell{width:100%;height:100%;min-width:64px;min-height:64px;padding:2px;border:none;background:transparent;box-shadow:inset -1px 0 #58666124;border-radius:0;contain:size layout}
 .kv-cell[data-col="0"],.kv-cell[data-col="4"]{background:#fffcef3d}
 .kv-cell[data-col="3"]{box-shadow:inset -2px 0 #50645e66}
 .kv-cell:focus-visible{outline-offset:-4px;z-index:1}
-.kv-socket{position:relative;display:grid;place-items:center;width:min(92cqw,92cqh);height:min(92cqw,92cqh);max-width:128px;max-height:128px;border-radius:25%}
-.kv-cell[aria-pressed=false] .kv-socket{width:min(64cqw,64cqh);height:min(64cqw,64cqh);max-width:53px;max-height:53px;border:1.5px dashed #566d652c;border-radius:26%;background:#fff9e41b}
+/* A socket is a square in the middle of its cell: --cell is the shorter side of a cell's content, which every cell of the
+   board shares, set by kids-view.js when the board changes size (a size query here would lay out each cell again on
+   every pass of the board's layout, many times a frame). */
+.kv-socket{position:relative;display:grid;place-items:center;width:min(calc(var(--cell,60px)*.92),128px);height:min(calc(var(--cell,60px)*.92),128px);border-radius:25%}
+.kv-cell[aria-pressed=false] .kv-socket{width:min(calc(var(--cell,60px)*.64),53px);height:min(calc(var(--cell,60px)*.64),53px);border:1.5px dashed #566d652c;border-radius:26%;background:#fff9e41b}
 .kv-idle-dot{width:clamp(7px,.56vw,11px);height:clamp(7px,.56vw,11px);border-radius:50%;background:#71897948}
 .kv-cell[data-col="0"] .kv-idle-dot,.kv-cell[data-col="4"] .kv-idle-dot{background:#68837472}
 .kv-note-image{position:absolute;inset:2%;display:none}
@@ -130,7 +138,7 @@ html.face-kids.unloaded body:has(>#kids-root[hidden])::before,html.unloaded #kid
 .kv-board-title{display:flex;align-items:center;justify-content:center;gap:4px;color:#fff6df}
 .kv-board-cover{flex:0 0 auto;width:clamp(22px,3.65vh,39px);height:82%;border-radius:6px;background:var(--part)}
 .kv-board-name{font:700 clamp(12px,1.5vh,17px)/1 system-ui,sans-serif;white-space:nowrap}
-.kv-beats i,.kv-beats i.major{display:grid;place-items:center;width:22px;height:18px;font:650 clamp(11px,1.35vh,15px)/1 system-ui,sans-serif;color:#f3eedb;background:transparent}
+.kv-beats i,.kv-beats i.major{display:grid;place-items:center;width:22px;height:20px;font:650 clamp(11px,1.35vh,15px)/1 system-ui,sans-serif;color:#f3eedb;background:transparent}
 .kv-beats i.lit{height:20px;color:#372c20;background:#ffd77c;box-shadow:none}
 .kv-row-pad{grid-template-rows:minmax(0,1fr) auto;gap:0;padding:1px 2px 4px}
 .kv-pad-lamp{top:6px;bottom:auto;width:6px;height:6px}
@@ -234,7 +242,7 @@ html.face-kids.unloaded body:has(>#kids-root[hidden])::before,html.unloaded #kid
 .kv-sheet .kv-chain-actions .kv-captioned,.kv-sheet .kv-piece-bank .kv-play{width:clamp(95px,11vw,149px)}
 .kv-bottom{justify-content:space-between;align-items:stretch}
 .kv-patterns{gap:clamp(5px,.55vw,11px);flex:1.1;min-width:280px}
-.kv-pattern{flex:1;width:auto;overflow:hidden;border-radius:12px;background:color-mix(in srgb,var(--piece) 21%,#fff2d5)}
+.kv-pattern{flex:1;width:auto;border-radius:12px;background:color-mix(in srgb,var(--piece) 21%,#fff2d5)}
 .kv-pattern>svg{width:45%;height:60%;position:absolute;top:11%}
 .kv-pattern[aria-pressed=true]{background:var(--piece);border-color:var(--kid-selected);box-shadow:inset 0 -4px var(--kid-selected),0 2px #455154}
 .kv-pattern.sounding{border-color:#856230}.kv-pattern-print{position:absolute;left:20%;right:20%;bottom:10%;height:19%;display:flex;align-items:flex-end;gap:2px;justify-content:center}
@@ -593,10 +601,12 @@ html.face-kids.unloaded body:has(>#kids-root[hidden])::before,html.unloaded #kid
 /* The riser the musicians stand on, at the back. */
 .kv-stage-riser{position:absolute;z-index:5;height:7%;border:var(--kv-rim) solid var(--kid-ink);border-radius:6px 6px 2px 2px;
   background:linear-gradient(#d9a777 0 30%,#b98352 30%);box-shadow:inset 0 2px #f0c99a,0 3px #2a1f1855}
-/* A member stands where kids-stage.js puts it: feet on its row, the front rows nearer and larger. */
-.kids-surface .kv-member{position:absolute;aspect-ratio:1;width:auto;min-width:64px;min-height:64px;padding:0;display:block;transform:translateX(-50%);
+/* A member stands where kids-stage.js puts it: feet on its row, the front rows nearer and larger, centred on its left by
+   translate, which the transform of a press adds to. */
+.kids-surface .kv-member{position:absolute;aspect-ratio:1;width:auto;min-width:64px;min-height:64px;padding:0;display:block;translate:-50% 0;
   border:none;background:transparent;box-shadow:none;overflow:visible}
 .kids-surface .kv-member-musician{aspect-ratio:1.257}
+.kids-surface .kv-member:not(:disabled):active{box-shadow:none} /* a figure sinks as a key does, with no key's edge under it */
 .kv-member.kv-lifted{z-index:900!important}
 .kv-member::after{content:"";position:absolute;z-index:-1;left:16%;right:16%;bottom:-3%;height:10%;border-radius:50%;background:radial-gradient(closest-side,#1d150f66,transparent);pointer-events:none}
 .kv-member-musician::after{display:none}
@@ -660,14 +670,21 @@ html.face-kids.unloaded body:has(>#kids-root[hidden])::before,html.unloaded #kid
    Edited (the piece on the board): green, with the tick, and its places in the song strip underlined in green.
    Playing: an amber ring that breathes, on the piece A–D and on its place in the strip; the piece keeps its colour.
    Carried: the picture under the finger, its source faded and dashed, the place it would land marked. */
-.kv-pattern.sounding{outline:4px solid #f0a53a;outline-offset:2px;animation:kv-breathe 1s ease-in-out infinite alternate}
+.kv-pattern.sounding{outline:4px solid #f0a53a;outline-offset:2px}
 .kv-pattern[aria-pressed=true].sounding{border-color:var(--kid-selected)}
-.kv-chain-print i.sounding{background:var(--piece);border-color:#7d5628;box-shadow:none;outline:3px solid #f0a53a;outline-offset:1px;z-index:1;transform:scale(1.12);animation:kv-breathe 1s ease-in-out infinite alternate}
+.kv-chain-print i.sounding{background:var(--piece);border-color:#7d5628;box-shadow:none;outline:3px solid #f0a53a;outline-offset:1px;z-index:1;transform:scale(1.12)}
 .kv-chain-print i.current{box-shadow:inset 0 -4px var(--kid-selected)}
-@keyframes kv-breathe{from{outline-color:#f0a53a}to{outline-color:#ffd88a}}
+/* The ring breathes as a lighter copy of itself fading in and out over it, the ring's own colour never changing: a
+   fade is the compositor's alone, where a colour that changed would paint the desk again on every frame of a song. The
+   copy stands on the key's border box (the key's border inside it) and draws the key's own outline. */
+.kv-pattern.sounding:not(.kv-letter-zone)::after,.kv-chain-turn.sounding::after,.kv-chain-print i:is(.sounding,.kv-start)::after{
+  content:"";position:absolute;inset:calc(-1*var(--kv-rim));border-radius:inherit;outline:inherit;outline-color:#ffd88a;outline-offset:inherit;
+  opacity:0;pointer-events:none;animation:kv-breathe 1s ease-in-out infinite alternate}
+.kv-chain-print i:is(.sounding,.kv-start)::after{inset:-1px}
+@keyframes kv-breathe{to{opacity:1}}
 .kv-pattern.kv-stamp-lift,.kv-chain-print i.kv-stamp-lift{opacity:.45;outline:2px dashed #6c5a3c;outline-offset:-2px}
 .kv-chain-name{cursor:default}
-@media(prefers-reduced-motion:reduce){.kv-pattern.sounding,.kv-chain-print i.sounding{animation:none}}
+@media(prefers-reduced-motion:reduce){.kv-pattern.sounding:not(.kv-letter-zone)::after,.kv-chain-print i.sounding::after{animation:none}}
 
 /* Rename, download and share the open song. The name is typed into a field as large as a button. */
 .kv-rename-row{display:flex;align-items:center;gap:clamp(6px,.8vw,12px);margin:0 0 clamp(6px,1vh,12px)}
@@ -730,7 +747,7 @@ html.face-kids.unloaded body:has(>#kids-root[hidden])::before,html.unloaded #kid
 .kv-band-meter{position:absolute;inset:0;display:grid;grid-template-columns:repeat(var(--count,4),minmax(0,1fr));gap:clamp(2px,.5vw,8px);padding:9% 5% 4%}
 .kv-band-voice{min-width:0;min-height:0;display:flex;flex-direction:column;align-items:center;gap:5%}
 .kv-band-bar{flex:1;width:min(62%,26px);min-height:0;position:relative;border-radius:5px;background:#2f4359;overflow:hidden}
-.kv-band-bar i{position:absolute;inset:auto 0 0;height:calc(var(--level,0)*100%);border-radius:5px;background:var(--part);transition:height 80ms linear}
+.kv-band-bar i{position:absolute;inset:0;border-radius:5px;background:var(--part);clip-path:inset(calc((1 - var(--level,0))*100%) 0 0 round 5px);transition:clip-path 80ms linear}
 .kv-band-face{flex:0 0 auto;width:100%;max-width:64px;aspect-ratio:1.2;display:block;opacity:.5;filter:saturate(.55);transition:opacity .15s,transform .15s,filter .15s}
 .kv-band-face svg{display:block;width:100%;height:100%}
 .kv-band-voice.on .kv-band-face{opacity:1;filter:none;transform:translateY(-6%) scale(1.08)}
@@ -811,8 +828,8 @@ html.face-kids body::after,body.band-open::after{content:none}
 .kv-chain-add{width:var(--kv-key)}
 .kv-chain-turn{flex:0 0 var(--kv-key);width:var(--kv-key);height:var(--kv-key);padding:clamp(12px,1.8vh,18px);background:#f9edd3}
 .kv-chain-turn[hidden]{display:none}
-.kv-chain-turn.sounding{outline:4px solid #f0a53a;outline-offset:-2px;animation:kv-breathe 1s ease-in-out infinite alternate}
-@media(prefers-reduced-motion:reduce){.kv-chain-turn.sounding{animation:none}}
+.kv-chain-turn.sounding{outline:4px solid #f0a53a;outline-offset:-2px}
+@media(prefers-reduced-motion:reduce){.kv-chain-turn.sounding::after{animation:none}}
 
 /* Pocket Band on a tablet, below the 1100 px the console needs (1024 × 700 to 1080 × 810): the sources stand in two
    columns, the sets above and the musicians below, the effects panel takes no more than its three columns of keys and
@@ -912,8 +929,8 @@ html.face-kids body::after,body.band-open::after{content:none}
 .kv-chain-print i .kv-hold{inset:2px}
 .kv-chain-print i.holding .kv-hold{visibility:visible}
 .kv-chain-print i.holding .kv-hold circle{animation:kv-fill var(--hold-time) linear forwards}
-.kv-chain-print i.kv-start{z-index:1;outline:4px solid #f0a53a;outline-offset:2px;animation:kv-breathe 1s ease-in-out infinite alternate}
-@media(prefers-reduced-motion:reduce){.kv-chain-print i.kv-start{animation:none}}
+.kv-chain-print i.kv-start{z-index:1;outline:4px solid #f0a53a;outline-offset:2px}
+@media(prefers-reduced-motion:reduce){.kv-chain-print i.kv-start::after{animation:none}}
 
 /* A player who sits: on the stage it sits pale and still on a stool; on the desk its card wears a chair and a dim
    lamp, and its board waits faded; on "Kdo hraje" its face wears the chair. */

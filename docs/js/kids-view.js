@@ -109,6 +109,9 @@
   function clearSuggestion(){
     clearTimeout(suggestionTimer);suggestedBeat?.classList.remove("kv-suggested-beat");suggestedBeat=null;
   }
+  // What follows each card's sound on every frame: its lamp and, on a musician, the mouth (frame). The level is set on
+  // them alone, so a frame restyles a few small shapes and not every picture on the desk.
+  let followers=[],amplitudes=[];
   let partButtons=[],pads=[],cells=[],patternButtons=[],lights=[],chainSlots=[],pageKind="",pageTrack=0,chainPage=0,chainIndex=-1,dialogSignature="",lastFocus=null,lastStep=-1,lastPlayPattern=-1,lastFeedback,toastTimer;
   let mainButtons={},lastFrame={},lockJobs=new Set();
   // A phone, or a short tablet, on its side, below the desk's 1024 × 700 (1100 × 620 on a computer): the same band in
@@ -132,6 +135,16 @@
   // arrows), which inside the callback is a resize loop the browser reports as an error (WebKit does).
   let stripFrame=0;
   const stripSize=new ResizeObserver(()=>{if(!stripFrame)stripFrame=requestAnimationFrame(()=>{stripFrame=0;stripLayout();});});
+  // Sizes the desk takes from its own boxes when they change, not on every frame: the shorter side of a beat's cell,
+  // which all the cells share, for the sockets (kids.css .kv-socket), and each musician's card for its picture, whose
+  // mouth moves with the sound (.kv-character-wrap). A box hidden for the moment keeps the size it had.
+  const sizes=new ResizeObserver(entries=>{
+    for(const e of entries){
+      const {width:w,height:h}=e.contentRect;if(!w || !h)continue;
+      if(e.target.classList.contains("kv-cell"))e.target.closest(".kv-score")?.style.setProperty("--cell",Math.min(w,h)+"px");
+      else{e.target.style.setProperty("--face-w",1.2*w+"px");e.target.style.setProperty("--face-h",h+"px");}
+    }
+  });
   function stripLayout(){
     const seq=chainPreview?.querySelector(".kv-sequence");if(!seq?.isConnected || !seq.clientWidth || !mainButtons.append)return;
     const tiles=Array.from(seq.querySelector(".kv-chain-print").children),prev=mainButtons.chainPrev,next=mainButtons.chainNext;
@@ -927,6 +940,7 @@
       }
       else b.addEventListener("click",()=>choose(i));
       partButtons[i]=b;
+      if(i<4)sizes.observe(b.querySelector(".kv-character-wrap"));
     }
     board=element("div","kv-board",main);board.setAttribute("role","group");
     const headerRow=element("div","kv-score-head",board);headerRow.setAttribute("aria-hidden","true");
@@ -961,6 +975,7 @@
         b.liftNote=hold(b,900,()=>call("note",row,c),()=>call("expression",row,c));cells[row].push(b);
       }
     }
+    sizes.observe(cells[0][0]);
     const effects=element("aside","kv-effects",main);effects.id="kids-inline-sound";label(effects,"Efekty zvuku");
     stage=element("section","kv-stage",main);stage.hidden=true;label(stage,"Kapela na pódiu");
     element("div","kv-stage-valance",stage).setAttribute("aria-hidden","true");
@@ -1149,7 +1164,10 @@
     pressed(armButton,state.armed);
     for(let i=0;i<parts.length;i++){
       const c=state.costumes?.[i]||0,b=partButtons[i],wrap=b.querySelector(".kv-character-wrap");
-      if(wrap.dataset.variant!==String(c)){wrap.innerHTML=character(i,c);wrap.dataset.variant=c;}
+      if(wrap.dataset.variant!==String(c)){
+        wrap.innerHTML=character(i,c);wrap.dataset.variant=c;
+        followers[i]=[b.querySelector(".kv-source-lamp"),wrap.querySelector(".kv-mouth")].filter(Boolean);amplitudes[i]=null;
+      }
       pressed(b,i===frameTrack);b.classList.toggle("populated",!!state.partHasNotes?.[i]);b.classList.toggle("arriving",!!state.arriving?.[i]);b.classList.toggle("missing",!!state.missing?.[i]);
       if(b.classList.contains("kv-seated")!==!!state.resting?.[i]){
         b.classList.toggle("kv-seated",!!state.resting?.[i]);
@@ -1205,7 +1223,7 @@
     if(!host||!model)return;lastFrame=f;
     for(let i=0;i<parts.length;i++){
       const energy=Math.max(0,Math.min(1,Number(f.levels?.[i])||0)),value=String(+energy.toFixed(3));
-      if(partButtons[i].style.getPropertyValue("--amplitude")!==value){partButtons[i].style.setProperty("--amplitude",value);}
+      if(amplitudes[i]!==value){amplitudes[i]=value;for(const el of followers[i]||[])el.style.setProperty("--amplitude",value);}
     }
     const beatKey=model.playing&&f.step>=0&&f.pattern!=null?f.pattern+":"+f.step:"";
     if(beatKey!==lastBeat){lastBeat=beatKey;if(beatKey)beatHits(f.pattern,f.step);}
@@ -1216,10 +1234,11 @@
     // Each bar jumps up with its strip and falls back slowly, as a level meter does: by half in about 160 ms, at
     // any frame rate.
     const now=performance.now(),fall=.93**(App.clamp(now-(lastMeter||now),0,250)/16.7);lastMeter=now;
+    // The level is set on the bar alone: on the voice it would restyle the whole face beside it on every frame.
     if(scopesOn)for(const voice of bandMeter.children){
       voice.shown=Math.max(App.clamp(Number(f.levels?.[+voice.dataset.part])||0,0,1),(voice.shown||0)*fall);
-      const level=String(+voice.shown.toFixed(3));
-      if(voice.style.getPropertyValue("--level")!==level){voice.style.setProperty("--level",level);voice.classList.toggle("on",+level>.04);}
+      const level=String(+voice.shown.toFixed(3)),bar=voice.bar||=voice.querySelector(".kv-band-bar i");
+      if(bar.style.getPropertyValue("--level")!==level){bar.style.setProperty("--level",level);voice.classList.toggle("on",+level>.04);}
     }
     board.classList.toggle("kv-counting",!!f.counting); // the count-in before Hrát na obrázky writes
     const step=model.playing && (f.pattern??model.pattern)===model.pattern ? (f.step??-1) : -1;
@@ -1253,9 +1272,9 @@
     host.removeEventListener("keydown",keys);host.removeEventListener("pointerdown",dismissTools,true);window.removeEventListener("blur",stops);window.removeEventListener("keydown",historyKey);host.replaceChildren();host.classList.remove("kids-surface");
     host=null;send=null;model=null;pageKind="";lastFocus=null;lastStep=-1;lastPlayPattern=-1;lastFeedback=null;lastFrame={};
     if(stageFloor)stageSize.unobserve(stageFloor);
-    stripSize.disconnect();stripFocus=-1;chainPage=0;
+    stripSize.disconnect();sizes.disconnect();stripFocus=-1;chainPage=0;
     stage=stageFloor=stageRiser=scopes=bandMeter=null;stageOn=scopesOn=false;stageMembers=new Map();stageKeys=[];stageList=[];lastBeat="";lastResting="";
-    cells=[];partButtons=[];patternButtons=[];lights=[];chainSlots=[];pads=[];mainButtons={};
+    cells=[];partButtons=[];followers=[];amplitudes=[];patternButtons=[];lights=[];chainSlots=[];pads=[];mainButtons={};
   }
   App.KidsView={mount,render,frame,flash,nudge,hold,unmount,back,keep,songTitle,said,historyPair,icon,movePiece,insertPiece,removePiece,character,rowArt,rowName,partName:i=>parts[i],partColour:i=>colour[i],partLabel,rowLabel,costumeName};
 })();

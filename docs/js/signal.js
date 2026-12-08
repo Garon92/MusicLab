@@ -393,8 +393,13 @@
         xP.fillStyle = corr < 0 ? C.rd : C.t1;
         xP.fillRect(m + bw / 2 + Math.min(0, corr) * (bw / 2), by, Math.max(l, Math.abs(corr) * (bw / 2)), bh);
         xP.fillStyle = C.t3; xP.fillRect(m + Math.round(bw / 2), by - l, l, bh + 2 * l);
-        xP.font = font(0.85); xP.textBaseline = "top"; xP.textAlign = "right"; xP.fillStyle = corr < 0 ? C.rd : C.t1;
-        xP.fillText(quiet ? "--" : (corr >= 0 ? "+" : "") + corr.toFixed(2), W - 0.7 * App.rem * D, 0.55 * App.rem * D);
+        // The phosphor fade would leave the last few figures under the new one, so the figure gets a clean ground.
+        const nx = W - 0.7 * App.rem * D, ny = 0.55 * App.rem * D;
+        xP.font = font(0.85); xP.textBaseline = "top"; xP.textAlign = "right";
+        const nw = xP.measureText("+0.00").width, pad = Math.ceil(0.15 * App.rem * D);
+        xP.fillStyle = C.pn; xP.fillRect(Math.floor(nx - nw) - pad, Math.floor(ny) - pad, Math.ceil(nw) + 2 * pad, Math.ceil(0.85 * App.rem * D) + 2 * pad);
+        xP.fillStyle = corr < 0 ? C.rd : C.t1;
+        xP.fillText(quiet ? "--" : (corr >= 0 ? "+" : "") + corr.toFixed(2), nx, ny);
       }
       drawLevel();
       // Settled: the analyser gave what it gave last time (silence keeps it there), the peaks lie on the floor, the

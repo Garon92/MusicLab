@@ -388,7 +388,7 @@ async function playFromPlace(page,root,key,center){
   });
   assert.deepEqual([await marked(),await page.evaluate(()=>[App.P.song,App.Seq.playing,document.querySelector("#kids-band .kv-flash").textContent])],[[3],[1,false,"Přehrát začne od 4. místa"]],
     "held while stopped: the whole song will start at the fourth place, which breathes, and the band says so");
-  assert.equal(await mini.nth(3).evaluate(t=>getComputedStyle(t).animationName),"kv-breathe");
+  assert.equal(await mini.nth(3).evaluate(t=>getComputedStyle(t,"::after").animationName),"kv-breathe","the place breathes (its ring, drawn over it)");
   await key("play").click();await place(3);
   assert.deepEqual(await marked(),[],"PLAY starts there and the place stops breathing");
   await key("play").click();await key("play").click();await place(0);

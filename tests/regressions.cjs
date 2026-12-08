@@ -1484,6 +1484,9 @@ module.exports = async function regressions(page) {
     const loop = await countPage.evaluate(() => ({ ...window.firstLoopStep, armedAt: window.armedAt, bar: App.Conductor.time(App.P, 16) - App.Conductor.time(App.P, 0) }));
     const lead = loop.t - loop.armedAt;
     assert.ok(loop.step === 0 && lead >= loop.bar && lead < loop.bar + .3, "the loop starts on beat 1 one bar later: " + JSON.stringify({ ...loop, lead }));
+    // A tap is written once the loop is heard (App.heard), an output latency after the clock reaches it: a click sent
+    // as the clock gets there can still land in the count-in.
+    await countPage.waitForFunction((t) => App.heard() >= t, loop.t);
     await key("pad", '[data-row="1"]').click();
     assert.equal(await notes(), 1, "taps in the loop are written");
   } finally { await countPage.close(); }
@@ -2552,5 +2555,77 @@ module.exports = async function regressions(page) {
       assert.equal(await p.evaluate(() => { App.Kids.dispatch("play"); return window.measured11; }), 0, "the band hops on the desk and on stage without measuring the page");
     } finally { await band11.close(); }
   }
-  console.log("Regressions · arrow-key moves, untouched values, view outside undo, scheduled notes kept, modular patch finite, mix aligned with stems, last zone, MIDI rests, pieced project files, sample store cleared, input delay, note values, launcher hands the transport back, lists in popups, wheel grid, console number fields, long audio in a sampler, first recording on its frame, transport after a dialog, editor keys from anywhere, reasons on unavailable buttons, typed time unit, idle and lit controls, undo while playing, draft guard, duplicate on the beat, folded rows, song start slot, module wiring, loop export, page turn on drag, pad row menu, no console under a reload into the kids' face, kids' slow tap, unsaved song kept, piece name, replaced kids' sounds reach a browser that kept the old ones, kids' master volume, a recorded voice sings to its next note, console menus that change nothing, a loop kept by Add to song, the TYPE list on a click, every edit reported, reasons on disabled items, undo named after what it undoes, notes in view at 1100 × 620, list marks in their cells, dialog tips, one undo per tap run, PITCH on its octave, the kids' desk before all its sounds, its address and tab, a link pasted into an open tab, still screens rest, a full stage, links with a stray character, work never thrown away, downloads at full level, a shelf that fits, undo under a running loop, a pulse to play along to, a track menu that changes nothing, a manifest per face, offline with the worker and fresh after a deploy, one band per browser, a parents' gate, a count-in, the open song named, a change of order with nothing cut, Zpět of an order, a tick on every beat, the gate on every way out, a way back from a small window, a waiting tab that takes the band, a rename kept, a deletion kept, one copy of a link, sounds that did not come, reasons on every control out of use, SONG CLICK and takes reported, undo of several tracks named, transpose found, the remembered face kept by a takeover, the gate sheet on the waiting screen, a rename undone on the shelf too, a deleted song that says it went, a badge for sounds that did not come, Zpět across a reload, a shelf backup, no silent track jump, a deletion reported, FIND on one Escape, each track's own sound as its reset, copy and paste of notes, a tape that says it rolls, a WAV without its silent tail, hints set apart, recording over the music, menu hints, octaves, FILL beside a selection, the drawn length kept, a loop's true tail, FIND paths, one track EQ, moved notes said, plural bars, a whole song from a slow clock");
+  {
+    // Fresh eyes at a laptop: the mouse's right button deleted notes, and put a lane's value back, without a word on the
+    // status line, where a held finger said what it took; the PHASE figure smeared, the display's fade leaving its last
+    // few values under the new one; FIND listed the master's two whole-mix sends as one cut line, SEND THE WHOLE DRY MIX
+    // TO …, and its three EQ bands as a single MASTER EQ, so MID and LOW could not be found.
+    await reset();
+    await state(() => { App.P.tracks[0].clips[0] = Array.from({ length: 9 }, (_, s) => ({ s, n: 39, l: 1, v: s === 8 ? 0.5 : 0.8, p: 1 })); App.select(0, 0); App.commit(); App.refresh(); });
+    const at12 = (step) => cell(step, 3);
+    let c12 = await at12(2);
+    await page.mouse.click(c12.x, c12.y, { button: "right" });
+    assert.equal(await saidNow(), "HAT AT 1.1.3 DELETED · UNDO REVERTS", "a right-click says which note it took");
+    const [from12, to12] = [await at12(4), await at12(6)];
+    await page.mouse.move(from12.x, from12.y); await page.mouse.down({ button: "right" });
+    await page.mouse.move(to12.x, to12.y, { steps: 6 }); await page.mouse.up({ button: "right" });
+    assert.equal(await saidNow(), "3 NOTES DELETED FROM 01/A · UNDO REVERTS", "a right-drag says how many");
+    const lane12 = await state(() => { const r = document.querySelector("#ed canvas").getBoundingClientRect(); return r.bottom - 4; });
+    c12 = await at12(8);
+    await page.mouse.click(c12.x, lane12, { button: "right" });
+    assert.equal(await saidNow(), "VELOCITY AT 1.3.1 BACK TO 80% · UNDO REVERTS", "a lane put back by the right button says so");
+    assert.deepEqual(await state(() => App.P.tracks[0].clips[0].map(n => n.s + ":" + n.v).join(" ")), "0:0.8 1:0.8 3:0.8 7:0.8 8:0.8");
+    await page.keyboard.press("Control+k");
+    const find12 = page.getByRole("combobox", { name: "Search commands" });
+    const labels12 = async (query) => { await find12.fill(query); return state(() => [...document.querySelectorAll(".find-option strong")].map(s => s.textContent)); };
+    const sends12 = await labels12("send");
+    assert.ok(["MIX DELAY SEND", "MIX REVERB SEND", "DELAY SEND", "REVERB SEND"].every(l => sends12.includes(l)) && new Set(sends12).size === sends12.length, "the four sends read apart: " + sends12.join(", "));
+    const eq12 = await labels12("master eq");
+    assert.ok(["MASTER EQ LOW", "MASTER EQ MID", "MASTER EQ HIGH"].every(l => eq12.includes(l)), "each master EQ band is found: " + eq12.join(", "));
+    await close();
+    // The PHASE figure, made to change on every frame: once drawn, only the newest one stands where it is written.
+    const ghost12 = await state(() => new Promise((done) => {
+      const proto = CanvasRenderingContext2D.prototype, fill = proto.fillText;
+      let phase = null, n = 0;
+      const end = (v) => { proto.fillText = fill; clearTimeout(late); done(v); }, late = setTimeout(() => end(-1), 6000);
+      proto.fillText = function (t, x, y, ...rest) {
+        if (t === "PHASE") phase = this.canvas;
+        if (this.canvas !== phase || !/^(?:[+-]\d\.\d\d|--)$/.test(t)) return fill.call(this, t, x, y, ...rest);
+        t = ++n % 2 ? "+0.11" : "-0.88";
+        fill.call(this, t, x, y, ...rest);
+        if (n < 8) return;
+        // What stands there now, against the same figure written again on a clean ground by the same canvas.
+        const w = Math.ceil(this.measureText(t).width) + 2, h = Math.ceil(parseFloat(/([\d.]+)px/.exec(this.font)[1])) + 2, box = [Math.floor(x) - w + 1, Math.floor(y) - 1, w, h];
+        const shown = this.getImageData(...box);
+        this.save(); this.fillStyle = App.C.pn; this.fillRect(...box); this.restore();
+        fill.call(this, t, x, y);
+        const a = shown.data, b = this.getImageData(...box).data;
+        this.putImageData(shown, box[0], box[1]);
+        let off = 0;
+        for (let i = 0; i < a.length; i += 4) if (Math.max(Math.abs(a[i] - b[i]), Math.abs(a[i + 1] - b[i + 1]), Math.abs(a[i + 2] - b[i + 2])) > 24) off++;
+        end(off);
+      };
+      App.E.play(1, 48, 0.9, undefined, 1); // a sound keeps the displays drawing
+    }));
+    assert.equal(ghost12, 0, "the PHASE figure stands on a clean ground (-1: the display never drew it)");
+  }
+  // A review found: with motion reduced, the playing piece's ring on the desk still breathed, because the rule that
+  // stops it lost to the ring's own, more specific selector.
+  {
+    const calm = await page.context().browser().newPage({ viewport: { width: 1180, height: 820 }, reducedMotion: "reduce" });
+    try {
+      const at = new URL(page.url()); at.search = "?kids"; at.hash = "";
+      await calm.goto(at.href);
+      await calm.waitForFunction(() => App.Kids.active && document.querySelector("#kids-root .kv-pattern"));
+      const rings = () => calm.evaluate(() => [".kv-pattern:not(.kv-letter-zone)", ".kv-chain-turn", ".kv-chain-print i"].map((sel) => {
+        const el = document.querySelector("#kids-root " + sel); if (!el) return sel + " missing";
+        el.classList.add("sounding"); const name = getComputedStyle(el, "::after").animationName; el.classList.remove("sounding");
+        return name;
+      }));
+      assert.deepEqual(await rings(), ["none", "none", "none"], "with motion reduced no ring breathes");
+      await calm.emulateMedia({ reducedMotion: "no-preference" });
+      assert.deepEqual(await rings(), ["kv-breathe", "kv-breathe", "kv-breathe"], "and every ring breathes when motion is allowed");
+    } finally { await calm.close(); }
+  }
+  console.log("Regressions ·arrow-key moves, untouched values, view outside undo, scheduled notes kept, modular patch finite, mix aligned with stems, last zone, MIDI rests, pieced project files, sample store cleared, input delay, note values, launcher hands the transport back, lists in popups, wheel grid, console number fields, long audio in a sampler, first recording on its frame, transport after a dialog, editor keys from anywhere, reasons on unavailable buttons, typed time unit, idle and lit controls, undo while playing, draft guard, duplicate on the beat, folded rows, song start slot, module wiring, loop export, page turn on drag, pad row menu, no console under a reload into the kids' face, kids' slow tap, unsaved song kept, piece name, replaced kids' sounds reach a browser that kept the old ones, kids' master volume, a recorded voice sings to its next note, console menus that change nothing, a loop kept by Add to song, the TYPE list on a click, every edit reported, reasons on disabled items, undo named after what it undoes, notes in view at 1100 × 620, list marks in their cells, dialog tips, one undo per tap run, PITCH on its octave, the kids' desk before all its sounds, its address and tab, a link pasted into an open tab, still screens rest, a full stage, links with a stray character, work never thrown away, downloads at full level, a shelf that fits, undo under a running loop, a pulse to play along to, a track menu that changes nothing, a manifest per face, offline with the worker and fresh after a deploy, one band per browser, a parents' gate, a count-in, the open song named, a change of order with nothing cut, Zpět of an order, a tick on every beat, the gate on every way out, a way back from a small window, a waiting tab that takes the band, a rename kept, a deletion kept, one copy of a link, sounds that did not come, reasons on every control out of use, SONG CLICK and takes reported, undo of several tracks named, transpose found, the remembered face kept by a takeover, the gate sheet on the waiting screen, a rename undone on the shelf too, a deleted song that says it went, a badge for sounds that did not come, Zpět across a reload, a shelf backup, no silent track jump, a deletion reported, FIND on one Escape, each track's own sound as its reset, copy and paste of notes, a tape that says it rolls, a WAV without its silent tail, hints set apart, recording over the music, menu hints, octaves, FILL beside a selection, the drawn length kept, a loop's true tail, FIND paths, one track EQ, moved notes said, plural bars, a whole song from a slow clock");
 };

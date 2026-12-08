@@ -773,7 +773,7 @@ module.exports = async function kidsUI(reference) {
         if(!App.Kids.active)return;
         const m=window.bandMeter;m.audio=Math.max(m.audio,App.KidsMusic.levels()[m.part]);
         const el=document.querySelector('.kv-musician[data-index="'+m.part+'"]');
-        m.mouth=Math.max(m.mouth,Number(el?.style.getPropertyValue("--amplitude")||0));
+        m.mouth=Math.max(m.mouth,Number(el?.querySelector(".kv-mouth")?.style.getPropertyValue("--amplitude")||0));
         requestAnimationFrame(sample);
       };sample();
     });
@@ -1071,6 +1071,81 @@ module.exports = async function kidsUI(reference) {
           });
           assert.ok(m.source>30 && m.scene>=m.source*.85 && m.tool>=m.rail-.5 && m.fit,width+"×"+height+" "+JSON.stringify(m));
         }
+        assert.deepEqual(errs,[]);
+      }finally{await ctx.close();}
+    }
+    // A song plays and the desk spends only on what moves (kids.css, kids-view.js sizes, kids-scopes.js). A musician's
+    // picture has its card's size in px and is no grid item, so its moving mouth lays out that picture alone; the sockets
+    // take their cell's size once per resize; the ring of the piece that plays only fades; a member pressed on stage sinks
+    // where it stands. The spectrum is worked out only while a screen that reads it is shown, and a screen shown again
+    // starts from the sound of now: no petal, no peak and no colour from before it was hidden.
+    {
+      const browser=reference.context().browser();
+      const ctx=await browser.newContext({viewport:{width:1366,height:768}});
+      const p=await ctx.newPage(),errs=[];p.on("pageerror",e=>errs.push(e.message));p.setDefaultTimeout(7000);
+      try{
+        await p.goto(new URL("?kids",reference.url()).href);
+        await p.waitForFunction(()=>App.Kids?.active && document.querySelector("#kids-root .kv-cell"),null,{timeout:30000});
+        const k=(s,attrs="")=>p.locator('#kids-root [data-k="'+s+'"]'+attrs).filter({visible:true});
+        const frames=()=>p.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+        await k("note",'[data-row="3"][data-col="0"]').click(); // a kick on 1
+        await k("track",'[data-index="2"]').click();await k("note",'[data-row="2"][data-col="2"]').click();await k("note",'[data-row="2"][data-col="6"]').click();
+        const sizes=()=>p.evaluate(()=>{
+          const box=e=>e.getBoundingClientRect(),near=(a,b)=>Math.abs(a-b)<.6,out=[];
+          for(const card of document.querySelectorAll("#kids-root .kv-musician")){
+            const wrap=card.querySelector(".kv-character-wrap"),face=wrap.querySelector("svg"),w=box(wrap),f=box(face);
+            if(+card.dataset.index<4 && !(getComputedStyle(wrap).display==="block" && near(parseFloat(wrap.style.getPropertyValue("--face-w")),1.2*w.width)
+              && near(parseFloat(wrap.style.getPropertyValue("--face-h")),w.height) && near(f.width,1.2*w.width) && near(f.height,w.height) && near(f.left+f.width/2,w.left+w.width/2)))
+              out.push("face "+card.dataset.index+" "+[w.width,w.height,f.width,f.height].map(v=>v.toFixed(1)));
+          }
+          const cell=document.querySelector("#kids-root .kv-cell"),c=box(cell),side=Math.min(c.width,c.height)-4;
+          for(const s of document.querySelectorAll("#kids-root .kv-socket")){
+            const on=s.closest(".kv-cell").getAttribute("aria-pressed")==="true",want=on?Math.min(.92*side,128):Math.min(.64*side,53);
+            if(!near(box(s).width,want) || !near(box(s).height,want))out.push("socket "+box(s).width.toFixed(1)+" for "+want.toFixed(1));
+          }
+          return [...new Set(out)];
+        });
+        assert.deepEqual(await sizes(),[],"pictures and sockets fit their cards and cells at 1366×768");
+        await p.setViewportSize({width:1180,height:820});await frames();
+        assert.deepEqual(await sizes(),[],"pictures and sockets follow a resize to 1180×820");
+        // The spectrum while only the wave is shown (the filter bank stands in the header from 1401 px): none.
+        await p.evaluate(()=>{const a=App.E?.anF||App.audio().anF,read=a.getFloatFrequencyData.bind(a);window.spectra=0;a.getFloatFrequencyData=b=>{window.spectra++;return read(b);};});
+        await k("play").click();await p.waitForFunction(()=>App.Seq.playing);
+        await p.waitForTimeout(700);
+        assert.equal(await p.evaluate(()=>window.spectra),0,"no spectrum while no screen reads it");
+        const ring=await p.evaluate(async()=>{
+          const piece=document.querySelector("#kids-root .kv-pattern.sounding"),colours=new Set();
+          for(let i=0;i<12;i++){colours.add(getComputedStyle(piece).outlineColor);await new Promise(requestAnimationFrame);}
+          const a=document.getAnimations().find(a=>a.animationName==="kv-breathe");
+          return {colours:[...colours],fades:a?.effect.pseudoElement==="::after" && a.effect.getKeyframes().every(f=>Object.keys(f).filter(k=>!["offset","computedOffset","easing","composite"].includes(k)).join()==="opacity")};
+        });
+        assert.deepEqual(ring,{colours:["rgb(240, 165, 58)"],fades:true},"the ring of the piece that plays fades over itself");
+        await p.setViewportSize({width:1600,height:900});await frames();await p.waitForTimeout(300);
+        assert.ok(await p.evaluate(()=>window.spectra)>0,"the header's filter bank reads the spectrum at 1600 px");
+        await p.setViewportSize({width:1366,height:768});await frames();
+        // The screens up close while the melody plays: the waterfall warms and the flower has its petal on 1.
+        await k("scopes").click();
+        await p.waitForFunction(()=>+document.querySelector('#kids-root [data-kid-screen="waterfall"]').dataset.heat>.3 && +document.querySelector('#kids-root [data-kid-screen="rhythm"]').dataset.beats.split(",")[0]>.5,null,{timeout:9000});
+        await k("scopes").click();await k("play").click();await p.waitForFunction(()=>!App.Seq.playing);
+        await p.waitForFunction(()=>+document.querySelector('#kids-root .kv-header [data-kid-screen="wave"]').dataset.level<5e-4,null,{timeout:12000}); // the echoes have rung out
+        const before=await p.evaluate(()=>{const n=window.spectra;for(const c of document.querySelectorAll("#kids-root .kv-scopes canvas"))delete c.dataset.level;return n;});
+        await p.waitForTimeout(300);
+        assert.equal(await p.evaluate(()=>window.spectra),before,"no spectrum while the screens are away");
+        await k("scopes").click();
+        const again=await p.evaluate(async()=>{
+          const screen=s=>document.querySelector('#kids-root [data-kid-screen="'+s+'"]');
+          while(!screen("waterfall").dataset.level)await new Promise(requestAnimationFrame);
+          return {heat:+screen("waterfall").dataset.heat,beats:screen("rhythm").dataset.beats,smoothing:App.E.anF.smoothingTimeConstant};
+        });
+        assert.ok(again.heat<.1 && /^(0\.00,){7}0\.00$/.test(again.beats) && again.smoothing===.55,"screens shown again start from now: "+JSON.stringify(again));
+        // A member pressed on stage sinks where it stands, with no key's edge under it.
+        await k("scopes").click();await k("stage").click();await p.waitForTimeout(300);
+        const member=k("member").first(),r=await member.boundingBox();
+        await p.mouse.move(r.x+r.width/2,r.y+r.height/2);await p.mouse.down();
+        const pressed=await member.evaluate(m=>({box:m.getBoundingClientRect().toJSON(),shadow:getComputedStyle(m).boxShadow}));
+        await p.mouse.up();
+        const dx=pressed.box.x-r.x,dy=pressed.box.y-r.y;
+        assert.ok(Math.abs(dx)<.6 && dy>-.6 && dy<3.1 && pressed.shadow==="none","a pressed member keeps its place: "+JSON.stringify({dx,dy,shadow:pressed.shadow}));
         assert.deepEqual(errs,[]);
       }finally{await ctx.close();}
     }
