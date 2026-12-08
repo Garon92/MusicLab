@@ -7,18 +7,18 @@
   // Panels in the order they sit on the screen, then what the keyboard and the pointer do everywhere.
   const GROUPS=["Transport","Clip matrix","Song","Edit","Device","Master","Signal","File","View","Keys","Gestures","Tracks","Controls","Studio"];
   const CAP={Tracks:8,Controls:12,Studio:10};
-  // Where each panel's tools stand on the map: four columns of about the same height. The third is the tallest and
-  // fills 1100 × 620 to the line, so Signal, a single row on the right of the screen, heads the fourth.
-  const COLUMNS=[["Transport","Song"],["Clip matrix","Edit","Master"],["Device","View","Keys"],["Signal","File","Gestures"]];
+  // Where each panel's tools stand on the map: four columns of about the same height, each filling 1100 × 620 to the
+  // line. Signal, a single row, ends the first; the keys and the gestures stand side by side in the last.
+  const COLUMNS=[["Transport","Song","Signal"],["Clip matrix","Edit","Master"],["Device","View","File"],["Keys","Gestures"]];
   // After a finger's tap the map speaks of fingers, as the status line does (ui.js): a gesture by what a finger does, a
   // key by the button on the screen that does the same. A hint that has no way for a finger is left off the map.
-  const FINGER={"DRAG · WHEEL":"DRAG","CLICK · WHEEL":"TAP","RIGHT-CLICK · HOLD":"HOLD","RIGHT-CLICK NAME":"HOLD ITS NAME","ALT-CLICK":"HOLD M OR S","ALT-DRAG":"HOLD A PAD","SHIFT-CLICK":"HOLD A SLOT",
+  const FINGER={"DRAG · WHEEL · ARROWS":"DRAG","CLICK · WHEEL · ENTER":"TAP","CLICK IT · ENTER":"TAP IT","SHIFT F10":"","CTRL/CMD ENTER":"","RIGHT-CLICK · HOLD":"HOLD","RIGHT-CLICK NAME":"HOLD ITS NAME","ALT-CLICK":"HOLD M OR S","ALT-DRAG":"HOLD A PAD","SHIFT-CLICK":"HOLD A SLOT",
     "A–K · W E T Y U":"TAP THE ROW NAMES","Z · X":"","1–8 · UP DOWN":"TAP A TRACK","CTRL/CMD A":"HOLD SELECT","CTRL/CMD C · V":"HOLD SELECT","CTRL/CMD D":"DUP","DELETE":"DEL","ARROWS":"MOVE",
     "LEFT RIGHT":"TAP A LETTER","\\":"HOLD FILL","WHEEL OVER GRID":"SLIDE UP OR DOWN","CTRL/CMD K":"FIND","SPACE":"PLAY","CTRL/CMD Z":"UNDO","CTRL/CMD SHIFT Z":"REDO","CTRL/CMD S":"FILE",
     "Undo a music edit":"ZPĚT","Redo a music edit":"VPŘED","RIGHT CLICK":"HOLD","CLICK / ARROWS":"TAP","RYTMUS / ESC":"RYTMUS","K NOTÁM / ESC":"K NOTÁM","BACK / ESC":"BACK","ARROWS / HOLD":"ARROWS / HOLD"};
   const fingered=rows=>{
     if(!App.UI.touch)return rows;
-    const say={...FINGER,...(App.Pocket?.on() && {"DRAG · WHEEL":"SLIDE SIDEWAYS","DRAG ITS BAR VALUE":"LENGTH IN EDIT"})};
+    const say={...FINGER,...(App.Pocket?.on() && {"DRAG · WHEEL · ARROWS":"SLIDE SIDEWAYS","DRAG ITS BAR VALUE":"LENGTH IN EDIT"})};
     return rows.flatMap(r=>{
       const key=!r.key?"":say[r.label]??say[r.key]??(/^\d$/.test(r.key)?"":App.UI.fingers(r.key));
       return r.info && !key?[]:[{...r,key,where:App.UI.fingers(r.where)}];
@@ -117,7 +117,7 @@
     add("Metronome","Transport / Click","click count metronom",()=>flip(/^CLICK$/));
     add("MIDI connections & learn","Transport / MIDI","hardware clock sync controller CC learn zařízení",()=>App.MidiIO.open());
     add("Undo","Transport","back zpět",()=>App.doUndo(-1),"CTRL/CMD Z");
-    add("Redo","Transport","again znovu",()=>App.doUndo(1),"CTRL/CMD SHIFT Z");
+    add("Redo","Transport","again znovu ctrl y cmd y",()=>App.doUndo(1),"CTRL/CMD SHIFT Z");
 
     add("Clip launcher","Clip matrix / Live","launch scenes queue live session back to pattern song spustit klipy",()=>App.Live.open());
     add("Recorded launches","Clip matrix / Live","capture edit recorded live performance záznam klipů",()=>App.Live.open("take"));
@@ -185,24 +185,26 @@
       add("Expand "+name.toLowerCase(),"View","expand focus full view zoom scope spectrum tuner osciloskop zvětšit",()=>App.Workspace.focus(id));
     add("Full console","View","all panels back overview zpět",()=>App.Workspace.focus(""),"ESC");
 
-    note("Keys","Play notes","A–K · W E T Y U","keyboard piano notes hrát klávesy");
+    note("Keys","Play notes","A–; · W E T Y U O P","keyboard piano notes hrát klávesy pads 9–16 Q W E R T Y U I");
     note("Keys","Octave down / up","Z · X","transpose keyboard oktáva");
     note("Keys","Select track","1–8 · UP DOWN","stopa");
     note("Keys","Select all notes","CTRL/CMD A","select all vybrat vše menu hold");
-    note("Keys","Move selected notes","ARROWS","nudge shift posun not transpose octave clip shift up down transponovat");
+    note("Keys","Move selected notes","ARROWS","nudge shift posun not transpose octave beat clip shift up down transponovat");
     note("Keys","Copy / paste notes","CTRL/CMD C · V","copy paste clipboard duplicate another clip track pattern kopírovat vložit menu hold select");
     note("Keys","Duplicate notes","CTRL/CMD D","copy duplikovat");
     note("Keys","Delete notes","DELETE","remove smazat");
     note("Keys","Select pattern","LEFT RIGHT","pattern");
     note("Keys","Fill notes while held","\\","conditional fill");
     note("Keys","This map","CTRL/CMD K","find search command hledat");
+    note("Keys","Right-click by key","SHIFT F10","keyboard focused control context menu key reset value object menu kontextová nabídka klávesnice");
+    note("Keys","Run the dialog","CTRL/CMD ENTER","dialog thick button apply confirm ok keyboard enter potvrdit");
 
-    note("Gestures","Any value","DRAG · WHEEL","knob slider parameter adjust hodnota");
+    note("Gestures","Any value","DRAG · WHEEL · ARROWS","knob slider parameter adjust hodnota keyboard focused tab home end");
     note("Gestures","Fine adjustment","SHIFT","precise slow jemně");
-    note("Gestures","Type a value","CLICK IT","enter exact number zadat");
+    note("Gestures","Type a value","CLICK IT · ENTER","enter exact number zadat keyboard focused escape");
     note("Gestures","Reset a value","RIGHT-CLICK","default hold long press touch finger výchozí podržet");
     note("Gestures","Reset a module","RIGHT-CLICK NAME","default init whole module device strip výchozí modul right-click its name");
-    note("Gestures","Any list","CLICK · WHEEL","dropdown menu options seznam");
+    note("Gestures","Any list","CLICK · WHEEL · ENTER","dropdown menu options seznam keyboard arrows");
     note("Gestures","Object menu","RIGHT-CLICK · HOLD","context menu clip pattern track slot pad long press touch finger phone podržet nabídka");
     note("Gestures","Copy or move","DRAG THE GRIP","drag drop clip pattern slot pad track přetáhnout");
     note("Gestures","Rename","DOUBLE-CLICK","name track pad přejmenovat");

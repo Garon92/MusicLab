@@ -369,7 +369,7 @@
     if(!canvas?.isConnected)return;
     const cv=canvas,d=App.UI.fit(cv),ctx=cv.getContext("2d"),{b,out}=positions(cv),C=App.C;
     ctx.setTransform(d,0,0,d,0,0);ctx.fillStyle=C.r0;ctx.fillRect(0,0,b.w,b.height);
-    ctx.font='10px "IBM Plex Mono", monospace';ctx.textBaseline="middle";ctx.lineWidth=1;
+    ctx.font='10px "IBM Plex Mono", monospace';App.lettering?.(ctx,draw);ctx.textBaseline="middle";ctx.lineWidth=1;
     for(let i=0;i<8;i++){
       const y=b.top+i*b.row;ctx.fillStyle=i===track?C.r3:C.r1;ctx.fillRect(0,y,b.left,b.row);
       ctx.fillStyle=i===track?C.am:C.t2;ctx.fillText(App.pad2(i+1)+" "+App.P.tracks[i].name.slice(0,8),5,y+b.row/2,b.left-8);
@@ -417,8 +417,8 @@
     }
     const line=(step,color)=>{const x=b.left+(step-b.start)*b.scale;ctx.fillStyle=color;ctx.fillRect(x,b.top,1,b.height-b.top);};
     line(cursor,C.am);
-    if(App.Seq.playing){const p=App.Seq.frame();if(p)line(p.absoluteStep+clamp((App.E.ctx.currentTime-p.straightTime)/p.sd,0,1),C.t1);}
-    if(loopClock){const t=App.E.ctx.currentTime-loopClock.phase;if(t>=0)line(after(loopClock.at,t%loopClock.len),C.t1);}
+    if(App.Seq.playing){const now=App.heard(),p=App.Seq.frame(now);if(p)line(p.absoluteStep+clamp((now-p.straightTime)/p.sd,0,1),C.t1);}
+    if(loopClock){const t=App.heard()-loopClock.phase;if(t>=0)line(after(loopClock.at,t%loopClock.len),C.t1);}
     ctx.restore();
   }
   function bindCanvas(cv) {
@@ -455,7 +455,7 @@
     if(App.P.sel.t!==track)App.select(track,App.P.sel.p);
     const old=document.activeElement, tag=old?.tagName, label=old?.getAttribute("aria-label") || old?.textContent;
     const body=h("div.dlg-body.ast-body"),r=find();
-    const tabs=["timeline","looper"].map(v=>action(v==="timeline"?"Timeline":"Looper",v==="timeline"?"AUDIO REGIONS AND ALTERNATE TAKES":"RECORD AND OVERDUB LOOP LAYERS",()=>{if(capture)return;stopLoop();view=v;render();},!!capture,view===v?"on":""));
+    const tabs=["timeline","looper"].map(v=>action(v==="timeline"?"Timeline":"Looper",v==="timeline"?"AUDIO REGIONS AND ALTERNATE TAKES":"RECORD AND OVERDUB LOOP LAYERS",()=>{if(capture)return;stopLoop();view=v;render();},!!capture,view===v?"on":"")).map((b,i)=>(b.setAttribute("aria-pressed",String(["timeline","looper"][i]===view)),b));
     body.append(h("div.ast-head",null,h("h2",{text:"Audio studio"}),...tabs,h("span.sp")),
       h("p.dlg-tip",{text:view==="timeline"?"AUDIO ON THE SONG'S TIMELINE · DROP FILES, RECORD, SPLIT, TRIM, CHOOSE TAKES":"RECORD LAYERS OVER ONE LOOP · EVERY PASS IS KEPT · UNDO LAYER DROPS THE LAST"}));
     const zoomCtl=select("View",[[0,"FIT"],[2,"2 BARS"],[4,"4 BARS"],[8,"8 BARS"],[16,"16 BARS"],[32,"32 BARS"]],zoom,v=>{zoom=+v;viewportStart=zoom?Math.floor(cursor/(zoom*App.spb(App.P)))*zoom*App.spb(App.P):0;render();});
@@ -463,7 +463,7 @@
       number("Cursor · step",cursor,0,MAX,.001,v=>{if(loopClock)stopLoop();cursor=v;render();}),select("Snap",[[0,"FREE"],[1,"1/16"],[2,"1/8"],[4,"1/4"],[App.spb(App.P),"BAR"]],snap,v=>{snap=+v;render();}),zoomCtl,
       zoom?action("‹","PREVIOUS PAGE",()=>{viewportStart=Math.max(0,viewportStart-zoom*App.spb(App.P));render();}):null,
       zoom?action("›","NEXT PAGE",()=>{viewportStart=Math.min(MAX-zoom*App.spb(App.P),viewportStart+zoom*App.spb(App.P));render();}):null));
-    canvas=h("canvas.ast-timeline",{"aria-label":"Audio timeline · drop files or drag regions across tracks",role:"img"});bindCanvas(canvas);body.append(canvas);
+    canvas=h("canvas.ast-timeline",{"aria-label":"Audio timeline · drop files or drag regions across tracks",role:"img",tip:"DROP AUDIO ON A LANE · CLICK TO SET CURSOR · DRAG A REGION TO MOVE"});bindCanvas(canvas);body.append(canvas);
     const idle=!capture;
     if(view==="looper" && src==="mix")src="track";
     const sourceCtl=select("Record source",[["mic","MIC / LINE"],["track","TRACK INSTRUMENT"],...(view==="timeline"?[["mix","MASTER OUTPUT"]]:[])],src,v=>{src=v;render();});
@@ -507,7 +507,7 @@
         action(r.mute?"Unmute":"Mute","TOGGLE REGION IN THE MIX",()=>edit(()=>r.mute=!r.mute)),
         action("Remove","REMOVE REGION · PROJECT UNDO RESTORES IT",()=>edit(()=>{pool().splice(pool().indexOf(r),1);selected="";}))));
     }
-    body.append(h("output.ast-status",{role:"status",text:notice || (r ? r.name+" · "+r.len.toFixed(3)+" S · "+r.takes.length+" TAKE"+(r.takes.length===1?"":"S") : "DROP AUDIO ON A LANE · CLICK TO SET CURSOR · DRAG A REGION TO MOVE")}));
+    body.append(h("output.ast-status",{role:"status",text:notice || (r ? r.name+" · "+r.len.toFixed(3)+" S · "+r.takes.length+" TAKE"+(r.takes.length===1?"":"S") : "")})) // how to use the timeline is its hint in the strip;
     if(capture)for(const el of body.querySelectorAll("input,select,button")){
       if(el.textContent!=="Stop recording")App.UI.able(el,false,"WHILE RECORDING · STOP RECORDING FIRST");
     }
@@ -571,9 +571,9 @@
       if(!ready())return;
       const S=App.samples.get(d.id), original=App.samples.get(d.warpSource || d.id);
       const body=h("div.dlg-body.ast-body");
-      body.append(h("h2",{text:"Sample editor"}));
+      body.append(h("h2",{text:"Sample editor"}),h("p.dlg-tip",{text:"SLICE BOUNDARIES AND TIME STRETCH OF THIS SAMPLER'S AUDIO"}));
       if(!S || !original){body.append(h("output.ast-status",{text:"LOAD AUDIO IN THE SAMPLE MODULE TO EDIT IT"}));dlg.replaceChildren(body);return;}
-      const edges=App.AudioDSP.sliceEdges(d),cv=h("canvas.ast-wave",{"aria-label":"Sample waveform with slice boundaries",role:"img"});
+      const edges=App.AudioDSP.sliceEdges(d),cv=h("canvas.ast-wave",{"aria-label":"Sample waveform with slice boundaries",role:"img",tip:"SELECT A BOUNDARY ON THE WAVEFORM · DRAG TO REPOSITION"});
       const bounds=()=>[Math.min(d.st,d.en),Math.max(d.st,d.en)];
       const marks=()=>edges.slice(1,-1).map(v=>(v-edges[0])/(edges.at(-1)-edges[0] || 1));
       const writeMarkers=ms=>{d.markers=ms;d.slices=ms.length+1;d.mode=1;marker=clamp(marker,0,ms.length-1);};
@@ -623,7 +623,7 @@
       body.append(h("div.ast-toolbar",null,action("Apply stretch","RENDER PITCH-PRESERVING STRETCH FROM THE ORIGINAL SAMPLE",apply,busy && WORKING,"confirm-action"),
         action("Restore original","PUT ORIGINAL AUDIO BACK IN THE SAMPLER",()=>{text="ORIGINAL RESTORED";from=to=P.bpm;anchors=[];update(()=>Object.assign(d,retimeMarkers(d,[]),{id:d.warpSource,warpSource:"",warpSpec:null}));},busy && WORKING || !d.warpSource && "THE SAMPLE IS ITS ORIGINAL · NOTHING WAS STRETCHED"),
         action("Audition","PLAY THE CURRENT SAMPLE",()=>{const E=App.audio();if(E){const r=reg({takes:[{sample:d.id}],track:ti,len:S.buffer.duration,at:0});voice(E,r,E.ctx.currentTime+.03);}},busy && WORKING)),
-        h("output.ast-status",{role:"status",text:text || "SELECT A BOUNDARY ON THE WAVEFORM · DRAG TO REPOSITION"}));
+        h("output.ast-status",{role:"status",text:text}));
       dlg.replaceChildren(body);
       for(const el of body.querySelectorAll("input,select"))App.UI.able(el,!busy,WORKING);
       const drawWave=()=>{
@@ -659,7 +659,7 @@
   function openTranscription() {
     if(capture)return;
     const r=find() || pool()[0];
-    if(!r){open();notice="Record or import a single-note melody, then select its region.";render();return;}
+    if(!r){open();notice="RECORD OR IMPORT A SINGLE-NOTE MELODY, THEN SELECT ITS REGION";render();return;}
     const take=r.takes[r.take];
     App.Transcription.open({sample:take.sample,offset:take.offset,seconds:r.len,name:r.name,track:r.track,at:r.at});
   }

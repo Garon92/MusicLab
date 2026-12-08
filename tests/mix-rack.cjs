@@ -32,7 +32,7 @@ module.exports = async function mixRack(reference) {
     await dlg.getByRole("button",{name:"Add insert"}).click();
     await dlg.getByLabel("New insert effect").selectOption("highpass");
     await dlg.getByRole("button",{name:"Add insert"}).click();
-    await dlg.getByRole("button",{name:"↑",exact:true}).last().click();
+    await dlg.getByRole("button",{name:"Move insert earlier",exact:true}).last().click();
     await dlg.getByLabel("Sidechain key").selectOption("kick0");
     await dlg.getByRole("button",{name:"Close",exact:true}).click();
     await page.reload();

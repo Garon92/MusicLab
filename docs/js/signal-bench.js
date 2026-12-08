@@ -75,7 +75,7 @@
     const line=(x1,y1,x2,y2,color,width=dpi)=>{
       g.beginPath();g.strokeStyle=color;g.lineWidth=width;g.moveTo(x1,y1);g.lineTo(x2,y2);g.stroke();
     };
-    g.font=Math.round(10*dpi)+"px 'IBM Plex Mono',monospace";g.textBaseline="middle";
+    g.font=Math.round(10*dpi)+"px 'IBM Plex Mono',monospace";App.lettering?.(g,()=>plot(canvas,latest,reference));g.textBaseline="middle";
     g.textAlign="right";
     for(let n=floor;n<=ceiling;n+=tone?20:12){line(left,y(n),width-right,y(n),n===0?App.C.t3:App.C.ln2);g.fillStyle=App.C.t3;g.fillText(n,left-5*dpi,y(n));}
     const col=i=>left+W*(i+.5)/latest.points.length;
@@ -114,7 +114,8 @@
     toneFor(cfg.mode);
     const drive=select("Stereo excitation",[["mid","Mid · L = R"],["side","Side · L = −R"],["left","Left only"]],cfg.drive,v=>cfg.drive=v);
     const form=h("div.rack-row",null,field("Insert path",target),field("Test signal",kind),field("Tone · Hz",tone),field("Input · dBFS",number("Bench input level","level",-48,-3)),field("Stereo drive",drive));
-    const canvas=h("canvas.bench-plot",{"aria-label":"Measured response plot"});
+    // The plot says what it is from the start, so the pointer that enters it finds it and its readout reaches the strip.
+    const canvas=h("canvas.bench-plot",{"aria-label":"Measured response plot",tip:"MEASURED RESPONSE · POINT AT A FREQUENCY TO READ IT"});
     const readout=h("output.bench-stats",{"aria-live":"polite"}), legend=h("div.bench-legend");
     const reference=btn("Hold A","Store the measured trace for comparison after editing a rack",()=>{s.reference=s.result;refresh();});
     const clear=btn("Clear A","Clear the retained reference measurement",()=>{s.reference=null;refresh();});
@@ -149,8 +150,9 @@
       if(!s.result)return;
       const rect=canvas.getBoundingClientRect(), fraction=App.clamp((e.clientX-rect.left-40)/(rect.width-56),0,1);
       const points=s.result.points, hz=19*(21000/19)**fraction;
-      const p=s.result.mode==="tone"?points[Math.min(points.length-1,Math.floor(fraction*points.length))]:points.reduce((a,b)=>Math.abs(Math.log(a.hz/hz))<Math.abs(Math.log(b.hz/hz))?a:b);
-      canvas.dataset.tip=p.hz.toFixed(1)+" Hz · "+p.db.toFixed(2)+" dB";App.UI.tip();
+      const tone=s.result.mode==="tone", i=tone?Math.min(points.length-1,Math.floor(fraction*points.length)):points.reduce((a,b,j)=>Math.abs(Math.log(b.hz/hz))<Math.abs(Math.log(points[a].hz/hz))?j:a,0), p=points[i];
+      // The status line says a value with its unit in capitals; nothing measured is said as such, not as the floor's -140.
+      canvas.dataset.tip=(tone?"H"+(i+1)+" · ":"")+App.sayHz(p.hz)+" · "+(p.db>-139.9?p.db.toFixed(2)+" DB RELATIVE TO INPUT":"NOTHING MEASURED");App.UI.tip();
     };
     const observer=new ResizeObserver(()=>plot(canvas,s.result,s.reference));observer.observe(canvas);
     dialog.addEventListener("close",()=>observer.disconnect(),{once:true});

@@ -103,6 +103,7 @@
   App.Top = (() => {
     const ICON = { play: '<svg viewBox="0 0 10 10"><path d="M2 1v8l7-4z"/></svg>', stop: '<svg viewBox="0 0 10 10"><path d="M2 2h6v6H2z"/></svg>' };
     const buf = new Float32Array(1024), pk = [0, 0];
+    let meterT = 0, holdT = 0; // the meter falls by the clock; the figure holds its peak as SIGNAL's LEVEL does
     let undoB, redoB, nameEl, playB, recB, tapeB, posEl, clickB, takeEl, sampEl, midiB, om, omL, omR, omT, pms = [], lastPos = "", hold = 0, taps = [];
 
     const tempo = () => {
@@ -165,7 +166,7 @@
       // A recording into a sampler runs on whatever is selected: it shows here, and a click here ends it.
       sampEl = btn("", "RECORDING INTO A SAMPLER · CLICK = STOP AND KEEP WHAT WAS RECORDED", () => App.recStop(), "rec.on.samp");
       omL = h("i"); omR = h("i"); omT = h("span.omv", { text: "-INF" });
-      om = h("div.tc.om", { tip: "OUTPUT PEAK · DBFS · LEFT OVER RIGHT · RED = LIMITER IS HOLDING THE MIX DOWN, LOWER SOMETHING" }, h("span.l", { text: "OUT" }), h("span.omb", null, omL, omR), omT);
+      om = h("div.tc.om", { tip: "OUTPUT PEAK · DBFS, HELD 2.5 S · LEFT OVER RIGHT · RED = LIMITER IS HOLDING THE MIX DOWN, LOWER SOMETHING" }, h("span.l", { text: "OUT" }), h("span.omb", null, omL, omR), omT);
       midiB = btn("MIDI…", "MIDI DEVICES · CONTROLLER LEARN · CLOCK", () => App.midi(), "midi");
       const fileB = btn("FILE", "OPEN, SAVE, IMPORT AND EXPORT · LIBRARY · TUNING · RESET", () =>
         UI.menu(fileB, [
@@ -223,7 +224,7 @@
         pms[i].classList.toggle("map", n > 0);
         pms[i].dataset.why = n ? "THIS IS BAR 1 · " + n + " " + what + (n === 1 ? " CHANGE FOLLOWS" : " CHANGES FOLLOW") + " IN ARRANGE… › TEMPO & METER" : "";
       }
-      pos(App.Seq.pos);
+      pos(App.Seq.frame(App.heard()));
     }
 
     const sampTick = () => {
@@ -251,14 +252,19 @@
     function frame() {
       const E = App.E;
       if (!E) return;
+      const now = performance.now(), fall = clamp(now - (meterT || now), 0, 250) / (1000 / 60);
+      meterT = now;
+      let top = 0;
       [E.mL, E.mR].forEach((an, k) => {
         an.getFloatTimeDomainData(buf);
         let m = 0;
         for (let i = 0; i < 1024; i++) { const a = buf[i] < 0 ? -buf[i] : buf[i]; if (a > m) m = a; }
-        pk[k] = Math.max(m, pk[k] * 0.9);
+        pk[k] = Math.max(m, pk[k] * 0.9 ** fall);
+        if (m > top) top = m;
         (k ? omR : omL).style.transform = "scaleX(" + dbN(pk[k], 60).toFixed(3) + ")";
       });
-      hold = Math.max(pk[0], pk[1], hold * 0.99);
+      // The highest peak of the last 2.5 s, as SIGNAL's LEVEL figure reads the same output: one signal, one number.
+      if (top >= hold || now - holdT > 2500) { hold = top; holdT = now; }
       const t = App.fDb(hold);
       if (omT.textContent !== t) omT.textContent = t;
       om.classList.toggle("hot", E.limiting());
@@ -272,6 +278,7 @@
   /* ═════ MATRIX: tracks × patterns, mixer in the row header, song chain below ═════ */
   App.Mx = (() => {
     const heads = [], rows = [], cells = [], slots = [], lv = new Float32Array(8), shown = new Float32Array(8), mbuf = new Float32Array(512);
+    let meterT = 0;
     const barsDef = { k: "bars", l: "BARS", name: "PATTERN LENGTH IN BARS · NOTES PAST THE END ARE KEPT BUT NOT PLAYED", min: 1, max: 16, def: 1, int: 1, f: (v) => v + (v === 1 ? " BAR" : " BARS") };
     let contextEl, grid, cv, cx, ph, songEl, songB, liveB, lenEl, phOn = false, runPat = -1, runSlot = -1;
 
@@ -287,7 +294,7 @@
       for (let p = 0; p < 8; p++) {
         // The length is a value like any other: drag, wheel or type it. Shown capped to what the signature allows.
         const len = { get bars() { return Math.min(P().pats[p].bars, App.maxBars(P())); }, set bars(v) { P().pats[p].bars = v; } };
-        const bars = UI.param(barsDef, () => len, () => { App.Ed.sync(); sync(); }, { cls: "c" });
+        const bars = UI.param(barsDef, () => len, () => { App.Ed.sync(); sync(); }, { cls: "c", of: "PATTERN " + PATS[p] });
         const e = h("div.mx-p.dg", { tip: "PATTERN " + PATS[p] + " · CLICK = SELECT · DRAG ONTO THE SONG ROW = ADD · DRAG ONTO ANOTHER PATTERN = COPY · RIGHT-CLICK = MENU" }, h("b", { text: PATS[p] }), bars);
         e.onpointerdown = (ev) => {
           if (ev.button !== 0 || ev.target.closest(".pm")) return;
@@ -344,7 +351,7 @@
             tip: alone ? (only ? "SOLO OFF ON EVERY TRACK · EVERY TRACK HEARD" : "EVERY TRACK UNMUTED") : only ? "SOLO ON " + name + " AND OFF ON EVERY OTHER TRACK" : "EVERY OTHER TRACK MUTED · " + name + " UNMUTED" }],
             { x: () => flip(key, only)({ altKey: true }) }, (only ? "Solo " : "Mute ") + pad2(t + 1) + " " + T().name);
         };
-        const vol = UI.param(DEF.trk.vol, T, push, { cls: "c", meter: true }), pan = UI.param(DEF.trk.pan, T, push, { cls: "c" });
+        const of = () => pad2(t + 1) + " " + T().name, vol = UI.param(DEF.trk.vol, T, push, { cls: "c", meter: true, of }), pan = UI.param(DEF.trk.pan, T, push, { cls: "c", of });
         grid.append(nm, kd, mB, sB, vol, pan);
         const row = { nm, kd, mB, sB, vol, pan, cl: [] };
         for (let p = 0; p < 8; p++) {
@@ -575,12 +582,13 @@
     }
 
     function frame(c) {
-      const E = App.E;
+      const E = App.E, now = performance.now(), fall = 0.86 ** (clamp(now - (meterT || now), 0, 250) / (1000 / 60)), heard = App.heard();
+      meterT = now;
       if (E) for (let t = 0; t < 8; t++) {
         E.tracks[t].an.getFloatTimeDomainData(mbuf);
         let m = 0;
         for (let i = 0; i < 512; i++) { const a = mbuf[i] < 0 ? -mbuf[i] : mbuf[i]; if (a > m) m = a; }
-        lv[t] = Math.max(m, lv[t] * 0.86);
+        lv[t] = Math.max(m, lv[t] * fall);
         const w = dbN(lv[t], 54);
         if (w !== shown[t]) { shown[t] = w; rows[t].vol.meter.style.transform = "scaleX(" + w.toFixed(3) + ")"; }
       }
@@ -590,14 +598,14 @@
         if (row.playCell && (!lane || row.playCell!==row.cl[lane.p])) {row.playCell.classList.remove("running-clip");row.playCell=null;}
         if (lane && lane.p>=0) {
           row.playCell=row.cl[lane.p];row.playCell.classList.add("running-clip");
-          row.playCell.style.setProperty("--clip-phase",100*(lane.s+clamp((E.ctx.currentTime-c.t)/c.span,0,1))/lane.n+"%");
+          row.playCell.style.setProperty("--clip-phase",100*(lane.s+clamp((heard-c.t)/c.span,0,1))/lane.n+"%");
         }
       }
       const pat = c && !independent ? c.pat : -1, slot = c && App.Seq.songOn() ? c.si : -1;
       if (pat !== runPat) { heads[runPat] && heads[runPat].classList.remove("run"); heads[pat] && heads[pat].classList.add("run"); runPat = pat; sync(); }
       if (slot !== runSlot) { slots[runSlot] && slots[runSlot].classList.remove("now"); slots[slot] && slots[slot].classList.add("now"); runSlot = slot; }
       if (!c || independent) { if (phOn) { ph.style.display = "none"; phOn = false; } return; }
-      const cell = cells[c.pat], f = (c.step + clamp((E.ctx.currentTime - c.t) / c.sd, 0, 1)) / App.patSteps(P(), c.pat);
+      const cell = cells[c.pat], f = (c.step + clamp((heard - c.t) / c.sd, 0, 1)) / App.patSteps(P(), c.pat);
       const bottom = cells[56].offsetTop + cells[56].offsetHeight;
       if (!phOn) { ph.style.display = "block"; phOn = true; }
       ph.style.height = bottom - cells[0].offsetTop + "px";
@@ -731,7 +739,7 @@
       };
       const kinds = Object.entries(instruments).map(([k,name]) =>
         btn(name.toUpperCase(), "INSTRUMENT TYPE · NOTES STAY · EACH TYPE KEEPS ITS OWN SETTINGS",
-          () => changeKind(ti, k), T.kind === k ? "on" : ""));
+          () => changeKind(ti, k), T.kind === k ? "on" : "")).map((b, i) => (b.setAttribute("aria-pressed", String(Object.keys(instruments)[i] === T.kind)), b));
       const patch = btn("PATCH…", "LOAD AN INSTRUMENT SOUND OR COPY THE SOUND OF ANOTHER TRACK", () => App.Patches.open());
       // The synth's engine stands beside the instrument type: both decide what the panel below is. In a one-column
       // module its longest name was cut at laptop sizes and lost its list mark.
@@ -848,7 +856,7 @@
           if (changed === "src" && !v) { if (pd.dec === 4) pd.dec = init.dec; if (pd.id) pd.name = init.name; }
           App.touch(); cb && cb();
         }, { ...o, def: () => init[key] });
-        const levels = bank.map((pad,i) => UI.param(DEF.pad.lvl, pad, () => App.touch(), {label:pad.name,def:App.newPad(first+i).lvl}));
+        const levels = bank.map((pad,i) => UI.param(DEF.pad.lvl, pad, () => App.touch(), {label:pad.name,def:App.newPad(first+i).lvl,of:()=>"PAD "+(first+i+1)+" "+pad.name}));
         body.append(mod("PADS", 4, pads, bankButton, "pads"));
         if (pd.src) {
           let st, en;
@@ -900,7 +908,7 @@
         h("div.dv-b.f5", null,
           mod("DELAY / MIX SENDS", 2, [q("dtime"), q("dfb"), q("dtone"), q("dwid"), q("mixDelay"), q("mixReverb")]),
           mod("REVERB", 1, [...(P().impulse?.sample ? [h("div.inst-overview",{style:"grid-row:span 2",text:App.samples.get(P().impulse.sample)?.name || "CUSTOM IR",tip:"THE REVERB IS A RECORDED IMPULSE RESPONSE · IR… CHANGES OR REMOVES IT"})] : [q("rsize"), q("rdamp")]),
-            btn("IR…","IMPULSE RESPONSE · USE A RECORDED SPACE INSTEAD OF THE GENERATED REVERB",()=>App.SignalWorkshop.openImpulse())]),
+            h("div.md-cell",null,btn("IR…","IMPULSE RESPONSE · USE A RECORDED SPACE INSTEAD OF THE GENERATED REVERB",()=>App.SignalWorkshop.openImpulse()))]),
           mod("EQ", 1, [q("high"), q("mid"), q("low")]),
           mod("OUTPUT", 1, [q("comp"), gr, q("vol")])),
       );

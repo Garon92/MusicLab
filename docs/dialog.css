@@ -110,6 +110,8 @@ dialog.console-dialog option { background: var(--r0); color: var(--t1); }
 :is(dialog.console-dialog, .pop) input[type=checkbox]:is(:disabled, [aria-disabled=true]) { border-color: var(--ln2); cursor: default; }
 dialog.console-dialog label:has(> input[type=checkbox]) { display: inline-flex; align-items: center; gap: 0.55em; min-height: var(--H); color: var(--t2); font-size: var(--F); letter-spacing: 0.03em; cursor: pointer; }
 dialog.console-dialog label:has(> input[type=checkbox]:checked) { color: var(--t1); }
+/* the lamp comes first and its name after it, as on the console's switches, whichever order the editor wrote them in */
+dialog.console-dialog label:has(> input[type=checkbox]) > input[type=checkbox] { order: -1; }
 
 /* ── buttons: a frame is something to press. Lit = on or open. A thick frame = the action the dialog exists for ── */
 dialog.console-dialog .bt { height: var(--H); min-width: 2em; padding: 0 0.8em; border-color: var(--ln3); color: var(--t2); font-size: var(--L); letter-spacing: 0.08em; }
@@ -137,6 +139,8 @@ dialog.console-dialog :is(.ops-tabs, .ast-head, .arr-tabs) > .bt:hover, dialog.c
 dialog.console-dialog label:not(:has(> input[type=checkbox])) { display: inline-grid; gap: 0.3em; min-width: 0; align-content: end; }
 /* a row of fields and buttons, bottoms aligned */
 dialog.console-dialog :is(.rack-row, .tool-fields, .arr-row, .pf-line, .ast-toolbar, .ast-inspect, .ast-subhead, .il-row, .il-wiring, .il-inspect) { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0.7em 0.9em; min-width: 0; }
+/* a word standing in such a row (a count, a readout) is as tall as the controls, so its text sits on their line */
+dialog.console-dialog :is(.rack-row, .tool-fields, .arr-row, .pf-line, .ast-toolbar, .ast-inspect, .ast-subhead, .il-row, .il-wiring, .il-inspect) > :is(b, strong, small, output) { line-height: var(--H); }
 /* a titled block under a hairline */
 dialog.console-dialog :is(.rack-section, .cycle-lane, .ast-inspect, .ast-subhead) { margin-top: 0.8em; padding-top: 0.7em; border-top: 1px solid var(--ln2); }
 dialog.console-dialog :is(.rack-section, .il-body) > h3 { margin: 0 0 0.6em; }
@@ -234,7 +238,7 @@ dialog.console-dialog .pf-grid .bt.pf-queued { border-style: dashed; border-colo
 .pf-follow { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5em 1em; }
 dialog.console-dialog .pf-follow label { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); align-items: center; color: var(--t2); }
 .pf-groove { display: grid; grid-template-columns: repeat(8, minmax(2.5em, 1fr)); gap: 0; }
-.pf-groove span { margin: 0 -1px -1px 0; border: 1px solid var(--ln2); color: var(--t1); font-size: var(--L); line-height: 1.9; text-align: center; }
+.pf-groove span { color: var(--t1); font-size: var(--L); line-height: 1.9; text-align: center; } /* readouts: no frame, nothing to click */
 
 /* ── audio studio, sample editor, transcription, zones, spectral ── */
 .ast-dialog .ast-body { display: grid; gap: 0.7em; }
@@ -311,8 +315,8 @@ dialog.console-dialog .cycle-lanes > :first-child { margin-top: 0; padding-top: 
 .cycle-lane label:first-child { flex: 1 1 14em; }
 .cycle-lane label:first-child input { width: 100%; }
 .cycle-cells { display: flex; flex-wrap: wrap; gap: 0; min-height: 1.5em; margin-top: 0.4em; }
-.cycle-cells span { margin: 0 -1px -1px 0; padding: 0.1em 0.45em; border: 1px solid var(--ln2); color: var(--t1); font-size: var(--L); }
-.cycle-cells .current { position: relative; border-color: var(--am); color: var(--am); }
+.cycle-cells span { padding: 0.1em 0.45em; color: var(--t1); font-size: var(--L); } /* readouts: no frame, nothing to click */
+.cycle-cells .current { color: var(--am); box-shadow: inset 0 -2px 0 var(--am); } /* the step playing, as a playing pattern is marked */
 .cycle-dialog .arr-row { margin-top: 0.7em; }
 
 /* ── instrument lab: patch board, wavetable, tuning ── */
@@ -328,7 +332,7 @@ dialog.console-dialog .il-board .bt:is(:disabled, [aria-disabled=true]) { opacit
 dialog.console-dialog .il-board .bt.idle:not(.on) { border-style: dashed; color: var(--t3); } /* no cable path to OUTPUT */
 dialog.console-dialog .il-board .bt.idle.on { border-style: dashed; }
 .il-inspect { padding-bottom: 0.6em; border-bottom: 1px solid var(--ln2); }
-.il-inspect b { align-self: center; margin-right: auto; }
+.il-inspect b { margin-right: auto; }
 .il-cables { display: grid; gap: 0.3em; max-height: 10em; }
 .il-cables > div { display: flex; align-items: center; gap: 0.5em; }
 .il-cables span { min-width: 18em; color: var(--t1); }

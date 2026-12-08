@@ -349,13 +349,17 @@
     E.play(tracks[0], pitch(0, 0), first ? .42 : .26, t, .04, true);
   }
 
-  const meterData = new Float32Array(512);
+  // A meter reads the strip's own signal in decibels, as a level meter does: its RMS from -48 dBFS at the foot to -6 dBFS
+  // at the top, so the band meter, the mouths and the microphone's ring move with the music instead of standing full
+  // through it (read linearly they were full from -18 dBFS).
+  const meterData = new Float32Array(512), FLOOR = -48, TOP = -6;
   function level(analyser) {
     if (!analyser) return 0;
     analyser.getFloatTimeDomainData(meterData);
     let energy = 0;
     for (const sample of meterData) energy += sample*sample;
-    return App.clamp((Math.sqrt(energy/meterData.length)-.0002)*8,0,1);
+    const db = 10*Math.log10(energy/meterData.length);
+    return Number.isFinite(db) ? App.clamp((db-FLOOR)/(TOP-FLOOR),0,1) : 0;
   }
   const levels = () => tracks.map((t,index) => {
     const strip=App.E?.tracks[t];

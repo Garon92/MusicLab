@@ -270,5 +270,288 @@ module.exports = async function consoleRules(page) {
   await page.locator('#kids-band [data-k="play"]').waitFor();
   await page.evaluate(() => App.Kids.leave());
   await page.setViewportSize({ width: 1600, height: 900 });
+  // The console's look, measured. Expanding the device or the master grows its modules' values, never the top bar's or
+  // the device header's; the expanded device fills its panel with whole rows of modules (a grid of eight left a slab of
+  // line colour beside them); the signal header is as tall as every panel header beside it; the song length stays on
+  // one line; a readout (REDUCE) is no change, so it does not light its module's name, and its bar is red (limiting).
+  const look = await page.evaluate(() => ({ chain: [...App.P.chain], song: App.P.song, sel: [App.P.sel.t, App.P.sel.p] }));
+  for (const [width, height] of [[1100, 620], [1366, 768], [1600, 900], [1920, 1080]]) {
+    await page.setViewportSize({ width, height });
+    for (const kind of ["syn", "kit", "smp"]) {
+      if (!(await page.evaluate(kind => { const t = App.P.tracks.findIndex(x => x.kind === kind); App.Workspace.focus(""); if (t >= 0) { App.select(t, 0); App.refresh(); } return t >= 0; }, kind))) continue;
+      await page.waitForTimeout(60);
+      const sizes = () => page.evaluate(() => [...document.querySelectorAll("#top .pm .v, #dv > .hd .pm .v")].map(e => e.getAttribute("class") + " " + getComputedStyle(e).fontSize));
+      const full = await sizes();
+      for (const view of ["dv", "fx"]) {
+        await page.evaluate(view => App.Workspace.focus(view), view);
+        await page.waitForTimeout(60);
+        assert.deepEqual(await sizes(), full, "expanding " + view + " leaves the top bar's and the device header's values as they were at " + width + "×" + height);
+      }
+      await page.evaluate(() => App.Workspace.focus("dv"));
+      await page.waitForTimeout(60);
+      const filled = await page.evaluate(() => {
+        const box = document.querySelector("#dv .dv-b").getBoundingClientRect(), rows = new Map();
+        for (const m of document.querySelectorAll("#dv .dv-b > .md")) {
+          if (!m.getClientRects().length) continue;
+          const b = m.getBoundingClientRect(), row = rows.get(Math.round(b.top)) || { right: 0, bottom: 0 };
+          rows.set(Math.round(b.top), { right: Math.max(row.right, b.right), bottom: Math.max(row.bottom, b.bottom) });
+        }
+        const bad = [...rows.values()].filter(r => r.right < box.right - 1).map(r => "a row ends " + Math.round(box.right - r.right) + " px short");
+        if (Math.max(...[...rows.values()].map(r => r.bottom)) < box.bottom - 1) bad.push("the rows end above the panel's foot");
+        const heights = [...rows.values()].map(r => r.bottom).sort((a, b) => a - b).map((y, i, a) => y - (a[i - 1] ?? box.top));
+        if (Math.max(...heights) - Math.min(...heights) > 2) bad.push("rows of unequal height " + heights.map(Math.round));
+        return bad;
+      });
+      assert.deepEqual(filled, [], "the expanded " + kind + " device fills its panel at " + width + "×" + height);
+    }
+    const heads = await page.evaluate(async () => {
+      const wait = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+      App.Workspace.focus(""); await wait();
+      const body = s => document.querySelector(s).getBoundingClientRect().top, out = { lines: Math.abs(body("#mx .mx-g") - body("#sg > .sp-p")) };
+      const tall = {};
+      for (const v of ["mx", "sg"]) { App.Workspace.focus(v); await wait(); tall[v] = body(v === "mx" ? "#mx .mx-g" : "#sg > .sp-p"); }
+      App.Workspace.focus(""); out.expanded = Math.abs(tall.mx - tall.sg);
+      return out;
+    });
+    assert.ok(heads.lines < 0.6 && heads.expanded < 0.6, "the signal header's line meets the clip matrix header's, expanded or not, at " + width + "×" + height + ": " + JSON.stringify(heads));
+    const song = await page.evaluate(async () => {
+      App.P.chain = Array.from({ length: 32 }, (_, i) => i % 8); App.P.song = 1; App.refresh();
+      await new Promise(r => requestAnimationFrame(r));
+      const len = document.querySelector(".mx-len"), range = document.createRange(); range.selectNodeContents(len);
+      const lines = new Set([...range.getClientRects()].map(r => Math.round(r.top))).size, b = len.getBoundingClientRect(), t = range.getBoundingClientRect();
+      const filled = getComputedStyle(document.querySelector(".mx-s > .sl"), "::before").content;
+      App.P.chain = []; App.refresh();
+      await new Promise(r => requestAnimationFrame(r));
+      return { text: len.textContent || "", lines, inside: t.left >= b.left - 0.5 && t.right <= b.right + 0.5, filled, empty: getComputedStyle(document.querySelector(".mx-s > .sl"), "::before").content };
+    });
+    assert.deepEqual([song.lines, song.inside, /^(none|normal)?$/.test(song.filled)], [1, true, true], "the song length stays on one line in its box, and a song with slots carries no hint, at " + width + "×" + height);
+    assert.match(song.empty, /PATTERN/, "an empty song says what goes into it");
+  }
+  await page.evaluate(was => { App.Workspace.focus(""); App.P.chain = was.chain; App.P.song = was.song; App.select(...was.sel); App.refresh(); }, look);
+  // A panel header's button keeps its text inside its frame: seven controls squeezed into the signal header until
+  // BENCH… and HOLD wrote over their own frame lines (1100 × 620) or touched them (from 1450 px up).
+  for (const [width, height] of [[1100, 620], [1280, 720], [1366, 768], [1600, 900], [1920, 1080], [2560, 1080]]) {
+    await page.setViewportSize({ width, height });
+    await page.waitForTimeout(60);
+    assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll("#app > section .hd .bt")].filter(b => b.getClientRects().length).flatMap(b => {
+      const box = b.getBoundingClientRect(), walk = document.createTreeWalker(b, NodeFilter.SHOW_TEXT), out = [];
+      for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+        const range = document.createRange(); range.selectNodeContents(n); const t = range.getBoundingClientRect();
+        if (t.width && (t.left < box.left + 2.5 || t.right > box.right - 2.5)) out.push((b.getAttribute("aria-label") || b.textContent).trim() + " " + (t.left - box.left - 1).toFixed(1) + "/" + (box.right - 1 - t.right).toFixed(1));
+      }
+      return out;
+    })), [], "every panel header's button keeps its text off its frame at " + width + "×" + height);
+  }
+  assert.deepEqual(await page.evaluate(() => {
+    const bad = [], colour = v => { const i = document.body.appendChild(document.createElement("i")); i.style.color = "var(" + v + ")"; const c = getComputedStyle(i).color; i.remove(); return c; };
+    const t1 = colour("--t1"), rd = colour("--rd");
+    for (const m of document.querySelectorAll("#app .md")) {
+      const name = m.querySelector(".md-t > span:first-child"), bright = name && getComputedStyle(name).color === t1;
+      if (name && bright !== !!m.querySelector(".pm:not(.df, .ro)")) bad.push(name.textContent + (bright ? " is lit with nothing changed" : " is dim with a value changed"));
+    }
+    const bar = document.querySelector("#fx .pm.ro .b i");
+    if (bar && getComputedStyle(bar).backgroundColor !== rd) bad.push("REDUCE's bar is not red");
+    return bad;
+  }), [], "a module's name is bright only for a changed value, and gain reduction is drawn red");
+  // In a dialog a switch's lamp stands before its name, as on the console, and a word standing in a row of fields
+  // (a count, a readout) sits on the controls' line (NO SLOTS, 0 LAYERS, 100% sat three pixels low). A small framed box
+  // says button, so a word or number that cannot be clicked has no frame (the cycle sequencer's steps and the groove's
+  // offsets had one), and every character shown is one the console's font holds (no glyph from a system font).
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await page.evaluate(() => {
+    const ranges = [...document.fonts].filter(f => /Plex/.test(f.family)).flatMap(f => f.unicodeRange.split(",").map(s => s.trim().replace(/^U\+/i, "").split("-").map(x => parseInt(x, 16))));
+    window.__inFont = ch => ranges.length > 0 && (ch.codePointAt(0) < 32 || ranges.some(([a, b]) => ch.codePointAt(0) >= a && ch.codePointAt(0) <= (b ?? a)));
+  });
+  const groove = await page.evaluate(() => JSON.stringify(App.P.groove));
+  for (const [label, opener, tab] of states) {
+    await close();
+    if (label === "groove") await page.evaluate(() => Object.assign(App.P.groove, { name: "CLIP B", slots: Array.from({ length: 16 }, (_, i) => i % 3 ? { off: (i % 5 - 2) / 10, v: 0.8 } : null) }));
+    await page.evaluate(code => { try { (0, eval)(code); } catch { /* opened above */ } }, opener);
+    await page.waitForTimeout(60);
+    if (tab) { await page.locator("dialog[open]").last().getByRole("button", { name: tab, exact: true }).click(); await page.waitForTimeout(60); }
+    const placed = await page.evaluate(() => {
+      const d = [...document.querySelectorAll("dialog[open]")].pop(), bad = [], shown = e => e.getClientRects().length > 0;
+      if (!d) return bad;
+      for (const e of d.querySelectorAll("*")) {
+        if (!shown(e) || e.matches("button, input, select, textarea, a, label, canvas, [role=button], [tabindex]") || e.closest("button, label, svg")) continue;
+        const s = getComputedStyle(e), b = e.getBoundingClientRect();
+        if (b.width < 200 && b.height < 48 && ["Top", "Right", "Bottom", "Left"].every(k => parseFloat(s["border" + k + "Width"]) > 0 && s["border" + k + "Style"] === "solid")
+          && [...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim())) bad.push("framed like a button: “" + e.textContent.trim().slice(0, 20) + "”");
+      }
+      const walk = document.createTreeWalker(d, NodeFilter.SHOW_TEXT);
+      for (let n = walk.nextNode(); n; n = walk.nextNode()) for (const ch of n.textContent + (d.dataset.st || "")) if (!window.__inFont(ch)) bad.push("a glyph the font lacks: " + ch);
+      for (const l of d.querySelectorAll("label:has(> input[type=checkbox])")) {
+        if (!shown(l)) continue;
+        const lamp = l.querySelector(":scope > input[type=checkbox]").getBoundingClientRect(), walk = document.createTreeWalker(l, NodeFilter.SHOW_TEXT);
+        for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+          const range = document.createRange(); range.selectNodeContents(n);
+          if (n.textContent.trim() && range.getBoundingClientRect().right <= lamp.left + 1) { bad.push("a name before its lamp: " + l.textContent.trim()); break; }
+        }
+      }
+      for (const row of d.querySelectorAll(".rack-row, .tool-fields, .arr-row, .pf-line, .ast-toolbar, .ast-inspect, .ast-subhead, .il-row, .il-wiring, .il-inspect")) {
+        const fields = [...row.children].filter(k => shown(k) && k.matches("button, select, input, label:has(input, select)")).map(k => (k.matches("label") ? k.querySelector("input, select") : k).getBoundingClientRect());
+        for (const k of row.querySelectorAll(":scope > :is(b, strong, small, output)")) {
+          if (!shown(k) || !k.textContent.trim() || !fields.length) continue;
+          const range = document.createRange(); range.selectNodeContents(k);
+          const t = range.getClientRects()[0], mid = (t.top + t.bottom) / 2;
+          const f = fields.reduce((a, c) => Math.abs((c.top + c.bottom) / 2 - mid) < Math.abs((a.top + a.bottom) / 2 - mid) ? c : a);
+          if (Math.abs(mid - (f.top + f.bottom) / 2) > 1.5 && f.bottom > t.top - 30 && f.top < t.bottom + 30) bad.push("“" + k.textContent.trim().slice(0, 20) + "” off the line by " + (mid - (f.top + f.bottom) / 2).toFixed(1) + " px");
+        }
+      }
+      return [...new Set(bad)];
+    });
+    assert.deepEqual(placed, [], label + ": lamps first, words on the line, no frame on what cannot be clicked, every glyph in the font");
+  }
+  await close();
+  await page.evaluate(was => Object.assign(App.P.groove, JSON.parse(was)), groove);
+  assert.equal(await page.evaluate(async () => {
+    try { await App.AudioDSP.warp(new AudioBuffer({ length: 64, sampleRate: 44100 }), 0.1); return "no refusal"; } catch (e) { return [...e.message].filter(ch => !window.__inFont(ch)).join(""); }
+  }), "", "a stretch out of range is refused in glyphs the font holds (1/8, not a fraction sign)");
+  // The audio studio says how its timeline is used in its strip, from the timeline itself, not in amber in its body.
+  await page.evaluate(() => App.AudioStudio.open());
+  const studio = page.locator("dialog[open]").last();
+  assert.equal(await studio.locator(".ast-status").textContent(), "", "the audio studio writes no usage hint into its body");
+  await studio.locator("canvas.ast-timeline").hover();
+  await page.waitForFunction(() => /DROP AUDIO ON A LANE/.test([...document.querySelectorAll("dialog[open]")].pop()?.dataset.st || ""), null, { timeout: 5000 });
+  await close();
+  // Audio to notes with no audio yet opens the studio and says what it needs in the console's capitals, as every status does.
+  await page.evaluate(() => App.AudioStudio.openTranscription());
+  const needs = (await page.locator("dialog[open] .ast-status").last().textContent()).trim();
+  assert.ok(/MELODY/.test(needs) && needs === needs.toUpperCase(), "audio to notes without audio asks for a melody in capitals: " + needs);
+  await close();
+  // Colour by meaning (green carries signal data, amber marks selection and playback): the selected pattern letter and
+  // the selected pad are amber, as a selected track, clip or note is; PLAY while playing and the playing song slot are
+  // amber; the slot the song starts from is outlined, so it stays apart from the slot playing; a sounding pad is ringed
+  // green, over its selection too. The playing states are drawn each frame while the transport runs: they are set here.
+  // A value in a panel header has its bar and no frame (a frame says button).
+  const held = await page.evaluate(() => ({ chain: [...App.P.chain], song: App.P.song, sel: [App.P.sel.t, App.P.sel.p],
+    design: App.P.tracks.map(t => t.syn.design), mode: App.P.tracks.map(t => t.smp.mode) }));
+  assert.deepEqual(await page.evaluate(async () => {
+    const colour = v => { const i = document.body.appendChild(document.createElement("i")); i.style.color = v; const c = getComputedStyle(i).color; i.remove(); return c; };
+    const am = colour("var(--am)"), t1 = colour("var(--t1)"), black = colour("#000"), bad = [], cs = e => getComputedStyle(e);
+    App.P.chain = [0, 1, 1, 2]; App.P.song = 1; App.select(App.P.tracks.findIndex(t => t.kind === "kit"), 1); App.refresh();
+    await new Promise(r => requestAnimationFrame(r));
+    const letter = document.querySelector(".mx-p.sel"), pad = document.querySelector(".pd.on"), other = document.querySelector(".pd:not(.on)");
+    const start = document.querySelector(".mx-s .sl.at"), now = [...document.querySelectorAll(".mx-s .sl")].find(s => s !== start && !s.classList.contains("e")), play = document.querySelector("#top .bt.ic");
+    if (cs(letter).backgroundColor !== am || cs(letter).color !== black) bad.push("the selected pattern letter is not amber");
+    letter.classList.add("cue");
+    if (getComputedStyle(letter.querySelector(".pm .v"), "::before").color !== black) bad.push("NEXT on the selected letter is not dark on its amber");
+    letter.classList.remove("cue");
+    if (cs(pad).backgroundColor !== am) bad.push("the selected pad is not amber");
+    if (!start || cs(start).backgroundColor === am || !cs(start).boxShadow.includes(am)) bad.push("the slot the song starts from is not outlined in amber");
+    now.classList.add("now"); play.classList.add("on"); pad.classList.add("hit"); other.classList.add("hit");
+    if (cs(now).backgroundColor !== am || cs(now).color !== black) bad.push("the playing slot is not amber");
+    if (cs(play).backgroundColor !== am) bad.push("PLAY while playing is not amber");
+    if (!cs(pad).boxShadow.includes(t1) || !cs(other).boxShadow.includes(t1)) bad.push("a sounding pad is not ringed green");
+    start.classList.add("now");
+    if (cs(start).backgroundColor !== am || !cs(start).boxShadow.includes(black)) bad.push("the start slot playing is not filled and ringed");
+    now.classList.remove("now"); start.classList.remove("now"); play.classList.remove("on"); pad.classList.remove("hit"); other.classList.remove("hit");
+    App.select(App.P.tracks.findIndex(t => t.kind === "syn"), 0); App.refresh();
+    await new Promise(r => requestAnimationFrame(r));
+    for (const v of document.querySelectorAll(":is(#ed, #dv) .hd .pm")) {
+      if (!v.getClientRects().length) continue;
+      const s = cs(v), name = v.querySelector(".l")?.textContent || "a value";
+      if (["Top", "Right", "Bottom", "Left"].some(k => parseFloat(s["border" + k + "Width"]) > 0)) bad.push(name + " in a panel header has a frame");
+      if (!v.querySelector(".b")?.getClientRects().length) bad.push(name + " in a panel header has no bar");
+    }
+    const walk = document.createTreeWalker(document.getElementById("app"), NodeFilter.SHOW_TEXT);
+    for (let n = walk.nextNode(); n; n = walk.nextNode()) for (const ch of n.textContent) if (!window.__inFont(ch)) bad.push("a glyph the font lacks: " + ch);
+    return [...new Set(bad)];
+  }), [], "selection and playback are amber, a sounding pad green, a header's value unframed");
+  // A module's cells are the panel's ground up to the hairlines: a button or an overview in a cell does not stand on a
+  // slab of line colour (IR…, the patch graph's and the key map's summaries). Expanded, names and labels grow with their
+  // values as far as the cells allow, every one whole in its cell. A queued pattern says NEXT in its length's place
+  // (beside the letter NEXT ran out of the cell). Nothing scrolls.
+  await page.evaluate(() => { for (const t of App.P.tracks) { if (t.kind === "syn") t.syn.design = 1; if (t.kind === "smp") t.smp.mode = 3; } App.refresh(); });
+  for (const [width, height] of [[1100, 620], [1280, 720], [1366, 768], [1600, 900], [1920, 1080], [2560, 1080]]) {
+    await page.setViewportSize({ width, height });
+    assert.deepEqual(await page.evaluate(async () => {
+      const wait = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))), bad = [], px = e => parseFloat(getComputedStyle(e).fontSize);
+      const whole = e => { const r = document.createRange(); r.selectNodeContents(e); const t = r.getBoundingClientRect(), b = e.closest(".pm, .pd, .md-t, .mx-p").getBoundingClientRect(); return !t.width || t.left >= b.left - 0.5 && t.right <= b.right + 0.5 && t.top >= b.top - 0.5 && t.bottom <= b.bottom + 0.5; };
+      for (const kind of ["syn", "kit", "smp"]) {
+        App.select(App.P.tracks.findIndex(t => t.kind === kind), 0); App.refresh();
+        for (const view of ["", "dv", "fx"]) {
+          App.Workspace.focus(view); await wait();
+          const de = document.documentElement;
+          if (de.scrollWidth > de.clientWidth || de.scrollHeight > de.clientHeight) bad.push("the page scrolls");
+          for (const g of document.querySelectorAll("#dv .md-g, #fx .md-g")) {
+            if (!g.getClientRects().length) continue;
+            const r = g.getBoundingClientRect(), cells = [...g.children].filter(k => k.getClientRects().length), name = g.parentElement.querySelector(".md-t > span").textContent;
+            if (cells.some(k => !/^rgb\(/.test(getComputedStyle(k).backgroundColor))) bad.push(name + ": a cell without the panel's ground");
+            const boxes = cells.map(k => k.getBoundingClientRect());
+            for (let i = 1; i < 16; i++) for (let j = 1; j < 9; j++) {
+              const x = r.left + r.width * i / 16, y = r.top + r.height * j / 9;
+              if (document.elementFromPoint(x, y) === g && !boxes.some(k => x >= k.left - 1.5 && x <= k.right + 1.5 && y >= k.top - 1.5 && y <= k.bottom + 1.5)) { bad.push(name + ": line colour inside a cell"); i = j = 99; }
+            }
+          }
+          if (!view) continue;
+          for (const pm of document.querySelectorAll(`#${view} .md .pm`)) {
+            const l = pm.querySelector(".l"), v = pm.querySelector(".v");
+            if (!l || !v || !pm.getClientRects().length || !l.getClientRects().length) continue;
+            if (px(v) / px(l) > 1.6) bad.push(view + ": " + l.textContent + " stays " + px(l) + " px under a value of " + px(v));
+            for (const t of [l, v]) if (!whole(t)) bad.push(view + " " + kind + ": " + t.textContent + " leaves its cell");
+          }
+          for (const t of document.querySelectorAll(`#${view} :is(.md-t > span:first-child, .pd span, .pd i)`)) if (t.getClientRects().length && !whole(t)) bad.push(view + " " + kind + ": " + t.textContent + " leaves its cell");
+        }
+      }
+      App.Workspace.focus(""); await wait();
+      const p = document.querySelectorAll(".mx-p")[2], b = p.querySelector("b"), range = document.createRange();
+      p.classList.add("cue"); range.selectNodeContents(b);
+      const lines = new Set([...range.getClientRects()].map(q => Math.round(q.top))).size, next = getComputedStyle(p.querySelector(".pm .v"), "::before").content;
+      if (lines !== 1 || !whole(b)) bad.push("a queued pattern's letter leaves its cell");
+      if (!/NEXT/.test(next)) bad.push("a queued pattern does not say NEXT");
+      p.classList.remove("cue");
+      return [...new Set(bad)];
+    }), [], "module cells on the panel's ground, expanded labels in proportion and whole, a queued letter in its cell, at " + width + "×" + height);
+  }
+  await page.evaluate(was => {
+    App.P.tracks.forEach((t, i) => { t.syn.design = was.design[i]; t.smp.mode = was.mode[i]; });
+    App.Workspace.focus(""); App.P.chain = was.chain; App.P.song = was.song; App.select(...was.sel); App.refresh();
+  }, held);
+  // The console's font in its canvases. A canvas keeps the glyphs it drew, and the weight the dialogs' canvases write in
+  // was asked for only by the first of them, so the arrangement, the audio timeline and the key map came out in a system
+  // font. With the font held back (a slow link, a dialog opened at once), every canvas that wrote before it came writes
+  // again once it has; the EQ and the key map write in the console's font (the EQ at the console's scale), no system one.
+  const slow = await page.context().browser().newContext({ viewport: { width: 1366, height: 768 } });
+  try {
+    await slow.addInitScript(() => {
+      // Whether the face a font writes Latin in has come: WebKit's fonts.check counts a face still on its way as present.
+      const fontIn = window.__fontIn = font => {
+        if (!/IBM Plex Mono/.test(font)) return document.fonts.check(font);
+        const weight = (/(?:^|\s)([1-9]00|bold)\s/.exec(font) || [, "400"])[1], same = w => String(w).replace("normal", "400").replace("bold", "700") === weight.replace("bold", "700");
+        const faces = [...document.fonts].filter(f => /IBM Plex Mono/.test(f.family) && same(f.weight) && /^U\+0+-/i.test(f.unicodeRange.trim()));
+        return faces.length > 0 && faces.every(f => f.status === "loaded");
+      };
+      const seen = window.__lettered = new Map(), fill = CanvasRenderingContext2D.prototype.fillText;
+      CanvasRenderingContext2D.prototype.fillText = function (...a) {
+        const s = seen.get(this.canvas) || { early: false };
+        s.font = this.font; s.ok = fontIn(this.font); s.early ||= !s.ok; seen.set(this.canvas, s);
+        return fill.apply(this, a);
+      };
+    });
+    for (const [label, opener] of [["audio studio", "App.AudioStudio.open()"], ["arrangement", "App.Song.open()"], ["track eq", "App.ParametricEQ.open(0)"],
+      ["key map", "{const i=App.P.tracks.findIndex(t=>t.kind==='smp');App.select(i,0);App.SamplerLab.zones(i);}"]]) {
+      const late = await slow.newPage();
+      let send; const fonts = new Promise(r => (send = r));
+      await late.route(/\.woff2(\?.*)?$/, async route => { await fonts; await route.fallback(); });
+      await late.goto(page.url(), { waitUntil: "domcontentloaded" });
+      await late.waitForFunction(() => window.App?.P && document.querySelector("#ed canvas"), null, { timeout: 45000 });
+      await late.evaluate(code => (0, eval)(code), opener);
+      await late.waitForTimeout(150);
+      assert.ok(await late.evaluate(() => [...window.__lettered].some(([c, s]) => c.closest("dialog[open]") && s.early)), label + ": its canvas wrote while the font was held back");
+      send();
+      await late.waitForFunction(() => window.__fontIn('10px "IBM Plex Mono"') && window.__fontIn('500 10px "IBM Plex Mono"'), null, { timeout: 15000 });
+      await late.waitForTimeout(250);
+      assert.deepEqual(await late.evaluate(() => [...window.__lettered].filter(([c]) => c.isConnected && c.getClientRects().length).flatMap(([c, s]) => {
+        const name = (c.closest("dialog") ? "dialog " : "console ") + (c.getAttribute("class") || c.parentElement.className), out = [];
+        if (!s.ok) out.push(name + " kept the glyphs it drew before the font came: " + s.font);
+        if (c.closest("dialog") && !/IBM Plex Mono/.test(s.font)) out.push(name + " writes in a system font: " + s.font);
+        if (c.closest(".eq-dialog") && parseFloat(s.font.match(/(\d+(\.\d+)?)px/)[1]) !== Math.max(9, Math.round(App.rem))) out.push(name + " writes at a size of its own: " + s.font);
+        return out;
+      })), [], label + ": every canvas writes in the console's font once it has come");
+      await late.close();
+    }
+  } finally { await slow.close(); }
+  await page.setViewportSize({ width: 1600, height: 900 });
   console.log("Console rules held in " + audited + " dialog states at three sizes · the editor beside a selection at six · paging, status strip and command window");
 };

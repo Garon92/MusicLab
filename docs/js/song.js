@@ -57,7 +57,7 @@
     const dpr=window.devicePixelRatio||1;canvas.width=width*dpr;canvas.height=height*dpr;ctx.scale(dpr,dpr);
     const margin=83,span=width-margin-3,rh=height/13, x=s=>margin+span*s/end;
     const rect=(a,b,y,h,color)=>{ctx.fillStyle=color;ctx.fillRect(x(a),y,Math.max(1,x(b)-x(a)-1),h);};
-    ctx.clearRect(0,0,width,height);ctx.font="10px 'IBM Plex Mono', monospace";ctx.textBaseline="middle";
+    ctx.clearRect(0,0,width,height);ctx.font="10px 'IBM Plex Mono', monospace";App.lettering?.(ctx,()=>chart(canvas,P,first,last,onPick,onMove));ctx.textBaseline="middle";
     const line=(r,text)=>{ctx.fillStyle=App.C.t2;ctx.fillText(text,2,(r+.5)*rh,margin-4);ctx.fillStyle=App.C.ln2;ctx.fillRect(margin,(r+1)*rh-1,span,1);};
     line(0,"BARS");line(1,"SECTIONS");line(2,"CHORDS");P.tracks.forEach((t,i)=>line(i+3,t.name));line(11,"LAUNCHES");line(12,"TEMPO / METER");
     for(const s of P.arrangement.sections){const a=slots[s.first],b=slots[s.first+s.count-1];if(!a||!b)continue;rect(a.from,b.end,rh+1,rh-2,App.C.ln2);ctx.fillStyle=App.C.t1;ctx.fillText(s.name,x(a.from)+2,rh*1.5,Math.max(1,x(b.end)-x(a.from)-4));}
@@ -200,7 +200,8 @@
       for(const b of tabs)b.setAttribute("aria-pressed",String(b.dataset.section===tab));
       const slots=ranges(D), end=slots.at(-1)?.end||0, n=D.chain.length, selection=n?last-first+1:0;
       const secs=Math.round(C.time(D,end));
-      summary.textContent=n+" / 32 slots · "+C.position(D,end).bar+" bars · "+Math.floor(secs/60)+":"+String(secs%60).padStart(2,"0");save.disabled=!dirty;save.dataset.why=dirty?"":"NOTHING CHANGED YET · EDIT THE SONG ABOVE FIRST";
+      const reach=C.position(D,end),bars=reach.bar+Number(reach.inside>0); // a bar begun counts, as under the song row
+      summary.textContent=n+" / 32 slots · "+bars+(bars===1?" bar":" bars")+" · "+Math.floor(secs/60)+":"+String(secs%60).padStart(2,"0");save.disabled=!dirty;save.dataset.why=dirty?"":"NOTHING CHANGED YET · EDIT THE SONG ABOVE FIRST";
       center.replaceChildren();center.classList.remove("song-envelope-controls");
       if(tab==="song"){
         grid.replaceChildren();

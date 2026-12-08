@@ -9,6 +9,23 @@
   const DELAY_BEATS = [0.125, 1 / 6, 0.25, 1 / 3, 0.375, 0.5, 2 / 3, 0.75, 1, 2];
   const LFO_UNITS = [8, 4, 2, 1, 2, 1, 0.5, 0.25]; // first four in bars, rest in beats
 
+  // The time on the context clock that is heard now. What the graph renders reaches the speakers a moment later (the
+  // output's buffers, a wireless link), so a place drawn at currentTime runs ahead of the music by that much. The output
+  // timestamp carried to the present says it where the browser fills it in; one that puts the output less than a render
+  // quantum behind the clock describes the render, not the output (Firefox and WebKit give such), and the latencies the
+  // context reports say it instead. Never ahead of currentTime, never below 0. App.heard(at): heard when the clock read at.
+  App.heard = (at) => {
+    const ctx = App.E?.ctx;
+    if (!ctx) return 0;
+    const now = ctx.currentTime, o = ctx.getOutputTimestamp?.();
+    let lag = (ctx.outputLatency || 0) + (ctx.baseLatency || 0);
+    if (o?.performanceTime > 0) {
+      const late = now - o.contextTime - (performance.now() - o.performanceTime) / 1000;
+      if (late >= 128 / ctx.sampleRate && late < 1) lag = late;
+    }
+    return clamp((at ?? now) - Math.max(0, lag), 0, now);
+  };
+
   // The recorder says which frame its first sample is, so a take can be cut to the beat. It works that out again on
   // every block (the frame now, less what it has taken): the first block of the first processor on a page reads
   // frame 0 in WebKit and one block early in Chromium, whatever the time really is, and every later block is right.

@@ -91,6 +91,10 @@ module.exports = async function android(reference) {
     await page.evaluate(() => App.Kids.enter());
     await page.waitForFunction(() => App.Kids.active && document.body.classList.contains("band-open"));
     assert.deepEqual((await calls("setMode")).at(-1), ["setMode", "kids"]);
+    assert.equal(await page.evaluate(() => App.Kids.dispatch("share")), null, "an empty song shares no link");
+    assert.match(await page.locator("#kids-root").innerText(), /Písnička je zatím prázdná/, "the shelf says why");
+    assert.equal(await page.evaluate(() => App.Kids.back()), true, "and back closes the shelf it opened to say so");
+    await page.evaluate(() => App.Kids.dispatch("note", 0, 0));
     const link = await page.evaluate(async () => { navigator.clipboard.writeText = async () => {}; return (await App.Kids.dispatch("share")).link; });
     assert.match(link, /^https:\/\/garon92\.github\.io\/MusicLab\/#sB[\w-]+$/);
 

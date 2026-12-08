@@ -41,7 +41,7 @@
     send([0x80+c-1,pitch,0],stamp(ctx,time+duration));
   }
   function record(ti,key,value) {
-    const pos=App.recArm && App.Seq.playing && App.Seq.now(ti);
+    const pos=App.recArm && App.Seq.playing && App.Seq.now(ti, App.heard());
     if (!pos) return;
     const n=pos.n || App.Live.length(App.P,ti,pos.pat), s=App.clamp(Math.floor(pos.step),0,n-1);
     const bank=App.P.tracks[ti].automation[pos.pat];

@@ -82,7 +82,7 @@
   }
   function tap(v=.8,time,source="keys") {
     if(!taps || taps.source!==source || taps.hits.length>=4096)return;
-    const P=App.P,c=App.Seq.frame(),sd=c?.sd ?? 15/P.bpm,now=time ?? App.E?.ctx.currentTime ?? performance.now()/1000;
+    const P=App.P,now=time ?? (App.E ? App.heard() : performance.now()/1000),c=App.Seq.frame(now),sd=c?.sd ?? 15/P.bpm; // a tap is timed by what was heard
     if(taps.start==null)taps.start=now;
     let s,off;
     if(c) {

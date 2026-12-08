@@ -116,7 +116,7 @@
           n.id==="out" ? "WHAT ARRIVES HERE IS THE SOUND OF THE INSTRUMENT"
             : (live.has(n.id) ? "" : "NO CABLE PATH TO OUTPUT: NO EFFECT YET · ")+L.moduleTypes[n.type].toUpperCase()+" = "+does[n.type]+" · CLICK = EDIT BELOW · DRAG = MOVE · RIGHT-CLICK = CABLE OR REMOVE");
         if(n.id!=="out"){
-          b.setAttribute("aria-label","Select module "+n.id);b.classList.toggle("on",selected===n.id);b.classList.toggle("idle",!live.has(n.id));
+          b.setAttribute("aria-label","Select module "+n.id);b.classList.toggle("on",selected===n.id);b.setAttribute("aria-pressed",String(selected===n.id));b.classList.toggle("idle",!live.has(n.id));
           b.oncontextmenu=e=>{
             e.preventDefault();
             const direct={from:n.id,to:"out",port:"audio",amount:1},no=refusal(direct);

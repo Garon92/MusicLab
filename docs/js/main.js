@@ -5,6 +5,18 @@
   let session = 0;
   const clone = (x) => JSON.parse(JSON.stringify(x));
   const clock = () => { const d = new Date(); return pad2(d.getHours()) + pad2(d.getMinutes()) + pad2(d.getSeconds()); };
+  // A canvas keeps the glyphs it drew: text written before the console's font had come stayed in a system font. A canvas
+  // that writes says how it draws, after setting its font; if that font is not in yet, it draws again once it is. WebKit
+  // counts a face still on its way as present, so while the page fetches fonts the canvas also waits for them all.
+  const lettering = new Map();
+  App.lettering = (ctx, draw) => {
+    const fonts = document.fonts;
+    if (!fonts || (fonts.status === "loaded" && fonts.check(ctx.font))) return;
+    const cv = ctx.canvas, asked = lettering.has(cv);
+    lettering.set(cv, draw); // the latest way to draw it
+    const settle = () => requestAnimationFrame(() => { const again = lettering.get(cv); lettering.delete(cv); if (again && cv.isConnected) again(); });
+    if (!asked) Promise.all([fonts.load(ctx.font), fonts.ready]).then(settle, settle);
+  };
 
   function theme() {
     const s = getComputedStyle(document.documentElement), v = (n) => s.getPropertyValue(n).trim();
@@ -114,7 +126,7 @@
     // Launched clips and a take do not follow the selection: say what plays and how to get the pattern back.
     if (cp && Seq.playing && App.P.performance.source !== "arrangement")
       UI.msg((App.P.performance.source === "take" ? "THE RECORDED TAKE" : "THE LAUNCHED CLIPS") + " KEEP PLAYING · CLICK " + (App.P.performance.source === "take" ? "TAKE" : "LIVE") + " IN THE SONG ROW TO PLAY PATTERN " + App.PATS[p]);
-    App.Mx.sync(); App.Ed.sync(); App.Top.pos(Seq.pos);
+    App.Mx.sync(); App.Ed.sync(); App.Top.pos(Seq.frame(App.heard()));
     if (ct) { App.Dv.build(); App.Sg.source(); }
     App.lamps();
   };
@@ -328,6 +340,7 @@
     a.href = url; a.download = name.replace(/[\\/:*?"<>|]/g, "-");
     document.body.append(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 30000);
+    return a.download;
   };
   App.download = download;
   /* A link to pass on: the system's share sheet where the browser has one, else the clipboard, else the caller shows the
@@ -340,7 +353,7 @@
     }
     try { await navigator.clipboard.writeText(url); return "copied"; } catch { return "shown"; }
   };
-  App.saveTake = () => { if (App.take) { download(App.wav(App.take), App.P.name + " TAKE " + clock() + ".wav"); App.takeKept = true; UI.msg("TAKE SAVED AS WAV"); } };
+  App.saveTake = () => { if (App.take) { const file = download(App.wav(App.take), App.P.name + " TAKE " + clock() + ".wav"); App.takeKept = true; UI.msg("TAKE SAVED · " + file); } };
   App.swapTake = () => { if (!App.takeBefore) return; [App.take, App.takeBefore] = [App.takeBefore, App.take]; App.takeKept = false; App.Top.sync(); UI.msg("THE TAKE BEFORE IS BACK · RIGHT-CLICK AGAIN SWAPS THEM"); };
   App.dropTake = (tg) => {
     if (!App.take) return;
@@ -466,8 +479,8 @@
   }
   async function saveProject() {
     const name = App.P.name, {blob,count} = await projectBlob(App.P);
-    download(blob,name + ".musiclab.json");
-    UI.msg("PROJECT SAVED · " + count + " SAMPLE" + (count === 1 ? "" : "S") + " INCLUDED");
+    const file = download(blob,name + ".musiclab.json");
+    UI.msg("PROJECT SAVED · " + file + " · " + count + " SAMPLE" + (count === 1 ? "" : "S") + " INCLUDED");
   }
   async function fromBase64(text, type) {
     const parts = [];
@@ -670,18 +683,22 @@
         const what = src === "live" ? "LAUNCHED CLIPS · " + P.performance.bars + (P.performance.bars === 1 ? " BAR" : " BARS") : src === "take" ? "RECORDED TAKE" : song ? "SONG · " + P.chain.length + (P.chain.length === 1 ? " SLOT" : " SLOTS") : "PATTERN " + App.PATS[P.sel.p];
         const empty = src === "arrangement" && !bank.some(p => P.tracks.some(t => t.clips[p].length)) && !(v !== "mid" && App.AudioStudio.durationSteps(P));
         if (empty) { UI.msg("NOTHING TO EXPORT · " + (song ? "THE SONG'S PATTERNS ARE" : "PATTERN " + App.PATS[P.sel.p] + " IS") + " EMPTY"); return; }
-        if (v === "mid") { download(Seq.midi(),name + ".mid"); UI.msg("MIDI EXPORTED · " + what); return; }
+        if (v === "mid") {
+          // Each export says the file it wrote and how long it is: here the bars and seconds the file spans.
+          const steps = Seq.projectSteps(P), at = App.Conductor.position(P, steps), bars = at.bar + Number(at.inside > 0), span = bars + (bars === 1 ? " BAR" : " BARS");
+          UI.msg("MIDI EXPORTED · " + download(Seq.midi(), name + ".mid") + " · " + (what.endsWith(span) ? what : what + " · " + span) + " · " + App.Conductor.time(P, steps).toFixed(1) + " S");
+          return;
+        }
         UI.msg("RENDERING " + what);
         if (v === "loop") {
           const L = await Seq.bounceLoop();
-          download(L.blob, name + " loop.wav");
-          UI.msg("LOOP EXPORTED · " + what + " · " + L.duration.toFixed(3) + " S EXACT" + (L.folded > 0.05 ? " · " + L.folded.toFixed(1) + " S OF TAIL LAID OVER THE START" : "") + (L.trim < -0.05 ? " · LEVEL " + L.trim.toFixed(1) + " DB TO FIT" : "") + " · 24 BIT " + L.sampleRate/1000 + " KHZ");
+          const file = download(L.blob, name + " loop.wav");
+          UI.msg("LOOP EXPORTED · " + file + " · " + what + " · " + L.duration.toFixed(3) + " S EXACT" + (L.folded > 0.05 ? " · " + L.folded.toFixed(1) + " S OF TAIL LAID OVER THE START" : "") + (L.trim < -0.05 ? " · LEVEL " + L.trim.toFixed(1) + " DB TO FIT" : "") + " · 24 BIT " + L.sampleRate/1000 + " KHZ");
           return;
         }
-        const {blob,duration,sampleRate} = await Seq.bounceWav();
-        const music = src === "live" ? 0 : App.Conductor.time(P, Seq.rangeSteps());
-        download(blob,name + ".wav");
-        UI.msg("WAV EXPORTED · " + what + " · " + (music && duration > music + 0.05 ? music.toFixed(1) + " S + " + (duration - music).toFixed(1) + " S TAIL" : duration.toFixed(1) + " S") + " · 24 BIT " + sampleRate/1000 + " KHZ");
+        const {blob,duration,music,sampleRate} = await Seq.bounceWav();
+        const file = download(blob,name + ".wav");
+        UI.msg("WAV EXPORTED · " + file + " · " + what + " · " + (music && duration > music + 0.05 ? music.toFixed(1) + " S + " + (duration - music).toFixed(1) + " S TAIL" : duration.toFixed(1) + " S") + " · 24 BIT " + sampleRate/1000 + " KHZ");
       }
     } catch (e) { UI.msg(e.message || "FILE OPERATION FAILED"); }
   };
@@ -698,7 +715,7 @@
     return i < 0 ? null : clamp(12 * (octave + 1) + i, 0, 127);
   };
   const recNote = (ti, note, vel) => {
-    const c = App.recArm && Seq.playing ? Seq.now(ti) : null;
+    const c = App.recArm && Seq.playing ? Seq.now(ti, App.heard()) : null; // the step heard when the key went down
     if (!c) return null;
     const P = App.P, n = c.n || App.Live.length(P,ti,c.pat), near = Math.round(c.step), s = near % n, clip = P.tracks[ti].clips[c.pat];
     for (let i = clip.length - 1; i >= 0; i--) if (clip[i].n === note && clip[i].s === s) clip.splice(i, 1);
@@ -801,7 +818,7 @@
     // and would otherwise take the key and open it again; ENTER still presses a focused button.
     const onButton = e.target.closest?.("button");
     if (e.code === "Space" && onButton && !(e.ctrlKey || e.metaKey || e.altKey)) onButton.blur();
-    else if (e.target.closest?.("button,[role=slider],[role=switch]") && ["Enter"," "].includes(e.key)) return;
+    else if (e.target.closest?.("button,[role=slider],[role=switch]") && e.key === "Enter") return; // a focused value leaves SPACE to the transport too
     // Notes shown as selected answer the editor's keys wherever the focus is (Delete, arrows, Ctrl/Cmd A and D, Escape).
     if (!e.target.closest?.("#ed") && App.Ed.keys(e)) return;
     if (e.ctrlKey || e.metaKey) {
@@ -855,8 +872,8 @@
   const readout = document.querySelector(".st-s");
   function frame(ts) {
     requestAnimationFrame(frame);
-    const c = Seq.frame();
-    if(App.Kids?.active){App.Kids.frame(c,ts);return;}
+    if(App.Kids?.active){App.Kids.frame(Seq.frame(App.heard()),ts);return;} // the band too draws the place heard
+    const c = Seq.frame(App.heard()); // the console draws the place that is heard, not the one the clock has rendered
     App.Top.pos(c); App.Top.frame(); App.Mx.frame(c); App.Ed.frame(c); App.Fx.frame(); App.Sg.frame();
     if (ts - sysT < 500) return;
     sysT = ts;
@@ -885,7 +902,12 @@
     App.tidySamples(stored ? [stored, lastReset()] : null).then((n) => { if (n) UI.msg("STORAGE · " + n + " UNUSED SAMPLE" + (n === 1 ? "" : "S") + " CLEARED"); }).catch(() => {});
     const relayout = () => { theme(); App.Mx.draw(); App.Ed.draw(); App.Dv.paint(); App.Sg.resize(); };
     window.addEventListener("resize", relayout);
-    if (document.fonts && document.fonts.ready) document.fonts.ready.then(relayout);
+    // The panels draw again whenever a font arrives; the weight the dialogs' canvases write in, which no page text asks
+    // for, is fetched at once rather than by the first canvas that writes.
+    if (document.fonts) {
+      document.fonts.ready.then(relayout); document.fonts.addEventListener("loadingdone", relayout);
+      for (const weight of [400, 500]) document.fonts.load(weight + " 1em " + App.FONT).catch(() => {});
+    }
     window.addEventListener("pointerdown", () => App.audio(), true);
     window.addEventListener("pagehide", () => App.flush());
     document.addEventListener("visibilitychange", () => { if (document.hidden) { releaseAll(); App.flush(); } });

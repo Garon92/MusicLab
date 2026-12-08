@@ -33,7 +33,7 @@
     if (!active || !graph.clientWidth || !graph.clientHeight) return;
     const d = UI.fit(graph), ctx = graph.getContext("2d"), w = graph.clientWidth, height = graph.clientHeight;
     ctx.setTransform(d,0,0,d,0,0);
-    ctx.font = Math.max(9, Math.round(App.rem)) + "px " + App.FONT;
+    ctx.font = Math.max(9, Math.round(App.rem)) + "px " + App.FONT; App.lettering?.(ctx, draw);
     // The margin holds the widest label of the axis, sign included.
     const {start, end} = range(), left = Math.ceil(Math.max(...[0, .25, .5, .75, 1].map(v => ctx.measureText(valueText(v)).width))) + 12, right = w - 7, top = 10, bottom = height - 18;
     if (end <= start || right <= left || bottom <= top) return;
@@ -302,7 +302,7 @@
   }
   function frame(c) {
     if (!active || !geometry) return;
-    const step = c && c.pat === App.P.sel.p ? c.step + clamp((App.E.ctx.currentTime - c.t) / c.span,0,1) : -1;
+    const step = c && c.pat === App.P.sel.p ? c.step + clamp((App.heard() - c.t) / c.span,0,1) : -1;
     playhead.hidden = step < geometry.start || step >= geometry.end;
     if (!playhead.hidden) playhead.style.left = geometry.x(step) + "px";
   }

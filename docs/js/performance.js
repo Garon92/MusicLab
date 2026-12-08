@@ -156,16 +156,27 @@
       const grid=h("div.pf-grid",{"aria-label":"Live clip launcher"}),cells=[];
       grid.append(h("span",{text:"SCENE"}));
       const indices=Array.from({length:8},(_,i)=>i);
-      for (const p of indices) grid.append(btn(App.PATS[p],"Launch this column on all tracks",()=>launch(indices,p)));
+      for (const p of indices) { const b=btn(App.PATS[p],"LAUNCH COLUMN "+App.PATS[p]+" ON EVERY TRACK",()=>launch(indices,p)); b.setAttribute("aria-label","Launch column "+App.PATS[p]+" on every track"); grid.append(b); }
       grid.append(h("span"));
       for (const t of indices) {
         grid.append(h("span.pf-track",{text:App.pad2(t+1)+" "+P.tracks[t].name}));
         for (const p of indices) {
-          const b=btn(App.PATS[p],"Launch clip · Shift-click selects its loop length",e=>{
-            focusT=t; focusP=p; loop.value=S.loops[t][p]; target.textContent=App.pad2(t+1)+"/"+App.PATS[p];
+          // The clip the loop field sets. A finger has no SHIFT: the clip's menu chooses it too, and the keyboard goes on to the field.
+          const aim=()=>{focusT=t; focusP=p; loop.value=S.loops[t][p]; target.textContent=App.pad2(t+1)+"/"+App.PATS[p];};
+          const b=btn(App.PATS[p],"LAUNCH CLIP · SHIFT-CLICK = SET ITS LOOP LENGTH · RIGHT-CLICK = MENU",e=>{
+            aim();
             if (!e.shiftKey) launch([t],p);
+            else App.Workspace.tell(node,"LOOP · STEPS NOW SETS "+App.pad2(t+1)+"/"+App.PATS[p]+" · NOTHING LAUNCHED");
             sync();
           });
+          b.oncontextmenu=()=>App.UI.menu(b,[
+            {label:"Launch",value:"launch",tip:"LAUNCH "+App.pad2(t+1)+"/"+App.PATS[p]+" ON ITS TRACK"+(App.Seq.playing?" AT THE NEXT "+(quantSteps(P)===1?"STEP":quantSteps(P).toUpperCase()):"")},
+            {label:"Set its loop length",value:"loop",key:"SHIFT-CLICK",tip:"LOOP · STEPS BELOW SETS THIS CLIP · NOTHING IS LAUNCHED"}],v=>{
+            aim(); sync();
+            if(v==="launch"){launch([t],p);return;}
+            App.Workspace.tell(node,"LOOP · STEPS NOW SETS "+App.pad2(t+1)+"/"+App.PATS[p]+" · NOTHING LAUNCHED");
+            if(!App.UI.touch)loop.focus({preventScroll:true}); // the keyboard goes on to the field; a finger's keyboard stays down
+          },{label:"Clip "+App.pad2(t+1)+"/"+App.PATS[p]});
           b.setAttribute("aria-label","Launch track "+(t+1)+" clip "+App.PATS[p]);
           b.classList.toggle("pf-filled",!!P.tracks[t].clips[p].length);
           cells.push({b,t,p}); grid.append(b);
@@ -175,7 +186,7 @@
       const quant=select("Launch quantization",[["step","1 step"],["beat","1 beat"],["bar","1 bar"]],S.quant,v=>{S.quant=v;App.commit();});
       const loop=num("Clip loop · steps",0,256,S.loops[focusT][focusP]);
       loop.dataset.tip="THIS CLIP TURNS ROUND AFTER SO MANY STEPS · 0 = AS LONG AS ITS PATTERN · ALSO SHOWN IN THE EDITOR'S HEADER";loop.dataset.reset=0;
-      const target=h("b",{text:App.pad2(focusT+1)+"/"+App.PATS[focusP],tip:"THE CLIP THE LOOP FIELD SETS · SHIFT-CLICK A CLIP IN THE GRID TO CHOOSE IT WITHOUT LAUNCHING IT"});
+      const target=h("b",{text:App.pad2(focusT+1)+"/"+App.PATS[focusP],tip:"THE CLIP THE LOOP FIELD SETS · SHIFT-CLICK A CLIP IN THE GRID, OR SET ITS LOOP LENGTH IN ITS MENU, TO CHOOSE IT WITHOUT LAUNCHING IT"});
       loop.onchange=()=>{S.loops[focusT][focusP]=int(loop.valueAsNumber,0,256,0);loop.value=S.loops[focusT][focusP];App.commit();App.Ed.sync();App.Mx.sync();};
       const bars=num("Live export · bars",1,64,S.bars);
       bars.dataset.tip="HOW MANY BARS OF THE LAUNCHED CLIPS FILE › EXPORT AUDIO RENDERS WHILE A SESSION RUNS";bars.dataset.reset=4;
@@ -189,7 +200,7 @@
         if(App.Seq.playing)App.playToggle();sync();said.textContent="ALL TRACKS STOPPED · PLAY IS THE PATTERN OR THE SONG AGAIN";
       });
       function sync() {
-        const frame=App.Seq.frame();
+        const frame=App.Seq.frame(App.heard());
         if(mode.value!==S.source)mode.value=S.source;
         for (const {b,t,p} of cells) {
           b.classList.toggle("pf-playing",!!(S.source==="live" && frame?.lanes?.[t]?.p===p));

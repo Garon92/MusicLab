@@ -174,7 +174,7 @@
       const active=()=>App.P===P && dlg.open && token===job;
       try {
         const found=await analyze(buffer,offset+from,offset+to,active);if(!active())return;
-        notes=found;dirty=false;status=notes.length?"":"No stable notes in this range. Try a solo voice or single-note instrument.";renderRows();
+        notes=found;dirty=false;status=notes.length?"":"NO STABLE NOTES IN THIS RANGE · TRY A SOLO VOICE OR A SINGLE-NOTE INSTRUMENT";renderRows();
       }catch(e){if(active())status=e.message||"Audio analysis failed.";}
       finally{if(active()){busy=false;sync();}}
     }

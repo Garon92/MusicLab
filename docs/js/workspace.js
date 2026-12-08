@@ -198,6 +198,16 @@
       if (t !== main) t.blur?.(); // a field being typed in commits before the action reads it
       main.click();
     });
+    // Tab stays in the dialog: past its last control it comes round to the first, and SHIFT TAB the other way, rather
+    // than leaving for the browser's own bar. (Option Tab is WebKit's Tab to every control.)
+    node.addEventListener("keydown", (e) => {
+      if (e.key !== "Tab" || e.defaultPrevented || e.ctrlKey || e.metaKey) return;
+      const all = [...node.querySelectorAll("button, input, select, textarea, [tabindex]")].filter((el) => el.tabIndex >= 0 && !el.disabled && el.type !== "hidden" && el.getClientRects().length && getComputedStyle(el).visibility !== "hidden");
+      const at = document.activeElement, end = e.shiftKey ? all[0] : all[all.length - 1];
+      if (!all.length || (at !== end && at !== node && node.contains(at))) return;
+      e.preventDefault();
+      (e.shiftKey ? all[all.length - 1] : all[0]).focus({ preventScroll: true });
+    });
     // Opening hands the focus to the first control of the editor, never to the exit.
     const show = node.showModal.bind(node);
     node.tabIndex = -1;

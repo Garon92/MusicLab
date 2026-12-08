@@ -927,6 +927,153 @@ module.exports = async function kidsUI(reference) {
     await page.waitForFunction(()=>App.P.name==="DESK ORIGINAL");
     assert.deepEqual(await page.evaluate(()=>App.sanitize(App.P)),adult);
     assert.deepEqual(errors,[]);
+    // The band on a laptop, with a mouse and no touch (1366 × 768). Sound that cannot start is said in the band's own
+    // words, on the desk, in the shelf's status line and over the effect room, and the message goes back to the desk with
+    // the room; working sound says nothing.
+    {
+      const browser=reference.context().browser(),href=new URL("?kids",reference.url()).href;
+      const open=async init=>{
+        const ctx=await browser.newContext({viewport:{width:1366,height:768}});if(init)await ctx.addInitScript(init);
+        const p=await ctx.newPage(),errs=[];p.on("pageerror",e=>errs.push(e.message));p.setDefaultTimeout(7000);
+        await p.goto(href);await p.waitForFunction(()=>App.Kids?.active && document.querySelector("#kids-root .kv-cell"),null,{timeout:30000});
+        return {ctx,p,errs,k:(s,attrs="")=>p.locator('#kids-root [data-k="'+s+'"]'+attrs).filter({visible:true})};
+      };
+      const words={noAudio:"Tenhle prohlížeč neumí přehrát zvuk: otevři kapelu v jiném",audioFailed:"Zvuk se nezapnul: otevři kapelu znovu",
+        audioAsleep:"Zvuk se nespustil: ťukni ještě jednou, nebo otevři kapelu znovu"};
+      const shown=(p,text,where)=>p.waitForFunction(([where,text])=>document.querySelector(where+" .kv-flash.visible")?.textContent===text,[where,text],{timeout:6000});
+      for(const [trouble,init] of [["noAudio","delete window.AudioContext;delete window.webkitAudioContext;"],
+        ["audioFailed",'window.AudioContext=function(){throw new DOMException("No output","NotSupportedError");};delete window.webkitAudioContext;'],
+        ["audioAsleep","{const Real=window.AudioContext||window.webkitAudioContext;window.AudioContext=class extends Real{constructor(o){super(o);this.suspend();}"+
+          'resume(){return Promise.reject(new DOMException("Not allowed","NotAllowedError"));}};}']]){
+        const {ctx,p,errs,k}=await open(init);
+        try{
+          if(trouble==="noAudio"){await p.locator('#kids-root .kv-row-pad[data-row="0"]').click();await shown(p,words[trouble],"#kids-band");}
+          else if(trouble==="audioFailed"){
+            await k("shelf").click();await p.waitForFunction(text=>document.querySelector("#kids-root .kv-song-status")?.textContent===text,words[trouble]);
+          }else{
+            await k("sound").click();await shown(p,words[trouble],"#kids-sound");
+            await p.keyboard.press("Escape");
+            await p.waitForFunction(()=>document.querySelector("#kids-band .kv-flash") && !document.querySelector("#kids-sound.ks-room:not([hidden])"));
+          }
+          assert.deepEqual(errs,[],trouble);
+        }finally{await ctx.close();}
+      }
+      // A key under the mouse lightens and its edge deepens; an empty song makes no silent file, and the shelf says how to
+      // fill it; each costume says under its picture what it sounds like, and a recorded voice has four of its own.
+      const {ctx,p,errs,k}=await open();
+      try{
+        await p.evaluate(words=>{
+          window.soundWords=[];
+          new MutationObserver(()=>{const t=document.querySelector("#kids-root .kv-flash.visible")?.textContent;if(words.includes(t))soundWords.push(t);})
+            .observe(document.getElementById("kids-root"),{subtree:true,childList:true,characterData:true,attributes:true});
+        },Object.values(words));
+        const mic=k("mic");await mic.hover();
+        assert.match(await mic.evaluate(b=>getComputedStyle(b).filter),/^brightness\(1\.06\) drop-shadow/);
+        await p.locator('#kids-root .kv-row-pad[data-row="0"]').click();
+        let files=0;p.on("download",()=>files++);
+        await k("shelf").click();
+        await k("download").click();
+        await p.waitForFunction(()=>document.querySelector("#kids-root .kv-song-status")?.textContent==="Písnička je zatím prázdná: přidej do ní noty.");
+        assert.equal(files,0);
+        await k("back").click();
+        const wardrobe=async part=>{
+          const r=await k("track",'[data-index="'+part+'"]').boundingBox();
+          await p.mouse.move(r.x+r.width/2,r.y+r.height/2);await p.mouse.down();
+          try{await p.locator("#kids-root .kv-costume").first().waitFor();}finally{await p.mouse.up();}
+          const keys=await p.locator("#kids-root .kv-costume").evaluateAll(list=>list.map(b=>{
+            const c=b.querySelector(".kv-caption"),r=c.getBoundingClientRect(),k=b.getBoundingClientRect();
+            return [b.getAttribute("aria-label"),c.textContent,r.width>0 && r.left>=k.left-.5 && r.right<=k.right+.5 && r.top>=k.top-.5 && r.bottom<=k.bottom+.5 && parseFloat(getComputedStyle(c).fontSize)>=13];
+          }));
+          await p.keyboard.press("Escape");await p.locator("#kids-root .kv-costume").first().waitFor({state:"hidden"});
+          return keys;
+        };
+        const named=(musician,names)=>names.split(" ").map(name=>[musician+": "+name,name,true]);
+        for(const [part,[musician,names]] of [["Bubny","Obyčejné Hluboké Krátké Pípavé"],["Basa","Měkká Bzučivá Kvákavá Hluboká"],
+          ["Melodie","Měkká Foukaná Bzučivá Zvonivá"],["Hlas","Huhňavý Jasný Hluboký Jemný"]].entries())assert.deepEqual(await wardrobe(part),named(musician,names));
+        await p.evaluate(async()=>{
+          const buffer=new AudioBuffer({length:4800,numberOfChannels:1,sampleRate:48000});buffer.getChannelData(0).fill(.1);
+          App.P.tracks[6].smp.id=await App.storeBuffer("MY VOICE",buffer);App.Kids.dispatch("track",3);
+        });
+        assert.deepEqual(await wardrobe(3),named("Hlas","Obyčejný Vysoký Hluboký Pozpátku"));
+        // The meters read each strip's own signal in decibels, -48 to -6 dBFS RMS over their height: a tone into the bass's
+        // strip at -40, -20 and -6 dBFS reads a fifth, two thirds and the top.
+        const meter=await p.evaluate(async()=>{
+          const E=App.E,an=E.tracks[App.KidsMusic.tracks[1]].an,tone=E.ctx.createOscillator(),gain=E.ctx.createGain(),read=[];
+          tone.frequency.value=375;tone.connect(gain).connect(an);tone.start();
+          for(const db of [-40,-20,-6]){gain.gain.value=Math.SQRT2*10**(db/20);await new Promise(r=>setTimeout(r,150));read.push(+App.KidsMusic.levels()[1].toFixed(3));}
+          tone.stop();tone.disconnect();return read;
+        });
+        assert.ok(Math.abs(meter[0]-8/42)<.02 && Math.abs(meter[1]-28/42)<.02 && meter[2]>.97,"the meter in decibels: "+meter);
+        // The band draws and writes at the time heard (App.heard): with 0.2 s of output latency the count-in, the lit beat and
+        // the stage show the place of 0.2 s before the clock and a tap lands on the beat heard; with none nothing moves.
+        await k("track",'[data-index="0"]').click();
+        for(let col=0;col<8;col++)await p.locator('#kids-root .kv-cell[data-row="'+col%6+'"][data-col="'+col+'"]').click();
+        const X=await p.evaluate(async()=>{
+          const ctx=App.E.ctx,act=App.KidsStage.act;window.acts=[];
+          App.KidsStage.act=function(m,part,row){if(part===0)acts.push(row);return act.apply(this,arguments);};
+          window.look=async(at,latency)=>{
+            Object.defineProperty(ctx,"currentTime",{get:()=>at,configurable:true});
+            Object.defineProperty(ctx,"outputLatency",{get:()=>latency,configurable:true});
+            Object.defineProperty(ctx,"baseLatency",{get:()=>0,configurable:true});
+            ctx.getOutputTimestamp=()=>({contextTime:at-.01,performanceTime:performance.now()-10}); // as WebKit's: nothing of the speakers
+            await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+            return [...document.querySelectorAll("#kids-root .kv-beats i")].findIndex(i=>i.classList.contains("lit"))+(document.querySelector("#kids-root .kv-counting")?" counting":"");
+          };
+          window.unlook=()=>{for(const key of ["currentTime","outputLatency","baseLatency","getOutputTimestamp"])delete ctx[key];};
+          const at=ctx.currentTime;await look(at,0);return at;
+        });
+        await p.locator("#kids-root .kv-rhythm-trigger").click();await k("arm").click(); // Rytmus › Hrát na obrázky: one bar counted in from X + 0.1 s
+        const counted=await p.evaluate(async X=>{
+          const C=App.Conductor,P=App.P,eighth=(C.time(P,C.position(P,0).barSteps)-C.time(P,0))/8,T=X+.1+2.3*eighth;
+          const looks=[await look(T,0),await look(T,.2),await look(T-.2,0)];unlook();
+          while(App.E.ctx.currentTime<X+.1+8*eighth+1.2)await new Promise(r=>setTimeout(r,50)); // the loop plays a second
+          return [...looks,Math.floor(2.3-.2/eighth)+" counting"];
+        },X);
+        assert.deepEqual(counted.slice(0,3),["2 counting",counted[3],counted[3]],"the count-in as heard: "+counted);
+        const beat=await p.evaluate(async()=>{
+          let c=App.Seq.frame();if(c.step%2)c=App.Seq.frame(c.t-1e-4); // a frame that begins a beat
+          const T=c.t+.3*c.sd;return {m:c.step/2,T,T2:c.t-.6*c.sd,lit:[await look(T,0),await look(T,.2),await look(T-.2,0)]};
+        });
+        const light=b=>String((b%8+8)%8);
+        assert.deepEqual(beat.lit,[light(beat.m),light(beat.m-1),light(beat.m-1)],"the lit beat as heard: "+JSON.stringify(beat));
+        await k("track",'[data-index="1"]').click();
+        const steps=await p.evaluate(T2=>{const ti=App.KidsMusic.tracks[1],col=at=>Math.round(App.Seq.now(ti,at).step/2)%8;return [col(T2-.2),col(T2)];},beat.T2);
+        const tapped=[];
+        for(const [row,latency] of [[0,.2],[1,0]]){
+          await p.evaluate(([at,latency])=>look(at,latency),[beat.T2,latency]);
+          await p.locator('#kids-root .kv-row-pad[data-row="'+row+'"]').click();
+          tapped.push(+await p.locator('#kids-root .kv-cell[data-row="'+row+'"][aria-pressed="true"]').getAttribute("data-col"));
+        }
+        assert.ok(steps[0]!==steps[1],"the beat heard is not the clock's: "+steps);
+        assert.deepEqual(tapped,steps,"a tap lands on the beat heard");
+        await k("stage").click();
+        const acted=await p.evaluate(async({T})=>{
+          await look(T,0);acts.length=0;
+          await look(T,.2);const heard=acts.splice(0);await look(T-.2,0);const still=acts.splice(0);await look(T,0);
+          unlook();return {heard,still,back:acts.splice(0)};
+        },beat);
+        const drum=b=>((b%8+8)%8)%6;
+        assert.deepEqual(acted,{heard:[drum(beat.m-1)],still:[],back:[drum(beat.m)]},"the stage acts on the beat heard");
+        await k("stage").click();await k("play").click();await p.waitForFunction(()=>!App.Seq.playing);
+        assert.deepEqual(await p.evaluate(()=>soundWords),[],"working sound says nothing");
+        // A small laptop (1024 × 600) has the phone's face: the effect drawer pictures its scenes as large as the musicians
+        // beside it and its tools as the rail does, and at the main phone's size every picture and name still fits its key.
+        for(const [width,height] of [[1024,600],[824,384]]){
+          await p.setViewportSize({width,height});await p.waitForFunction(()=>document.querySelector("#kids-root .kv-phone"));
+          if(!await p.locator("#kids-root .kv-drawer-effects .ks-key").first().isVisible())await k("effectsOpen").click();
+          const m=await p.evaluate(()=>{
+            const box=e=>e.getBoundingClientRect(),keys=[...document.querySelectorAll("#kids-root .kv-drawer-effects .ks-key")];
+            const least=list=>Math.min(...list.map(k=>box(k.querySelector("svg")).width));
+            return {scene:least(keys.filter(k=>k.dataset.mode)),tool:least(keys.filter(k=>!k.dataset.mode)),
+              source:box(document.querySelector("#kids-root .kv-sources .kv-musician .kv-character-wrap svg")).width,
+              rail:box(document.querySelector("#kids-root .kv-bottom .kv-rail-key>svg")).width,
+              fit:keys.every(k=>[...k.children].every(c=>{const a=box(c),b=box(k);return a.width>0 && a.left>=b.left-.5 && a.right<=b.right+.5 && a.top>=b.top-.5 && a.bottom<=b.bottom+.5;}))};
+          });
+          assert.ok(m.source>30 && m.scene>=m.source*.85 && m.tool>=m.rail-.5 && m.fit,width+"×"+height+" "+JSON.stringify(m));
+        }
+        assert.deepEqual(errs,[]);
+      }finally{await ctx.close();}
+    }
     console.log("Kids studio · touch targets and six viewports, inline picture rows and effects, independent kit rhythms, four audible characters, costumes, arrangement, shelf handoff and Undo, a picture to turn the band on its side over a band that plays on, the phone's face below the desk's size, captions of 13 px on the stage, the screens, the shelf and in the effect room, a tablet walked by touch (a hold's lift and a tap outside a menu pressing nothing, holds ended by a turn, no pinch, the sliders' drawn steps, the effect names, the cue and the shelf's row) · virtual mic "+voice.seconds.toFixed(2)+" s · console bounce peak "+imported.peak.toFixed(4)+", RMS "+imported.rms.toFixed(4));
   }finally{await context.close();}
 };

@@ -115,7 +115,7 @@
       const g=canvas.getContext("2d");g.scale(d,d);const w=r.width,ht=r.height;
       const x=s=>9+(w-18)*s/span,y=v=>ht-19-(ht-28)*v;
       const ps=points(), active=picked==null?null:ps.find(p=>p.s===picked);
-      g.fillStyle=App.C.r1;g.fillRect(0,0,w,ht);g.font="10px 'IBM Plex Mono',monospace";
+      g.fillStyle=App.C.r1;g.fillRect(0,0,w,ht);g.font="10px 'IBM Plex Mono',monospace";App.lettering?.(g,draw);
       const n=App.Conductor.position(D,span).bar+1,stride=Math.max(1,Math.ceil(n/(w/68)));
       for(let bar=0;bar<n;bar+=stride){const s=App.Conductor.barStart(D,bar);g.fillStyle=App.C.ln2;g.fillRect(x(s),4,1,ht-20);g.fillStyle=App.C.t2;const t="BAR "+(bar+1);if(x(s)+3+g.measureText(t).width<w)g.fillText(t,x(s)+3,ht-4);}
       if(ps.length){g.strokeStyle=App.C.t1;g.lineWidth=2;g.beginPath();for(let px=0;px<=w-18;px++){const yy=y(value(ps,span*px/(w-18)));if(px)g.lineTo(9+px,yy);else g.moveTo(9,yy);}g.stroke();}

@@ -84,8 +84,15 @@
   // made at full level, not at the band's volume under the ceiling for children's ears, and is then normalised. One
   // file at a time: the shelf can be closed and opened again while it is made.
   let downloading=false,downloaded="",downloadTimer=0;
+  // What PLAY would play has no note in it, and a file of it would be silence: the shelf says so instead (KidsView
+  // said), and how to fill it.
+  function silent(){
+    const P=App.P,played=P.chain.length?[...new Set(P.chain)]:[pattern()];
+    if(P.tracks.some(t=>played.some(p=>t.clips[p]?.length)))return false;
+    App.KidsView.said("Písnička je zatím prázdná: přidej do ní noty.");return true;
+  }
   async function downloadSong(){
-    if(downloading)return null;
+    if(downloading || silent())return null;
     downloading=true;downloaded="";clearTimeout(downloadTimer);paint();
     try{
       const P=App.sanitize(App.P);P.song=P.chain.length?1:0;P.fx.vol=1;
@@ -271,6 +278,7 @@
     surface.hidden=expanded;
     const host=expanded?sound:surface.querySelector("#kids-inline-sound");
     App.KidsSound.open(host,api,{compact:!expanded});
+    if(ready)paint(); // a message shown in the room comes back to the desk with it (KidsView toastHome)
     if(restoreFocus)surface.querySelector('[data-k="sound"]')?.focus({preventScroll:true});
   }
   // A collection whose sounds did not come cannot be heard: no note is written on it, and the band says why, each time
@@ -284,6 +292,25 @@
     const names=gs.map(g=>App.KidsWorld.groups[g].label),list=names.length>1?names.slice(0,-1).join(", ")+" a "+names.at(-1):names[0];
     const which=gs.length===App.KidsWorld.groups.length?"Zvuky všech sad":names.length>1?"Zvuky sad "+list:"Zvuky sady "+list;
     flash({type:"missing",subject:which+" se nenačetly"+(navigator.onLine===false?": chybí internet. Přijdou, až se připojíš.":names.length>1?". Ťukni na ně znovu.":". Ťukni na ni znovu.")});
+  }
+  /* Sound that does not start: the browser has no Web Audio, refuses to open it, or keeps it asleep after a tap (a
+     setting, another app holding the sound). The console says so in its status line, which the band covers, so the band
+     says it on the desk or in the effect room, with what to do: after each tap or Enter and Space, once the browser has
+     had two seconds to wake it, and not again while the words still show. */
+  let soundWatch=0,soundSaid=-1e4;
+  function checkSound(e){
+    if(!store.active || !ready || !e.isTrusted || e.type==="keydown" && e.key!=="Enter" && e.key!==" ")return;
+    if(e.type==="keydown")App.audio(); // a pointer has started it already (main.js); a key that plays starts it as well
+    clearInterval(soundWatch);
+    const since=performance.now();
+    soundWatch=setInterval(()=>{
+      const AC=window.AudioContext||window.webkitAudioContext,running=App.E?.ctx.state==="running";
+      if(!store.active || running){clearInterval(soundWatch);return;}
+      if(AC && App.E && performance.now()-since<2000)return; // still waking: a new context starts in a moment
+      clearInterval(soundWatch);
+      if(performance.now()-soundSaid<3400)return;
+      soundSaid=performance.now();flash(!AC?"noAudio":!App.E?"audioFailed":"audioAsleep");
+    },100);
   }
   async function hydrate(){
     const P=App.P,epoch=++noticeEpoch;
@@ -443,8 +470,11 @@
     if(!valid(row,music.rows))return;
     const P=App.P,who=part();
     music.audition(who,row);
-    if(!armed || !App.Seq.playing || countingIn() || unheard(who))return;
-    const track=music.tracks[who],clock=App.Seq.now(track),p=pattern();
+    // A tap is written on the step heard when it came (App.heard), so one played along with the music lands where the
+    // music was; one made while the count-in is still heard sounds and is not written.
+    const heard=App.heard();
+    if(!armed || !App.Seq.playing || countIn && heard<countIn.end || unheard(who))return;
+    const track=music.tracks[who],clock=App.Seq.now(track,heard),p=pattern();
     const beat=Math.round((clock?.step??0)/2),col=beat%8;
     if(music.grid(P,who,p)[row][col])return;
     music.edit(P,who,p,row,col);
@@ -607,7 +637,8 @@
           if(error)flash(error==="empty"?"quiet":error==="storage"?"voiceBlocked":error==="storageFull"?"voiceFull":error==="denied"?"micDenied":"micError");else paint();
         },()=>{if(store.active){music.select(P,3);commit();App.E?.syncTrack(6);music.audition(3,3);flash("recorded");}});return;
       // The link goes where the device sends things, else onto the clipboard, else the shelf shows it (App.share).
-      case "share":return shareLink().then(async link=>{
+      // A link to a song with no note would open nothing: the shelf says so, as Stáhnout does.
+      case "share":if(silent())return null;return shareLink().then(async link=>{
         const title=openTitle();
         return {link,how:await App.share({title:title||"Pocket Band",text:(title?title+" · ":"")+"písnička z Pocket Band",url:link})};
       });
@@ -707,11 +738,14 @@
     }
     commit();paint();
   }
+  // c is the frame heard (main.js, App.heard): the beats, the stage and the screens show what the speakers play, not
+  // what the clock has rendered a moment before. The count-in's beat numbers light by the time heard as well, until the
+  // loop's first beat is heard, though the clock has reached it already.
   function frame(c,now){
     if(!ready)return;
     let step=c?Math.floor(c.step/2)%8:-1,counting=false;
-    if(countIn && !c && App.E){ // the count-in lights the beat numbers before the loop has a step of its own
-      const t=App.E.ctx.currentTime-countIn.start,length=countIn.end-countIn.start;
+    if(countIn && App.E){
+      const t=App.heard()-countIn.start,length=countIn.end-countIn.start;
       if(t<length){counting=true;step=t<0?-1:Math.floor(t/length*8);}
     }
     const mic=music.recording(), f={step,counting,pattern:c?.pat,slot:c?.si,levels:music.levels(),
@@ -726,6 +760,7 @@
     for(const event of ["dragover","drop"])root.addEventListener(event,e=>{
       if(e.dataTransfer?.types.includes("Files")){e.preventDefault();e.stopPropagation();}
     });
+    for(const type of ["pointerdown","keydown"])root.addEventListener(type,checkSound,true);
     entry=document.getElementById("kids-entry");entry.addEventListener("click",()=>void enter());
     entry.addEventListener("contextmenu",e=>{e.preventDefault();App.UI.menu(entry,[{label:"Open kids studio",value:"open"}],()=>void enter());});
     // Where the console asks to be turned or made larger, its notice covers the KIDS entry, and an installed app has no

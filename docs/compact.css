@@ -9,11 +9,11 @@
   body { letter-spacing: .015em; }
 
   #app:not([data-focus]) {
-    grid-template-columns: minmax(0, 1fr) minmax(286px, 26%);
+    grid-template-columns: minmax(0, 1fr) minmax(296px, 26%); /* 296: the signal header's seven controls keep their text inside their frames */
     grid-template-rows: 34px clamp(215px, 32vh, 246px) minmax(0, 1fr) clamp(118px, 19vh, 155px) 24px;
   }
   #app[data-focus] { grid-template-rows: 34px minmax(0, 1fr) 24px; }
-  #app[data-focus] > section > .hd { min-height: 32px; }
+  #app[data-focus] > section > .hd { min-height: 32px; } #app[data-focus=sg] #sg > .hd { min-height: 31px; }
 
   #top .tc { gap: 3px; padding-inline: 5px; }
   /* With a take, a running tape or a sampler recording in the bar, the output keeps its number and gives up its bar. */
@@ -39,7 +39,7 @@
   .hd .tg, .md-t, .pm .l { font-size: 9px; letter-spacing: .025em; }
   .hd .view-toggle { min-width: 22px; }
   .grp > .tg { margin-right: 3px; }
-  #ed .ed-tools, #ed .ed-actions { gap: 5px; }
+  #ed .ed-tools, #ed .ed-actions { gap: 4px; }
   #ed .ed-b { --pitch-row-height: 9.5px; }
   #ed .ed-actions { flex-basis: 23px; }
   #ed .bt { min-width: 19px; padding-inline: 4px; }
@@ -54,10 +54,10 @@
   .mx-h, .mx-k, .mx-p i { font-size: 9px; letter-spacing: .025em; }
   .mx-n, .mx-p { padding-inline: 4px; gap: 4px; }
   .mx-n.dg, .mx-p.dg { padding-left: 11px; } .mx-p { padding-right: 0; } .mx-p .pm { padding: 0 4px; }
-  .md-g > .bt { margin-left: 3px; }
+  .md-g > .md-cell { padding-left: 3px; }
   .mx-s { flex-basis: 21px; }
   .mx-s .sgb { flex-basis: 78px; }
-  .mx-len { flex-basis: 47px; font-size: 9px; }
+  .mx-len { min-width: 47px; font-size: 9px; }
 
   .md-t { flex-basis: 16px; gap: 3px; padding-inline: 3px; }
   .md-t .bt { height: 15px; min-width: 19px; padding-inline: 3px; font-size: 9px; }
@@ -67,20 +67,21 @@
   .pd { padding-inline: 4px; gap: 3px; }
   .pd i, .pd u { font-size: 9px; }
 
-  #app[data-focus=dv] .dv-b {
-    grid-template-columns: repeat(8, minmax(0, 1fr));
-    grid-auto-rows: minmax(0, 1fr);
-    grid-auto-flow: row;
-  }
+  /* Expanded, the modules wrap into rows of nine columns and each row is filled to its edge: a grid of eight left a
+     row with FX alone (synth), or an empty cell, standing as a slab of line colour. The rows share the height evenly
+     (size containment: an envelope's drawing does not make its row taller). */
+  #app[data-focus=dv] .dv-b { display: flex; flex-wrap: wrap; }
+  #app[data-focus=dv] .dv-b > .md { flex: var(--c) 1 calc(var(--c) * 100% / 9 - 1px); contain: size; }
   #app[data-focus=dv] .dv-b > .fl { display: none; }
-  #app[data-focus=dv] .md-t { flex-basis: 26px; font-size: 11px; }
+  #app[data-focus=dv] .md-t { flex-basis: 26px; }
   #app[data-focus=dv] .md-g .pm { gap: 5px; padding: 4px 6px; }
-  #app[data-focus=dv] .md-g .pm .v { font-size: clamp(13px, 1.15vw, 17px); }
-  #app[data-focus=dv] .md-g .pm .l { font-size: 10px; }
+  html:not(.pocket) #app[data-focus=dv] :is(.md-g .pm .v, .pd span) { font-size: clamp(13px, 1.15vw, 17px); }
+  html:not(.pocket) #app[data-focus=dv] :is(.md-t, .md-t .bt, .md-cell .bt, .md-g .pm .l, .pd i, .pd u) { font-size: clamp(10px, .885vw, 13px); } /* 1 : 1.3 */
+  html:not(.pocket) #app[data-focus=dv] :is(.md-t, .md-cell) .bt { height: 20px; }
 
-  #app:not([data-focus]) #sg { grid-template-rows: 25px minmax(0, 1fr) 22px minmax(0, 1.3fr) minmax(0, 1fr) clamp(96px, 17vh, 128px); }
-  #sg .hd { gap: 3px; padding-inline: 3px; }
-  #sg .hd .bt { padding-inline: 3px; min-width: 19px; }
+  #app:not([data-focus]) #sg { grid-template-rows: 24px minmax(0, 1fr) 22px minmax(0, 1.3fr) minmax(0, 1fr) clamp(96px, 17vh, 128px); }
+  #sg .hd { gap: 2px; padding-inline: 3px; }
+  #sg .hd .bt { padding-inline: 2px; min-width: 19px; }
   #sg .ov, #sg .pt .ph, #sg .pt .pc { font-size: 9px; }
   .sg-bt { grid-template-columns: 36% minmax(0, 1fr); }
   .pt { gap: 5px; padding-inline: 4px; }

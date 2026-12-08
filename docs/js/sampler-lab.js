@@ -196,11 +196,11 @@
           h("p.dlg-tip",{text:"SAME RANGES PLAY ROUND ROBIN · NARROWER OVERLAPS WIN"}));
       }else body.append(h("p.dlg-tip",{text:"IMPORT RECORDINGS OR MAP THE LOADED SAMPLE"}));
       body.append(status);
-      requestAnimationFrame(()=>{
+      requestAnimationFrame(function paint(){
         if(!chart.isConnected)return;
         App.UI.fit(chart);const ctx=chart.getContext("2d"),w=chart.width,hh=chart.height,f=window.devicePixelRatio||1;
         const pad=20*f,height=hh-pad;
-        ctx.fillStyle=App.C.r0;ctx.fillRect(0,0,w,hh);ctx.font=(10*f)+"px monospace";
+        ctx.fillStyle=App.C.r0;ctx.fillRect(0,0,w,hh);ctx.font="500 "+Math.round(Math.max(9,App.rem)*f)+"px "+App.FONT;App.lettering?.(ctx,paint);
         for(let n=0;n<128;n+=12){const x=Math.round(n*w/128);ctx.fillStyle=App.C.ln2;ctx.fillRect(x,0,f,height);ctx.fillStyle=App.C.t3;ctx.fillText(App.noteName(n),x+2,hh-4*f);}
         for(const i of [...zones.keys()].filter(i=>i!==at).concat(z?[at]:[])){
           const m=zones[i], x=m.lo*w/128,y=(127-m.vh)*height/127,sw=(m.hi-m.lo+1)*w/128,h=(m.vh-m.vl+1)*height/127;

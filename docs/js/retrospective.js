@@ -5,7 +5,7 @@
   const limit=4096, memorySeconds=600;
   let records=[],preview=null,previewId=0,previousPoint=null;
   function clock(){
-    const ctx=App.E.ctx, f=App.Seq.frame(),now=ctx.currentTime;
+    const now=App.heard(), f=App.Seq.frame(now); // a note is placed where the music heard was
     const frac=f?App.clamp((now-f.t)/f.span,0,1):0;
     const run=f ? App.Seq.runId : null,step=f ? (f.runStep??f.absoluteStep)+frac : null;
     const sd=f?.sd || 15/App.P.bpm, grid=step==null?null:swing(step,App.P.swing);

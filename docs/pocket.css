@@ -165,7 +165,7 @@ html.pocket .md-t:has(.bt) { flex-basis: 44px; } /* a module whose name line hol
 html.pocket .md-t .bt { height: 40px; min-width: 44px; font-size: 10px; }
 html.pocket .md-g { grid-template-rows: repeat(3, minmax(48px, 1fr)); }
 html.pocket .md.pads .md-g { grid-template-rows: repeat(2, minmax(52px, 1fr)); }
-html.pocket .md-g > .bt { margin-left: 6px; height: 40px; min-width: 44px; }
+html.pocket .md-g > .md-cell { padding-left: 6px; } html.pocket .md-cell > .bt { height: 40px; min-width: 44px; }
 html.pocket #app[data-focus] .md-g .pm { gap: 5px; padding: 0 8px; }
 html.pocket #app[data-focus] .md-g .pm .l { font-size: 9px; }
 html.pocket #app[data-focus] .md-g .pm .v { font-size: 14px; }

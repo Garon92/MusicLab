@@ -442,8 +442,19 @@
     if(b.dataset.icon===name)return;
     b.querySelector(":scope > svg")?.remove();b.insertAdjacentHTML("afterbegin",icon(name));b.dataset.icon=name;
   }
+  // The message stands over what is shown: the larger effect room covers the desk while it is open (kids-sound.js),
+  // and closing the room takes it back to the desk.
+  function toastHome(){
+    const room=document.querySelector("#kids-sound.ks-room:not([hidden])"),home=room||host;
+    if(toast && home && toast.parentElement!==home)home.append(toast);
+  }
+  // Sound that does not start (kids.js checkSound): no Web Audio, a refused one, or one that stays asleep after a tap.
+  // The shelf shows no message over its covers and says this one in its own status line instead.
+  const soundTrouble={noAudio:"Tenhle prohlížeč neumí přehrát zvuk: otevři kapelu v jiném",audioFailed:"Zvuk se nezapnul: otevři kapelu znovu",
+    audioAsleep:"Zvuk se nespustil: ťukni ještě jednou, nebo otevři kapelu znovu"};
   function flash(type,subject){
-    if(!host||!type||pageKind==="shelf"||pageKind==="replace")return;
+    if(!host||!type)return;
+    if(pageKind==="shelf"||pageKind==="replace"){if(soundTrouble[type])note(soundTrouble[type]);return;}
     // A refused microphone is allowed again where it was refused: in the Android app's settings (native.js), else in the browser.
     const allow=document.documentElement.classList.contains("android")?"v nastavení aplikace":"v prohlížeči";
     const messages={linked:["share","Písnička z odkazu je otevřená"],kept:["shelf","Rozdělaná písnička je na poličce"],updated:["shelf","Změny jsou uložené na poličce"],gone:["trash","Smazaná písnička odešla"],saved:["star","Písnička uložena"],restored:["shelf","Písnička je zpátky"],recorded:["mic","Hlas nahrán"],
@@ -453,11 +464,12 @@
       // until the page closes. The shelf says what to do instead (updateShelfStatus).
       storageBlocked:["warn","Písničky se neuloží: prohlížeč to nedovolí"],storageFull:["warn","Písničky se neuloží: v prohlížeči je plno"],
       voiceBlocked:["mic","Hlas se neuloží: prohlížeč to nedovolí"],voiceFull:["mic","Hlas se neuloží: v prohlížeči je plno"],
-      unloaded:["warn","Kapela se nenačetla celá: otevři ji znovu"]};
+      unloaded:["warn","Kapela se nenačetla celá: otevři ji znovu"],
+      noAudio:["warn",soundTrouble.noAudio],audioFailed:["warn",soundTrouble.audioFailed],audioAsleep:["warn",soundTrouble.audioAsleep]};
     const [mark,message]=type==="erased"?["erase","Vymazáno · "+subject]:type==="seated"?["chair","Sedí: "+subject]:type==="standing"?["play","Hraje: "+subject]:type==="onlyOne"?["chair","Teď jen "+subject+"!"]:type==="startFrom"?["play","Přehrát začne od "+subject+". místa"]:type==="copied"?["copy","Dílek "+subject[0]+" je zkopírovaný do "+subject[1]]:type==="missing"?["warn",subject]:type==="emptyPiece"?["copy","Dílek "+subject+" je prázdný"]:messages[type]||["check","Hotovo"];
     const named={kept:"Rozdělaná písnička je na poličce: ",updated:"Změny jsou uložené: "}[type]; // which song went where
-    const bad=["error","micError","micDenied","quiet","badLink","downloadFailed","missing","storageBlocked","storageFull","voiceBlocked","voiceFull","unloaded"].includes(type),long=bad||type==="kept"||type==="updated"||type==="gone";
-    toast.innerHTML=icon(mark);const words=element("span","",toast);words.textContent=named&&subject?named+subject:message;
+    const bad=["error","micError","micDenied","quiet","badLink","downloadFailed","missing","storageBlocked","storageFull","voiceBlocked","voiceFull","unloaded","noAudio","audioFailed","audioAsleep"].includes(type),long=bad||type==="kept"||type==="updated"||type==="gone";
+    toastHome();toast.innerHTML=icon(mark);const words=element("span","",toast);words.textContent=named&&subject?named+subject:message;
     if(named&&subject){toast.style.whiteSpace="nowrap";if(toast.scrollWidth>toast.clientWidth+1)words.textContent=message;toast.style.whiteSpace="";}
     toast.classList.toggle("bad",bad);toast.classList.remove("visible");
     void toast.offsetWidth;toast.classList.add("visible");clearTimeout(toastTimer);
@@ -693,7 +705,7 @@
     const chain=model.chain||[],shelf=model.shelf||[];
     const onShelf=pageKind==="shelf"||pageKind==="replace";
     let signature=pageKind;
-    if(pageKind==="wardrobe")signature+=pageTrack+"."+model.costumes?.[pageTrack];
+    if(pageKind==="wardrobe")signature+=pageTrack+"."+model.costumes?.[pageTrack]+"."+!!model.hasVoice;
     if(onShelf)signature+=[shelf.map(item=>item?.revision||0).join(","),model.slot,model.lastRemoval,replaceAt,replaceTarget?.revision,!!model.changed].join(".");
     if(dialogSignature===signature){
       if(onShelf)updateShelfStatus(modal.querySelector(".kv-song-status"));
@@ -704,11 +716,12 @@
     else if(pageKind==="wardrobe"){
       const inner=makeHeader("Zvuky hudebníka · "+App.KidsView.partLabel(pageTrack),"spark"),list=element("div","kv-costumes",inner);
       // The wardrobe stays open and each costume plays as it is tapped, so all four can be heard side by side;
-      // Zpátky keeps the last one chosen.
+      // Zpátky keeps the last one chosen. Each says under its picture what it sounds like.
       for(let i=0;i<4;i++){
-        const b=button(list,App.KidsView.partLabel(pageTrack)+", zvuk "+(i+1),"costume",character(pageTrack,i),()=>{
+        const name=costumeName(pageTrack,i,model.hasVoice);
+        const b=caption(button(list,App.KidsView.partLabel(pageTrack)+": "+name,"costume",character(pageTrack,i),()=>{
           if(model.costumes?.[pageTrack]===i)call("hear",pageTrack,2);else call("costume",pageTrack,i);
-        },"kv-costume");
+        },"kv-costume"),name);
         b.dataset.index=i;b.style.setProperty("--part",colour[pageTrack]);pressed(b,model.costumes?.[pageTrack]===i);
       }
     }else if(onShelf){
@@ -757,6 +770,13 @@
     if(part>=4)return soundLabels[App.KidsWorld.groups[part-4].sounds[row].id];
     return (part===0?["Hajtka","Tlesk","Bubínek","Kopák","Činel","Tom"]:["Nejvýš","Vysoko","Trochu výš","Trochu níž","Nízko","Nejníž"])[row];
   }
+  // What each musician's four sounds are like (kids-music.js costumes), as the wardrobe captions them, measured on a
+  // bounce: the drums ordinary, with the deepest and longest kick, all short, or with a beeping hi-hat; the bass a soft
+  // triangle, a buzzing square, a quacking filter sweep or a near-pure sine; the melody a soft plink, a breathy flute, a
+  // buzzing square or a ringing bell; the voice before it is recorded nasal, bright, deep or soft, and once recorded
+  // as it was, an octave up, an octave down or backwards.
+  const costumeNames=[["Obyčejné","Hluboké","Krátké","Pípavé"],["Měkká","Bzučivá","Kvákavá","Hluboká"],["Měkká","Foukaná","Bzučivá","Zvonivá"],["Huhňavý","Jasný","Hluboký","Jemný"]];
+  const costumeName=(part,i,recorded)=>(part===3 && recorded?["Obyčejný","Vysoký","Hluboký","Pozpátku"]:costumeNames[part])?.[i]||"";
   function rowArt(part,row){
     if(part>=4)return App.KidsPictures.sound(App.KidsWorld.groups[part-4].sounds[row].id);
     if(part===0)return svg(drumDrawings[row]);
@@ -1028,7 +1048,7 @@
     // A repaint for something else (a collection's sounds arriving, a message) leaves the faint cue of where a note
     // could go; another source or piece, a note, or the band playing takes it away.
     if(suggestedBeat && (!model || state.track!==model.track || state.pattern!==model.pattern || state.playing || state.armed || state.patternMotifs?.[state.pattern]?.some(Boolean)))clearSuggestion();
-    model=state;
+    model=state;toastHome();
     host.style.setProperty("--part",colour[state.track]||colour[0]);
     const frameTrack=state.track||0;
     const costume=state.costumes?.[frameTrack]||0,boardSource=frameTrack+"."+costume;
@@ -1230,5 +1250,5 @@
     stage=stageFloor=stageRiser=scopes=bandMeter=null;stageOn=scopesOn=false;stageMembers=new Map();stageKeys=[];stageList=[];lastBeat="";lastResting="";
     cells=[];partButtons=[];patternButtons=[];lights=[];chainSlots=[];pads=[];mainButtons={};
   }
-  App.KidsView={mount,render,frame,flash,nudge,hold,unmount,back,keep,songTitle,said,historyPair,icon,movePiece,insertPiece,removePiece,character,rowArt,rowName,partName:i=>parts[i],partColour:i=>colour[i],partLabel,rowLabel};
+  App.KidsView={mount,render,frame,flash,nudge,hold,unmount,back,keep,songTitle,said,historyPair,icon,movePiece,insertPiece,removePiece,character,rowArt,rowName,partName:i=>parts[i],partColour:i=>colour[i],partLabel,rowLabel,costumeName};
 })();

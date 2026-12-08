@@ -173,7 +173,7 @@
     dlg.addEventListener("close",stop,{once:true});
     function redraw(){
       const g=canvas.getContext("2d"),w=canvas.width,h=canvas.height;
-      g.drawImage(image,0,0,w,h);g.font='14px "IBM Plex Mono",monospace';g.textBaseline="top";
+      g.drawImage(image,0,0,w,h);g.font='14px "IBM Plex Mono",monospace';App.lettering?.(g,redraw);g.textBaseline="top";
       for(const hz of [50,100,500,1000,5000,10000])if(hz<top){
         const y=Math.round(fy(hz)*h)+.5;g.strokeStyle="#64897460";g.beginPath();g.moveTo(0,y);g.lineTo(w,y);g.stroke();
         g.fillStyle=App.C.t1;g.fillText(hz>=1000?hz/1000+"K":String(hz),4,y+1);

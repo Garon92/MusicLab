@@ -39,7 +39,9 @@ html.face-kids.unloaded body:has(>#kids-root[hidden])::before,html.unloaded #kid
 }
 .kv-button>svg{width:min(100%,41px);height:min(100%,41px)}
 .kids-surface .kv-button:focus-visible,.kids-surface .ks-pad:focus-visible{outline:3px dashed var(--kid-focus);outline-offset:-5px}
-@media(hover:hover){.kv-button:not(:disabled):hover{filter:brightness(1.035)}}
+/* A key under the mouse lightens and its edge deepens, as it sinks when pressed, so a mouse sees what it would press; it
+   does not move, so a pointer at its edge never makes it flicker. A beat on the board has a hover of its own. */
+@media(hover:hover){.kv-button:not(:disabled):hover{filter:brightness(1.06)}.kv-button:not(:disabled,.kv-cell):hover:not(:active){filter:brightness(1.06) drop-shadow(0 1.5px 0 #4c514c)}}
 .kv-button:not(:disabled):active{transform:translateY(2px);box-shadow:0 1px var(--kid-ink)}
 .kv-button:disabled{cursor:default}.kv-button:disabled>svg{opacity:.34}.kv-button>svg,.kv-cell>*{pointer-events:none}
 .kv-play{width:calc(var(--kv-key)*1.14);padding:9px;border-radius:24px;background:#9dc7aa}
@@ -276,7 +278,9 @@ html.face-kids.unloaded body:has(>#kids-root[hidden])::before,html.unloaded #kid
 .kv-sheet-body{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:clamp(12px,2vh,30px)}
 .kv-costumes{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--kv-pad);width:100%}
 .kv-costume{width:100%;height:clamp(125px,28vh,280px);padding:0;background:color-mix(in srgb,var(--part) 44%,var(--kid-white))}
-.kv-costume>svg{width:100%;height:100%}
+.kv-costume>svg{width:100%;height:100%;max-height:none}
+/* Each costume says under its picture what it sounds like (kids-view.js costumeName). */
+.kv-costume.kv-captioned{gap:2px;padding:0 6px 9px;font-size:clamp(14px,1.35vw,20px)}
 .kv-costume[aria-pressed=true]{background:var(--part)}
 .kv-costume[aria-pressed=true],.kv-piece[aria-pressed=true]{border-color:var(--kid-selected);box-shadow:inset 0 -5px var(--kid-selected),0 2px #4c514c}
 .kv-sheet-shelf .kv-sheet-body,.kv-sheet-replace .kv-sheet-body{align-items:stretch;justify-content:flex-start;gap:clamp(8px,1.5vh,18px)}
@@ -1070,7 +1074,11 @@ html.face-kids body::after,body.band-open::after{content:none}
 .kv-phone .kv-drawer-effects .ks-inline [data-mode=colour]{grid-area:colour}
 .kv-phone .kv-drawer-effects .ks-inline [data-mode=motion]{grid-area:motion}
 .kv-phone .kv-drawer-effects .ks-inline [data-mode=spin]{grid-area:spin}
-.kv-phone .kv-drawer-effects .ks-inline .ks-key{width:100%;height:100%;min-width:48px;min-height:48px;max-width:none}
+.kv-phone .kv-drawer-effects .ks-inline .ks-key{width:100%;height:100%;min-width:48px;min-height:48px;max-width:none;container-type:size}
+/* The keys grow with the drawer (to 140 × 211 px in a 1024 × 600 window), and their pictures with them: a scene's as large
+   as a source's beside the drawer, a tool's mark as the rail's. */
+.kv-phone .kv-drawer-effects .ks-inline .ks-key[data-mode]>svg{width:min(62cqw,calc((100cqh - 30px) * 1.45));height:auto;max-height:none}
+.kv-phone .kv-drawer-effects .ks-inline .ks-key:not([data-mode])>svg{width:clamp(24px,6.4vh,32px);height:clamp(24px,6.4vh,32px)}
 /* The stage and the screens take the middle; a sheet takes the screen. */
 .kv-phone .kv-stage{padding:clamp(30px,8.5vh,44px) 9% 8px}
 .kv-phone .kv-scopes{gap:5px;padding:5px}

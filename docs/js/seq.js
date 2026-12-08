@@ -3,7 +3,7 @@
   "use strict";
   const { clamp } = App;
   const Seq = (App.Seq = { playing: false, pos: null, skip: new Map() });
-  let firstFrame = false, nextT = 0, cursor = 0, origin = 0, pat = 0, startSi = 0, queued = null, q = [], timer = 0, worker = null;
+  let firstFrame = false, nextT = 0, cursor = 0, origin = 0, pat = 0, startSi = 0, queued = null, q = [], past = [], timer = 0, worker = null;
 
   const songOn = (P) => (!P.performance || P.performance.source === "arrangement") && !!P.song && P.chain.length > 0;
   Seq.songOn = () => songOn(App.P);
@@ -217,11 +217,18 @@
     return document.hidden ? FAR : Math.min(FAR, Math.max(REACH, ...waits.map(w => 2 * w.gap)));
   };
 
+  // A frame begins when the clock reaches it, and the last two seconds of frames stay at hand: what is heard now began a
+  // moment before the clock (App.heard), so the console draws an earlier frame than the one the clock has reached.
+  const advance = (now) => {
+    while (q.length && q[0].t <= now) past.push(Seq.pos = q.shift());
+    while (past.length > 1 && past[1].t <= now - 2) past.shift();
+  };
+
   const tick = () => {
     const E = App.E;
     if (!E || !Seq.playing) return;
     const now = E.ctx.currentTime, ahead = reach(now);
-    while (q.length && q[0].t <= now) Seq.pos = q.shift();
+    advance(now);
     // Behind the clock even so: the page was frozen, the computer slept, or the clock was slower than the reach. The
     // music goes on from where it stopped, from now, instead of sounding the whole gap at once: the first of what was
     // still waiting in the queue (the second half of a ratchet, say) sounds now, the steps after it follow, and a
@@ -272,7 +279,7 @@
     Seq.stop(true);
     Seq.runId=(Seq.runId||0)+1;
     const P = App.P;
-    q=[];cursor=0;queued=null;pat=P.sel.p;
+    q=[];past=[];cursor=0;queued=null;pat=P.sel.p;
     const layout=plan(P);
     if(layout.chain) {
       const si=clamp(from ?? startSi,0,P.chain.length-1);
@@ -304,7 +311,7 @@
     if(was) {App.Live?.finish();App.MidiIO?.stop();App.AudioStudio?.stopSources(App.E);}
     if(was){App.Rules?.stop?.(App.E.ctx.currentTime);App.Scenes?.end?.(App.E,sceneSession);App.E.stopTempo?.();}
     sceneSession=null;output=null;
-    Seq.playing = false; Seq.pos = null; q = []; queued = null;
+    Seq.playing = false; Seq.pos = null; q = []; past = []; queued = null;
     Seq.skip.clear();
     if (was && App.E) { App.E.panic(); App.E.stopAutomation(); }
     if (!quiet) App.Top.sync();
@@ -336,7 +343,7 @@
     if (!layout.total) return;
     cursor = ((Math.floor(absoluteStep) % layout.total) + layout.total) % layout.total;
     if (layout.chain) pat = layout.list[layout.ends.findIndex(end => cursor < end)] ?? layout.list[0];
-    if (place) for (const f of [...q, Seq.pos]) if (f && Number.isInteger(f.si)) f.si = place(f.si);
+    if (place) for (const f of new Set([...q, ...past, Seq.pos])) if (f && Number.isInteger(f.si)) f.si = place(f.si);
   };
   Seq.toggle = () => { if (Seq.playing) { Seq.stop(); return App.Live?.rest?.() ? "rested" : "stopped"; } Seq.play(); return "playing"; };
   // In pattern mode a new selection takes over at the next loop boundary.
@@ -345,19 +352,23 @@
   Seq.pat = () => pat;
   Seq.startAt = (i) => { startSi = i; if (Seq.playing && songOn(App.P)) Seq.play(i); };
   Seq.start = () => startSi;
-  Seq.frame = () => {
+  // The frame the clock has reached, or the one playing at an earlier time `at` on the context clock (the time heard,
+  // App.heard()); before the first frame kept, that first frame, still at its start.
+  Seq.frame = (at) => {
     if (!Seq.playing || !App.E) return null;
-    const now = App.E.ctx.currentTime;
-    while (q.length && q[0].t <= now) Seq.pos = q.shift();
-    return Seq.pos;
+    advance(App.E.ctx.currentTime);
+    if (at == null) return Seq.pos;
+    for (let i = past.length - 1; i >= 0; i--) if (past[i].t <= at) return past[i];
+    return past[0] || Seq.pos;
   };
-  // Fractional step under the playhead right now (for recording played notes).
+  // Fractional step under the playhead now, or at a time `at` on the context clock: a note played by hand is placed by
+  // the time heard (Seq.now(ti, App.heard())), so a note played along with the music lands on the step that was heard.
   // Reads the audio clock itself, so it stays right while the tab is hidden and no frames are drawn.
-  Seq.now = (ti) => {
-    const c=Seq.frame();if(!c)return null;
+  Seq.now = (ti, at) => {
+    const c=Seq.frame(at);if(!c)return null;
     const lane=ti==null ? {p:c.pat,s:c.step} : c.lanes[ti];
     if(!lane)return null;
-    return {pat:lane.p,n:lane.n,step:lane.s+clamp((App.E.ctx.currentTime-c.t)/c.span,0,1),sd:c.sd,span:c.span};
+    return {pat:lane.p,n:lane.n,step:lane.s+clamp(((at ?? App.E.ctx.currentTime)-c.t)/c.span,0,1),sd:c.sd,span:c.span};
   };
   Seq.rangeSteps=()=>App.P.performance.source==="live" ? Infinity : plan(App.P,Seq.playing?pat:App.P.sel.p).total;
   Seq.nextGrid = (steps=1) => {
@@ -444,17 +455,20 @@
     while (last > from && Math.abs(L[last]) < floor && Math.abs(R[last]) < floor) last--;
     return last;
   };
+  // Where a WAV export of a render ends: its music, what still sounds after it, and the 20 ms fade.
+  const fileEnd = (full, music) => Math.min(full.length, Math.max(music, soundEnd(full, music) + 1) + Math.round(0.02 * full.sampleRate));
   Seq.bounceWav = async () => {
     const {full,cut} = await renderSong(), sr = full.sampleRate;
     const music = Math.min(full.length, cut + Math.round(seconds(App.P, plan(App.P).total) * sr)), fade = Math.round(0.02 * sr);
-    const end = Math.min(full.length, Math.max(music, soundEnd(full, music) + 1) + fade);
-    if (end >= full.length) return {blob:App.wav(full,cut), duration:(full.length - cut) / sr, sampleRate:sr};
+    const end = fileEnd(full, music), length = (music - cut) / sr;
+    // music: the seconds of music in the file, from the same plan as the render, for what the status line says
+    if (end >= full.length) return {blob:App.wav(full,cut), duration:(full.length - cut) / sr, music:length, sampleRate:sr};
     const out = new AudioBuffer({ length: end - cut, numberOfChannels: 2, sampleRate: sr });
     for (let c = 0; c < 2; c++) {
       const d = out.getChannelData(c); d.set(full.getChannelData(c).subarray(cut, end));
       for (let i = 0; i < fade; i++) d[d.length - 1 - i] *= i / fade;
     }
-    return {blob:App.wav(out,0), duration:out.length / sr, sampleRate:sr};
+    return {blob:App.wav(out,0), duration:out.length / sr, music:length, sampleRate:sr};
   };
 
   // A loop file is exactly as long as the music. What rings on after the end is laid back over the start, where it
@@ -462,7 +476,8 @@
   // scale, and is then turned down to fit. `folded` is the tail that is heard, measured as the WAV export ends it.
   Seq.bounceLoop = async () => {
     const {full,cut} = await renderSong(), P = App.P, sr = full.sampleRate;
-    const n = Math.max(1, Math.round(seconds(P, plan(P).total) * sr)), rest = Math.max(0, soundEnd(full, cut + n) + 1 - cut - n);
+    // The tail said is the one a WAV export of the same render says: 5.6 S here and 5.6 S TAIL there, not 5.5.
+    const n = Math.max(1, Math.round(seconds(P, plan(P).total) * sr)), rest = Math.max(0, fileEnd(full, cut + n) - cut - n);
     const out = new AudioBuffer({ length: n, sampleRate: sr, numberOfChannels: 2 });
     let peak = 0;
     for (let c = 0; c < 2; c++) {
@@ -499,7 +514,8 @@
       if(micros!==previousTempo) { conductor.push([s*TPS,0xff,0x51,3,...be(micros,3)]);previousTempo=micros; }
       if(sig!==previousSig) {
         const [num,den]=App.SIGS[sig];
-        conductor.push([s*TPS,0xff,0x58,4,num,Math.log2(den),24,8]);previousSig=sig;
+        // the click of the beat the console counts and clicks: a quarter, a dotted quarter (6/8) or an eighth (7/8)
+        conductor.push([s*TPS,0xff,0x58,4,num,Math.log2(den),6*C().position(P,s).beatSteps,8]);previousSig=sig;
       }
     }
     const swingText = txt("MusicLab Swing " + P.swing);

@@ -148,13 +148,13 @@
     UI.tipEl = el;
     UI.tip();
   });
-  // In a dialog the keyboard reaches controls the pointer is not on; its strip follows the focus too.
+  // The keyboard reaches controls the pointer is not on: the status line, and a dialog's strip, follow the focus it moves.
   let keyed = false; // the last input was a key: after a finger's tap an engine may still show a focus as the keyboard's
   addEventListener("keydown", () => (keyed = true), true);
   addEventListener("pointerdown", () => (keyed = false), true);
   document.addEventListener("focusin", (e) => {
     // Only focus the keyboard moved: the focus a dialog takes when it opens says nothing about intent.
-    const el = keyed && e.target.closest?.("dialog.console-dialog") && e.target.matches(":focus-visible") ? tipTarget(e.target) : null;
+    const el = keyed ? tipTarget(e.target) : null; // WebKit marks a focus :focus-visible only after its focusin
     if (!el || el === UI.tipEl) return;
     UI.tipEl = el;
     UI.tip();
@@ -217,7 +217,7 @@
     for (const it of items) {
       if (it === "-") { if (!rule) { m.append(h("div.mn-s")); rule = true; } continue; }
       rule = false;
-      const b = h("button.mn-i" + (it.on ? ".on" : ""), { type:"button", role:"menuitem", tip: it.tip || it.label.toUpperCase() }, h("span", { text: it.label }), fingers(it.key) ? h("span.k", { text: fingers(it.key) }) : null); // a key a finger has not is left out
+      const b = h("button.mn-i" + (it.on ? ".on" : ""), { type:"button", role:"menuitem", "aria-current": it.on ? "true" : null, tip: it.tip || it.label.toUpperCase() }, h("span", { text: it.label }), fingers(it.key) ? h("span.k", { text: fingers(it.key) }) : null); // a key a finger has not is left out; the current choice is said (aria-current), not only lit
       if (it.disabled) { b.setAttribute("aria-disabled", "true"); if (it.why) b.dataset.why = it.why; }
       b.onclick = e => { if (it.disabled) { UI.say(b); return; } shut(e.detail === 0); pick(it.value ?? it.label); };
       m.append(b);
@@ -343,6 +343,20 @@
     if (!late) { e.preventDefault(); e.stopImmediatePropagation(); }
   }, true);
 
+  // The keyboard's right-click: SHIFT F10, or the menu key, does to the focused control what a right-click does (its menu,
+  // a value back to where it starts). A browser that also sends a contextmenu of its own for the key is heard once.
+  let keyMenu = -1e9;
+  addEventListener("keydown", (e) => {
+    if (!(e.key === "ContextMenu" || (e.key === "F10" && e.shiftKey)) || e.ctrlKey || e.metaKey || e.altKey || App.Kids?.active) return;
+    const el = document.activeElement;
+    if (!el || el === document.body || el === document.documentElement || kindOf(el) === "text" || el.matches?.("input.ed")) return; // text has the browser's own menu
+    e.preventDefault(); e.stopPropagation(); keyMenu = performance.now();
+    const r = el.getBoundingClientRect();
+    el.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, composed: true, view: window, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, button: 2 }));
+  }, true);
+  addEventListener("contextmenu", (e) => { if (e.isTrusted && performance.now() - keyMenu < 600) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
+  addEventListener("pointerdown", () => (keyMenu = -1e9), true); // a press is the pointer's own right-click, never the key's echo
+
   /* ── drag + drop between panels ───────────────────────────────── */
   // Targets carry el._drop = { type: handler }. A press that never travels 5px is a click; a finger's, 12 px, past
   // the slop of its hold: a tap that wobbles is still a tap.
@@ -429,7 +443,10 @@
     el.append(mt || "", h("span.l", { text: o.label ?? d.l }), val, h("span.b", null, bar));
     el.tabIndex = 0;
     el.setAttribute("role", d.bool ? "switch" : d.opts ? "button" : "slider");
-    el.setAttribute("aria-label", d.name || d.l);
+    // Its name says whose it is where the console shows eight alike (a track's level, a pattern's length, a pad's level):
+    // o.of, read at each paint, so a renamed track is named anew.
+    const named = () => { const of = typeof o.of === "function" ? o.of() : o.of; return (d.name || d.l) + (of ? " · " + of : ""); };
+    el.setAttribute("aria-label", named());
     if (d.opts) el.setAttribute("aria-haspopup", "menu");
     if (!d.bool && !d.opts) {
       el.setAttribute("aria-valuemin", d.min); el.setAttribute("aria-valuemax", d.max);
@@ -449,9 +466,9 @@
     const paint = (el.paint = () => {
       const v = get(), n = App.toN(d, v);
       val.textContent = App.fmt(d, v);
-      if (d.bool) el.setAttribute("aria-checked", String(!!v));
-      else if (!d.opts) { el.setAttribute("aria-valuenow", v); el.setAttribute("aria-valuetext", val.textContent); }
-      else el.setAttribute("aria-label", (d.name || d.l) + " · " + val.textContent);
+      if (d.bool) { el.setAttribute("aria-checked", String(!!v)); el.setAttribute("aria-label", named()); }
+      else if (!d.opts) { el.setAttribute("aria-valuenow", v); el.setAttribute("aria-valuetext", App.said(d, v)); el.setAttribute("aria-label", named()); } // with its unit: 120.0 BPM, -3.9 DB
+      else el.setAttribute("aria-label", named() + " · " + val.textContent);
       el.classList.toggle("df", v === defOf()); // at its reset value: shown dim, so what was changed stands out
       const idle = o.idle ? o.idle() : "";         // set, but with no effect now: says what would give it one
       el.classList.toggle("idle", !!idle); el._idle = idle || "";
@@ -541,7 +558,9 @@
       }, 24, keyboard);
     }
     el.addEventListener("keydown", e => {
-      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); activate(true); return; }
+      // Enter types, toggles or lists a focused value. SPACE stays the transport on the console, as on a focused button
+      // (main.js); in a dialog or a popup, where it plays nothing, it presses the value too.
+      if (e.key === "Enter" || (e.key === " " && el.closest("dialog, .pop"))) { e.preventDefault(); e.stopPropagation(); activate(true); return; }
       if (!["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Home","End"].includes(e.key)) return;
       e.preventDefault(); e.stopPropagation();
       const dir = e.key === "ArrowUp" || e.key === "ArrowRight" ? 1 : -1;
@@ -821,6 +840,15 @@
     // (data-why): it only stops acting. Code reads and writes `disabled` as on any button.
     Object.defineProperty(b, "disabled", { configurable: true, get: () => UI.off(b), set: (v) => { if (v) b.setAttribute("aria-disabled", "true"); else b.removeAttribute("aria-disabled"); } });
     b.onclick = (e) => { if (UI.off(b)) { e.stopImmediatePropagation(); UI.say(b); return; } fn && fn(e); };
+    // A button that holds a state (tog) says so as its lamp does: pressed while it is lit. One that opens a list says it.
+    if (b.classList.contains("tog")) {
+      const lit = () => { const v = String(b.classList.contains("on")); if (b.getAttribute("aria-pressed") !== v) b.setAttribute("aria-pressed", v); };
+      lit(); new MutationObserver(lit).observe(b, { attributes: true, attributeFilter: ["class"] });
+    }
+    if (b.classList.contains("mnu")) b.setAttribute("aria-haspopup", "menu");
+    // A button that shows one letter or a mark (A, ×) is named by what it does, the first part of its hint, not by the
+    // mark; a caller that names it itself still does.
+    if (text && [...String(text).trim()].length < 2 && tip) b.setAttribute("aria-label", tip.split(" · ")[0]);
     return b;
   };
 

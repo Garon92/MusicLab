@@ -46,7 +46,7 @@
   // Waveform-similarity overlap-add. Search against the already chosen previous
   // grain, then use one complementary cosine crossfade for the stereo pair.
   async function warp(buffer, ratio, anchors = [], valid = () => true) {
-    if (!Number.isFinite(ratio) || ratio < .125 || ratio > 8) throw Error("STRETCH RANGE IS ⅛× TO 8×");
+    if (!Number.isFinite(ratio) || ratio < .125 || ratio > 8) throw Error("STRETCH RANGE IS 1/8× TO 8×");
     const n = buffer.length, sr = buffer.sampleRate, length = Math.max(1, Math.round(n * ratio));
     if (length > sr * 1200) throw Error("STRETCHED SAMPLE EXCEEDS 20 MIN");
     const points = [[0,0], ...anchors, [1,1]];

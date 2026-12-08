@@ -450,10 +450,10 @@
       NOTE.l.max = Math.max(1, total);
       hd.prev.disabled = start === 0; hd.prev.dataset.why = "THESE ARE THE FIRST BARS";
       hd.next.disabled = end === App.Live.length(P,P.sel.t,pi); hd.next.dataset.why = "THESE ARE THE LAST BARS";
-      hd.fold.classList.toggle("on", !!P.fold);
+      hd.fold.classList.toggle("on", !!P.fold); hd.fold.setAttribute("aria-pressed", String(!!P.fold));
       for (const g of hd.pitched) g.hidden = !keys; // chords, octaves and the scale fold mean nothing on pads and slices
       App.Automation.sync();
-      hd.lv.classList.toggle("on", lane === "v"); hd.lp.classList.toggle("on", lane === "p"); hd.lr.classList.toggle("on", lane === "r");
+      for (const [b, k] of [[hd.lv, "v"], [hd.lp, "p"], [hd.lr, "r"]]) { b.classList.toggle("on", lane === k); b.setAttribute("aria-pressed", String(lane === k)); }
       litStep = -2;
       draw();
     }
@@ -607,13 +607,16 @@
           actions:[{id:"replace",label:"Replace overlaps",primary:true,tip:"Place the copies · the notes they overlap make room for them"}]});
         if (answer !== "replace" || c.clip !== ctx().clip) return;
       }
+      let grew = "";
       edit(({ clip, P, pi }) => {
         if(P.performance.loops[c.ti][pi])P.performance.loops[c.ti][pi]=Math.max(P.performance.loops[c.ti][pi],last);
-        else if (bars > P.pats[pi].bars) { P.pats[pi].bars = bars; UI.msg("PATTERN " + PATS[pi] + " IS NOW " + bars + " BARS ON EVERY TRACK · UNDO REVERTS"); }
+        else if (bars > P.pats[pi].bars) { P.pats[pi].bars = bars; grew = " · PATTERN " + PATS[pi] + " IS NOW " + bars + " BARS ON EVERY TRACK"; }
         carve(clip, copies); clip.push(...copies);
         selection = new Set(copies);
         revealSelection();
       });
+      // Where the copy landed, as a move says where the notes went: the copy is what is selected now.
+      UI.msg(copies.length + (copies.length === 1 ? " NOTE COPIED TO " : " NOTES COPIED, THE FIRST TO ") + stepName(start + span) + " · THE COPY IS SELECTED" + grew + " · UNDO REVERTS");
     }
     function pitchRows() {
       const { P, T } = ctx();
@@ -1012,7 +1015,7 @@
         if (next.size || lit.size) { lit = next; lamps(); }
       }
       if (!c || c.pat !== pi || !G.cw || c.step < G.start || c.step >= G.end) { if (ph.style.display !== "none") ph.style.display = "none"; return; }
-      const f = c.step + clamp((App.E.ctx.currentTime - c.t) / c.sd, 0, 1);
+      const f = c.step + clamp((App.heard() - c.t) / c.sd, 0, 1);
       ph.style.display = "block";
       ph.style.transform = `translateX(${(G.gx + (Math.min(f, G.end) - G.start) * G.cw) / D}px)`;
     }

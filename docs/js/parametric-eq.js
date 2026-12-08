@@ -154,7 +154,7 @@
       if(cv.width!==Math.round(w*dpr)||cv.height!==Math.round(hh*dpr)){cv.width=Math.round(w*dpr);cv.height=Math.round(hh*dpr);}
       cx.setTransform(dpr,0,0,dpr,0,0);cx.fillStyle=App.C.r1;cx.fillRect(0,0,w,hh);
       const yDb=db=>(.5-clamp(db,-20,20)/40)*hh;
-      cx.font="10px monospace";cx.lineWidth=1;
+      cx.font="500 "+Math.max(9,Math.round(App.rem))+"px "+App.FONT;cx.lineWidth=1; // the console's font, at the console's scale
       for(const hz of [50,100,200,500,1000,2000,5000,10000]){
         const x=xFrom(hz)*w;cx.strokeStyle=App.C.ln2;cx.beginPath();cx.moveTo(x,0);cx.lineTo(x,hh);cx.stroke();cx.fillStyle=App.C.t2;cx.fillText(hz>=1000?hz/1000+"K":String(hz),x+3,hh-4);
       }

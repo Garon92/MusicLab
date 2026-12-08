@@ -357,5 +357,126 @@ module.exports = async function consoleKit(page) {
   await state(() => { App.P.name = "TO RESET"; App.commit(); App.file("new"); }); // never wait for the opener: a confirmation answers only when it closes
   await page.locator("dialog[open] .confirm-action").click();
   await page.waitForFunction(() => App.P.name === "UNTITLED" && !document.querySelector("dialog[open]"));
+  /* ── the console by keyboard alone: Tab, focus, keys, names and the map of keys ── */
+  {
+    // WebKit on a Mac tabs to fields only; Option Tab reaches every control, as Safari's users do.
+    const TAB = page.context().browser().browserType().name() === "webkit" ? "Alt+Tab" : "Tab";
+    const focused = () => state(() => { const e = document.activeElement; return e === document.body ? "" : (e.closest(".mn") ? "MENU " : "") + (e.getAttribute("aria-label") || e.textContent).trim(); });
+    const focusOn = (sel) => page.evaluate((s) => document.querySelector(s).focus(), sel);
+    await close();
+    // Tab goes through the panels in the order they stand, never onto something hidden, always drawn in amber.
+    await focusOn('#top [aria-label="Rename project"]');
+    const panels = ["top", "mx", "sg", "ed", "dv", "fx", "st"], walk = [];
+    for (let i = 0; i < 150; i++) {
+      await page.keyboard.press(TAB);
+      const f = await state(() => { const e = document.activeElement, cs = getComputedStyle(e), r = e.getBoundingClientRect();
+        return { panel: e.closest("#app > *")?.id, seen: r.width > 2 && r.height > 2 && !e.closest("[hidden]") && cs.visibility !== "hidden", ring: e.matches(":focus-visible") && cs.outlineStyle === "solid" && cs.outlineColor === "rgb(255, 180, 0)" }; });
+      if (!f.panel) break;
+      walk.push(f);
+    }
+    assert.ok(walk.length > 120, "Tab reaches the console's controls: " + walk.length);
+    assert.deepEqual([...new Set(walk.map((f) => f.panel))], panels.slice(0, [...new Set(walk.map((f) => f.panel))].length), "Tab goes panel by panel as they stand");
+    assert.ok(walk.every((f) => f.seen && f.ring), "every stop is on screen with the amber frame");
+    // Every control says what it is and whose it is; a switch says its state, a value its unit, a list button its list.
+    const names = await state(() => {
+      const tab = [...document.querySelectorAll("#app [tabindex='0'], #app button")].filter((e) => e.getClientRects().length && e.tabIndex >= 0);
+      const name = (e) => (e.getAttribute("aria-label") || e.textContent).trim(), count = {};
+      for (const e of tab) { const k = e.closest("#app > *").id + " " + name(e); count[k] = (count[k] || 0) + 1; }
+      return { short: tab.filter((e) => name(e).length < 2).map(name), twice: Object.keys(count).filter((k) => count[k] > 1),
+        tog: [...document.querySelectorAll("#app button.tog")].filter((b) => b.getAttribute("aria-pressed") !== String(b.classList.contains("on"))).map(name),
+        lanes: ["VEL", "PROB", "RPT"].map((t) => [...document.querySelectorAll("#ed button")].find((b) => b.textContent === t).getAttribute("aria-pressed")),
+        kinds: [...document.querySelectorAll("#dv .hd .grp button")].map((b) => b.textContent + "=" + b.getAttribute("aria-pressed")),
+        euclid: [...document.querySelectorAll("#ed button.mnu")].every((b) => b.getAttribute("aria-haspopup") === "menu"),
+        tempo: document.querySelector("#top .pm.bpm").getAttribute("aria-valuetext"), level: document.querySelector("#mx .pm.c[data-midi-target=vol]").getAttribute("aria-label") + " = " + document.querySelector("#mx .pm.c[data-midi-target=vol]").getAttribute("aria-valuetext") };
+    });
+    assert.deepEqual([names.short, names.twice, names.tog], [[], [], []], "no nameless, twin or silent control");
+    assert.deepEqual([names.lanes, names.euclid], [["true", "false", "false"], true]);
+    assert.ok(names.kinds.some((k) => k.endsWith("=true")) && names.kinds.every((k) => /=(true|false)$/.test(k)), names.kinds.join());
+    assert.equal(names.tempo, "120.0 BPM");
+    assert.match(names.level, /^TRACK LEVEL · 01 \w+ = -?[\d.]+ DB$/);
+    // A focused value: the arrows step it (SHIFT finer), Enter types it, Escape keeps it, SPACE stays the transport,
+    // and SHIFT F10 does what a right-click does.
+    await focusOn("#top .pm.bpm");
+    await page.keyboard.press("ArrowUp"); await page.keyboard.press("Shift+ArrowUp");
+    assert.equal(await state(() => App.P.bpm), 121.1);
+    await page.keyboard.press("Enter");
+    await page.keyboard.type("a90");
+    assert.equal(await state(() => document.querySelector("input.ed")?.value), "a90", "typed keys go into the entry, no note");
+    await page.keyboard.press("Escape");
+    assert.deepEqual([await state(() => App.P.bpm), await focused()], [121.1, "TEMPO"], "Escape keeps the value and the focus");
+    await page.keyboard.press("Enter"); await page.keyboard.type("133"); await page.keyboard.press("Enter");
+    assert.deepEqual([await state(() => App.P.bpm), await focused()], [133, "TEMPO"]);
+    await page.keyboard.press("Space");
+    await page.waitForFunction(() => App.Seq.playing);
+    await page.keyboard.press("Space");
+    await page.waitForFunction(() => !App.Seq.playing);
+    assert.equal(await focused(), "TEMPO", "SPACE plays and stops with a value focused");
+    await page.keyboard.press("Shift+F10");
+    assert.deepEqual([await state(() => App.P.bpm), await state(() => !!document.querySelector(".mn"))], [120, false], "SHIFT F10 resets a value");
+    // A list by keyboard: Enter opens it, the arrows move, Enter picks, Escape closes; the focus comes back each time.
+    await focusOn("#top .pm.sig");
+    await page.keyboard.press("Enter");
+    assert.equal(await focused(), "MENU 4/4");
+    assert.equal(await state(() => document.activeElement.getAttribute("aria-current")), "true", "the list says which choice is current");
+    await page.keyboard.press("ArrowDown"); await page.keyboard.press("Enter");
+    assert.deepEqual([await state(() => document.querySelector("#top .pm.sig .v").textContent), await focused()], ["5/4", "TIME SIGNATURE · 5/4"]);
+    await state(() => App.doUndo(-1));
+    await focusOn('#top [aria-label="File"]');
+    await page.keyboard.press("Enter"); await page.keyboard.press("ArrowDown");
+    assert.equal(await focused(), "MENU Save projectCTRL/CMD S");
+    await page.keyboard.press("Escape");
+    assert.deepEqual([await focused(), await state(() => !!document.querySelector(".mn"))], ["File", false]);
+    // SHIFT F10 opens a button's menu: what ALT-click does on M is reached without the mouse.
+    await focusOn("#mx .mx-b.m");
+    await page.keyboard.press("Shift+F10");
+    assert.match(await focused(), /^MENU /);
+    assert.ok((await page.locator(".mn .mn-i").allTextContents()).some((t) => /others/i.test(t)));
+    await page.keyboard.press("Escape");
+    assert.match(await focused(), /^Mute /);
+    // A dialog takes the focus, keeps Tab inside both ways round, and gives the focus back when it closes.
+    await page.evaluate(() => [...document.querySelectorAll("#mx button")].find((b) => /BATCH/.test(b.textContent)).focus());
+    await page.keyboard.press("Enter");
+    await page.waitForSelector("dialog[open]");
+    const inDialog = () => state(() => !!document.activeElement.closest("dialog[open]"));
+    assert.ok(await inDialog(), "the dialog has the focus");
+    for (let i = 0; i < 30; i++) { await page.keyboard.press(TAB); assert.ok(await inDialog(), "Tab stays in the dialog"); }
+    for (let i = 0; i < 30; i++) { await page.keyboard.press("Shift+" + TAB); assert.ok(await inDialog(), "Shift Tab stays in the dialog"); }
+    await page.keyboard.press("Escape");
+    await page.waitForFunction(() => !document.querySelector("dialog[open]"));
+    assert.equal(await focused(), "BATCH EDIT…", "closing gives the focus back");
+    await page.keyboard.press(TAB);
+    assert.deepEqual([await focused(), await state(() => document.querySelector(".st-h").textContent)], ["PHRASE…", await state(() => [...document.querySelectorAll("#mx button")].find((b) => /PHRASE/.test(b.textContent)).dataset.tip)], "the status line follows the keyboard's focus");
+    // The map of keys is true: the keys it lists play, and the keyboard's own keys are on it.
+    const map = await state(async () => { App.Finder.open(); await new Promise((r) => setTimeout(r, 50));
+      const rows = Object.fromEntries([...document.querySelectorAll(".find-map .find-option")].map((o) => [o.querySelector("strong").textContent, o.querySelector("small").textContent]));
+      document.querySelector("dialog.find-dialog").close(); return rows; });
+    assert.deepEqual([map["Play notes"], map["Right-click by key"], map["Run the dialog"], map["Any value"], map["Type a value"]],
+      ["A–; · W E T Y U O P", "SHIFT F10", "CTRL/CMD ENTER", "DRAG · WHEEL · ARROWS", "CLICK IT · ENTER"]);
+    await state(() => { const t = App.P.tracks.findIndex((x) => x.kind === "syn"); App.select(t, 0); window.__notes = []; const on = App.noteOn; App.noteOn = (n, ...a) => (window.__notes.push(n), on(n, ...a)); window.__on = on; document.activeElement.blur(); });
+    for (const key of ["a", "k", "l", ";", "o", "p"]) { await page.keyboard.down(key); await page.keyboard.up(key); }
+    assert.deepEqual(await state(() => { App.noteOn = window.__on; return window.__notes.map((n) => n - window.__notes[0]); }), [0, 12, 14, 16, 13, 15], "A K L ; O P play C C D E C# D#");
+    // CTRL/CMD D says where the copy landed, as every edit does.
+    await state(() => { App.P.tracks[App.P.sel.t].clips[0] = [{ s: 0, n: 60, l: 1, v: 1, p: 1 }, { s: 4, n: 62, l: 1, v: 1, p: 1 }]; App.commit(); App.refresh(); });
+    await page.keyboard.press("ControlOrMeta+a"); await page.keyboard.press("ControlOrMeta+d");
+    assert.equal(await state(() => document.querySelector(".st-m").textContent), "2 NOTES COPIED, THE FIRST TO 1.3.1 · THE COPY IS SELECTED · UNDO REVERTS");
+    await page.keyboard.press("Escape");
+    // LIVE: what SHIFT-click does to a clip is in the clip's menu, for a finger and for the keyboard.
+    await state(() => App.Live.open());
+    await page.waitForSelector("dialog.pf-dialog[open]");
+    assert.equal(await page.locator("dialog[open] .pf-grid > button").first().getAttribute("aria-label"), "Launch column A on every track");
+    const clip = page.locator('dialog[open] [aria-label="Launch track 3 clip C"]');
+    await clip.click({ button: "right" });
+    assert.deepEqual(await page.locator(".mn .mn-i").evaluateAll((b) => b.map((e) => [e.firstChild.textContent, e.querySelector(".k")?.textContent || "", !!e.dataset.tip])), [["Launch", "", true], ["Set its loop length", "SHIFT-CLICK", true]]);
+    await page.keyboard.press("Escape");
+    await clip.focus();
+    await page.keyboard.press("Shift+F10"); await page.keyboard.press("ArrowDown"); await page.keyboard.press("Enter");
+    assert.deepEqual([await focused(), await page.locator("dialog[open] .pf-line b").first().textContent(), await state(() => App.P.performance.source)], ["Clip loop · steps", "03/C", "arrangement"], "the loop field is aimed at the clip and nothing launched");
+    await page.keyboard.press("ControlOrMeta+a"); await page.keyboard.type("12"); await page.keyboard.press(TAB);
+    assert.equal(await state(() => App.P.performance.loops[2][2]), 12, "the loop typed lands on that clip");
+    assert.match(await page.locator("dialog[open]").getAttribute("data-st"), /LOOP · STEPS NOW SETS 03\/C/);
+    await close();
+    await state(() => { App.P.performance.loops[2][2] = 0; App.commit(); });
+  }
+
   console.log("Console kit · object menus, the MOVE arrows' octave, pattern length, exclusive mute and solo, drags with outlined targets, console lists and number gestures in dialogs, columned menus");
 };

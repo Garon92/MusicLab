@@ -3,10 +3,15 @@
   "use strict";
   const { clamp } = App, UI = App.UI, { h, btn } = UI;
   const FMIN = 20, FMAX = 20000, DBMIN = -96, N = 4096;
+  // An analyser bin of a sine reads its amplitude times half the Blackman window's mean (0.42): a full-scale sine sat
+  // at -13.6 dB on the axis. Lifted by that much, a sine reads its own level in dBFS wherever it is.
+  const SINE = -20 * Math.log10(0.21);
+  // Meters fall by the clock, not by the frame: a 120 Hz screen made them fall twice as fast as a 60 Hz one.
+  const FRAME = 1000 / 60;
 
   App.Sg = (() => {
     const L = new Float32Array(N), Rr = new Float32Array(N), mono = new Float32Array(N);
-    let spec = null, peakHold = null, ysF = null, col = null, lut = null;
+    let spec = null, peakHold = null, ysF = null, vals = null, col = null, lut = null, lastT = 0;
     let cvS, cvF, cvG, cvP, cvM, xS, xF, xG, xP, xM, srcB = {}, monB, holdB, ptN, ptC, ptH, ptM, fRd;
     let frozen = null, inputRequest = 0;
     let mode = "out", hold = false, mon = false, tick = 0, cur = null, D = 1, binOf = null, lastHz = 0;
@@ -35,10 +40,10 @@
       const pane = (cls, tip) => { const c = h("canvas"), w = h("div.sp-p" + (cls ? "." + cls : ""), { tip }, c); return [w, c, c.getContext("2d")]; };
       let wS, wF, wG, wP, wM;
       [wS, cvS, xS] = pane("", "SCOPE · WAVEFORM OVER TIME · TRIGGERED SO A STEADY TONE STANDS STILL");
-      [wF, cvF, xF] = pane("", "SPECTRUM");
+      [wF, cvF, xF] = pane("", "SPECTRUM · DBFS · A SINE PEAKS AT ITS OWN LEVEL · DOTS = RECENT PEAKS");
       [wG, cvG, xG] = pane("", "SPECTROGRAM");
       [wP, cvP, xP] = pane("", "PHASE · STEREO IMAGE · VERTICAL = MONO · WIDE CLOUD = WIDE · BAR = L/R CORRELATION (-1 CANCELS IN MONO)");
-      [wM, cvM, xM] = pane("", "LEVEL · DBFS · SOLID = PEAK · INNER = RMS · LINE = PEAK HOLD");
+      [wM, cvM, xM] = pane("", "LEVEL · DBFS · SOLID = PEAK · INNER = RMS · LINE AND FIGURE = PEAK HELD 2.5 S");
       ptN = h("b", { text: "--" }); ptM = h("u"); ptC = h("span.pc", { text: "" }); ptH = h("span.ph", { text: "" });
       // the spectrogram scrolls by copying itself, so its label and readout live outside the canvas
       fRd = h("span.ov.r");
@@ -85,7 +90,7 @@
       E.monitor(mon && mode === "in");
     }
     function sync() {
-      for (const k in srcB) srcB[k].classList.toggle("on", k === mode);
+      for (const k in srcB) { srcB[k].classList.toggle("on", k === mode); srcB[k].setAttribute("aria-pressed", String(k === mode)); } // which one is analysed
       monB.classList.toggle("on", mon && mode === "in"); // lit only while the input is really heard
       monB.disabled = mode !== "in"; monB.dataset.why = "MONITORING NEEDS INPUT AS THE SOURCE · CLICK INPUT";
       holdB.classList.toggle("on", hold);
@@ -107,8 +112,7 @@
         if (cur?.kind === "f") {
           const w = cvF.width, hh = cvF.height, x = cur.x * w, y = cur.y * hh;
           xF.fillStyle = App.C.am; xF.fillRect(x, 0, Math.max(1,D), hh); xF.fillRect(0, y, w, Math.max(1,D));
-          const hz = xf(x, w), bin = spec && Math.min(spec.length - 1, Math.round(hz * 2 / App.E.ctx.sampleRate * spec.length));
-          UI.hint("SPECTRUM    " + App.sayHz(hz) + (spec ? "    SIGNAL HERE " + Math.round(clamp(spec[bin], -200, 0)) + " DB" : ""));
+          UI.hint("SPECTRUM    " + App.sayHz(xf(x, w)) + (vals ? "    SIGNAL HERE " + here(x) : ""));
         }
         return;
       }
@@ -196,7 +200,12 @@
       return sr / (p + (d ? (0.5 * (a - c)) / d : 0));
     }
 
-    function drawSpectrum(sr) {
+    // What the curve shows at a pixel, as the hover says it: the drawn value, not one bin of the many under a pixel.
+    const here = (x) => {
+      const v = vals[clamp(Math.round(x), 0, vals.length - 1)];
+      return !(v > -200) ? "-INF" : v < DBMIN ? "UNDER " + DBMIN + " DB" : Math.round(v) + " DB";
+    };
+    function drawSpectrum(sr, fall = 0) {
       const W = cvF.width, H = cvF.height, C = App.C, l = Math.max(1, Math.round(D)), nb = spec.length;
       if (!binOf || binOf.length !== W + 1) {
         binOf = new Float32Array(W + 1);
@@ -205,14 +214,15 @@
       }
       xF.fillStyle = C.pn; xF.fillRect(0, 0, W, H);
       gridSpectrum();
-      if (!ysF || ysF.length !== W) ysF = new Float32Array(W);
+      if (!vals || vals.length !== W) { ysF = new Float32Array(W); vals = new Float32Array(W); }
       for (let x = 0; x < W; x++) {
         const b0 = binOf[x], b1 = binOf[x + 1];
         let v;
         if (b1 - b0 < 1) { const i = Math.min(nb - 2, Math.floor(b0)), fr = b0 - i; v = spec[i] + (spec[i + 1] - spec[i]) * fr; } // between bins: interpolate
         else { v = -200; for (let i = Math.floor(b0); i < b1 && i < nb; i++) if (spec[i] > v) v = spec[i]; } // many bins per pixel: keep the loudest
+        vals[x] = v;
         v = v > DBMIN ? Math.min(v, 0) : DBMIN; // silent bins are -Infinity and interpolate to NaN: both become the floor
-        if (!hold) peakHold[x] = Math.max(v, peakHold[x] - 0.35);
+        if (!hold) peakHold[x] = Math.max(v, peakHold[x] - 0.35 * fall);
         ysF[x] = (v / DBMIN) * H;
       }
       xF.beginPath();
@@ -230,7 +240,7 @@
         const x = Math.round(cur.x * W), y = Math.round(cur.y * H), f = xf(x, W), n = App.InstrumentLab.nearest(f).note;
         xF.fillStyle = C.am; xF.fillRect(x, 0, l, H); xF.fillRect(0, y, W, l);
         rd = App.sayHz(f) + "  " + App.noteName(n) + "  " + Math.round(cur.y * DBMIN) + " DB";
-        UI.hint("SPECTRUM    " + rd + "    SIGNAL HERE " + Math.round(clamp(spec[Math.min(nb - 1, Math.round(binOf[clamp(x, 0, W)]))], -200, 0)) + " DB");
+        UI.hint("SPECTRUM    " + rd + "    SIGNAL HERE " + here(x));
       }
       label(xF, "SPECTRUM", rd);
     }
@@ -245,7 +255,7 @@
         let v;
         if (b1 - b0 < 1) { const i = Math.min(nb - 2, Math.floor(b0)); v = spec[i] + (spec[i + 1] - spec[i]) * (b0 - i); }
         else { v = -200; for (let i = Math.floor(b0); i < b1 && i < nb; i++) if (spec[i] > v) v = spec[i]; }
-        const k = Math.round((v > -92 ? Math.min(1, (v + 92) / 80) : 0) * 255) * 3;
+        const k = Math.round((v > -78 ? Math.min(1, (v + 78) / 80) : 0) * 255) * 3;
         for (let s = 0; s < step; s++) { const o = (y * step + s) * 4; d[o] = lut[k]; d[o + 1] = lut[k + 1]; d[o + 2] = lut[k + 2]; d[o + 3] = 255; }
       }
       xG.putImageData(col, W - step, 0);
@@ -291,6 +301,7 @@
       E.anL.getFloatTimeDomainData(L); E.anR.getFloatTimeDomainData(Rr);
       if (!spec) spec = new Float32Array(E.anF.frequencyBinCount);
       E.anF.getFloatFrequencyData(spec);
+      for (let i = 0; i < spec.length; i++) spec[i] += SINE;
 
       // level + correlation over the newest 2048 samples
       let sl = 0, srr = 0, slr = 0, pl = 0, pr = 0;
@@ -299,13 +310,15 @@
         mono[i] = (a + b) * 0.5;
         if (i >= N - 2048) { sl += a * a; srr += b * b; slr += a * b; const aa = a < 0 ? -a : a, bb = b < 0 ? -b : b; if (aa > pl) pl = aa; if (bb > pr) pr = bb; }
       }
-      const now = performance.now();
+      const now = performance.now(), fall = clamp(now - (lastT || now), 0, 250) / FRAME;
+      lastT = now;
       [[pl, sl], [pr, srr]].forEach(([p, s], k) => {
-        lvl.pk[k] = Math.max(p, lvl.pk[k] * 0.9);
+        lvl.pk[k] = Math.max(p, lvl.pk[k] * 0.9 ** fall);
         lvl.rms[k] = Math.sqrt(s / 2048);
         if (p >= lvl.hold[k] || now - lvl.holdT[k] > 2500) { lvl.hold[k] = p; lvl.holdT[k] = now; }
       });
-      const corr = sl > 1e-9 && srr > 1e-9 ? slr / Math.sqrt(sl * srr) : 0;
+      // Silence on both sides has no correlation to show; one silent side reads 0, as unrelated sides do.
+      const corr = sl > 1e-9 && srr > 1e-9 ? slr / Math.sqrt(sl * srr) : 0, quiet = sl <= 1e-9 && srr <= 1e-9;
 
       // scope: start at a rising zero crossing
       {
@@ -337,7 +350,7 @@
         lastHz = hz;
       }
 
-      drawSpectrum(sr);
+      drawSpectrum(sr, fall);
       if (tick % 2 === 0) drawSpectrogram(sr);
       overlaySpectrogram();
 
@@ -358,15 +371,15 @@
         xP.fillRect(m + bw / 2 + Math.min(0, corr) * (bw / 2), by, Math.max(l, Math.abs(corr) * (bw / 2)), bh);
         xP.fillStyle = C.t3; xP.fillRect(m + Math.round(bw / 2), by - l, l, bh + 2 * l);
         xP.font = font(0.85); xP.textBaseline = "top"; xP.textAlign = "right"; xP.fillStyle = corr < 0 ? C.rd : C.t1;
-        xP.fillText((corr >= 0 ? "+" : "") + corr.toFixed(2), W - 0.7 * App.rem * D, 0.55 * App.rem * D);
+        xP.fillText(quiet ? "--" : (corr >= 0 ? "+" : "") + corr.toFixed(2), W - 0.7 * App.rem * D, 0.55 * App.rem * D);
       }
       drawLevel();
     }
 
     function reset() {
       inputRequest++;
-      mode = "out"; hold = mon = false; frozen = cur = spec = peakHold = binOf = null;
-      tick = lastHz = 0;
+      mode = "out"; hold = mon = false; frozen = cur = spec = peakHold = binOf = vals = null;
+      tick = lastHz = lastT = 0;
       for (const pair of Object.values(lvl)) pair.fill(0);
       if (App.E) source();
       if (!cvS) return;

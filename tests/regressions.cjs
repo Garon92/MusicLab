@@ -2039,7 +2039,8 @@ module.exports = async function regressions(page) {
       AudioBufferSourceNode.prototype.start = function (when, offset) { if (this.buffer === tape) window.tape7.push({ start: when, offset, at: this.context.currentTime }); return start.apply(this, arguments); };
       AudioBufferSourceNode.prototype.stop = function () { if (this.buffer === tape) window.tape7.push({ stop: true, at: this.context.currentTime }); return stop.apply(this, arguments); };
       App.Seq.play();
-      window.ticks7 = []; window.clock7.worker.addEventListener("message", () => window.ticks7.push(E.ctx.currentTime));
+      // PLAY ticks once itself: a first tick of the worker that comes late after it holds the reach out as any late tick does.
+      window.ticks7 = [E.ctx.currentTime]; window.clock7.worker.addEventListener("message", () => window.ticks7.push(E.ctx.currentTime));
     });
     // From the last stroke heard before: the waits between strokes that are not a stroke apart (120 BPM: a sixteenth
     // of .125 s struck twice), the strokes that began later than asked (scheduled too late, or all at once), how far
@@ -2061,8 +2062,9 @@ module.exports = async function regressions(page) {
     };
     const show7 = ({ notes, ...rest }) => JSON.stringify(rest);
     // How far ahead a clock at 25 ms may schedule: the old reach of .12 s and half a step past it, unless the page
-    // itself held a tick back (a machine under load), when the reach covers that wait.
-    const short7 = (from, to) => slow7.evaluate(([a, b]) => { const t = window.ticks7.filter(x => x >= a && x <= b); return Math.max(0, ...t.slice(1).map((x, i) => x - t[i])); }, [from, to])
+    // itself held a tick back (a machine under load), when the reach covers that wait. A wait counts from the tick that
+    // ends it, as the scheduler counts it, PLAY's own tick included: under load the worker's first tick can come 0.15 s late.
+    const short7 = (from, to) => slow7.evaluate(([a, b]) => { const t = window.ticks7.filter(x => x <= b); return Math.max(0, ...t.slice(1).map((x, i) => x - t[i]).filter((w, i) => t[i + 1] >= a)); }, [from, to])
       .then(gap => +(Math.max(0.12, 2 * gap) + 0.0625 + 0.01).toFixed(3));
     // The recording since a moment: how often it was stopped and started, and the step its first start is from, with
     // the pad struck at that moment (the pad of that step when the two agree).
@@ -2113,5 +2115,235 @@ module.exports = async function regressions(page) {
   } finally { await slow7.close(); }
 
   await reset();
+  // Numbers that must be true. The spectrum sat 13.6 dB low (a full-scale sine peaked at -13.6 on its axis), its hover
+  // read one bin of the many under a pixel and said -200 DB over silence, the correlation said +0.00 over silence, the
+  // console's meters fell twice as fast on a 120 Hz screen as on a 60 Hz one, the OUT figure fell away from a peak that
+  // SIGNAL's LEVEL still held, a WAV exported while one pattern played and the next waited gave the length of the one
+  // that played, the song dialog counted a bar begun as none, and a 6/8 MIDI file clicked quarters.
+  {
+    await close();
+    await state(() => { App.Seq.stop(); App.Sg.reset(); });
+    await page.locator("#sg button", { hasText: "OUT" }).first().click(); // a real gesture starts the audio
+    await page.waitForFunction(() => App.E?.ctx.state === "running");
+    await state(() => {
+      const C2 = CanvasRenderingContext2D.prototype, keep = { fillText: C2.fillText, fillRect: C2.fillRect, lineTo: C2.lineTo };
+      const n = (window.num9 = { keep, rec: null, now: performance.now.bind(performance) });
+      for (const k of Object.keys(keep)) C2[k] = function (...a) {
+        if (n.rec && this.canvas === n.rec.canvas) n.rec[k].push([...a.map(v => typeof v === "number" ? v : String(v)), String(this.fillStyle)]);
+        return keep[k].apply(this, a);
+      };
+      const E = App.E;
+      Object.assign(n, { osc: E.ctx.createOscillator(), level: E.ctx.createGain(), wide: E.ctx.createChannelMerger(2), flip: E.ctx.createGain() });
+      n.osc.frequency.value = 1000; n.flip.gain.value = -1; n.osc.connect(n.level); n.osc.start();
+      // What the next drawn frame of one SIGNAL canvas holds.
+      n.frame = (i) => new Promise(done => {
+        const canvas = document.querySelectorAll("#sg canvas")[i], r = (n.rec = { canvas, fillText: [], fillRect: [], lineTo: [] });
+        requestAnimationFrame(() => requestAnimationFrame(() => { n.rec = null; done({ fillText: r.fillText, fillRect: r.fillRect, lineTo: r.lineTo, W: canvas.width, H: canvas.height }); }));
+      });
+    });
+    const spectrum9 = () => state(async () => {
+      const f = await window.num9.frame(1), line = f.lineTo.slice(-(f.W - 1)); // the stroke of the last frame
+      let top = line[0];
+      for (const p of line) if (p[1] < top[1]) top = p;
+      return { x: +top[0].toFixed(1), db: +(top[1] / f.H * -96).toFixed(2), mark: +(Math.log(1000 / 20) / Math.log(1000) * f.W).toFixed(1) };
+    });
+    const level9 = () => state(async () => {
+      const f = await window.num9.frame(4), t = f.fillText, y0 = t.filter(e => e[0] === "0").at(-1)[2], y60 = t.filter(e => e[0] === "-60").at(-1)[2];
+      const g = document.createElement("canvas").getContext("2d"); g.fillStyle = App.C.t2;
+      return { figures: t.slice(-4).map(e => e[0]).join(" "), rms: f.fillRect.filter(e => e.at(-1) === g.fillStyle).slice(-2).map(e => +((e[1] - y0) / (y60 - y0) * -60).toFixed(2)) };
+    });
+    const phase9 = () => state(async () => (await window.num9.frame(3)).fillText.at(-1)[0]);
+    const hover9 = async () => {
+      const box = await page.locator("#sg canvas").nth(1).boundingBox();
+      await page.mouse.move(box.x + box.width * Math.log(50) / Math.log(1000), box.y + box.height / 2);
+      await page.waitForTimeout(120);
+      return state(() => document.querySelector(".st-h").textContent);
+    };
+    await state(() => { const n = window.num9; n.level.gain.value = 1; n.level.connect(App.E.tap); });
+    await page.waitForTimeout(500);
+    let s9 = await spectrum9(), l9 = await level9();
+    assert.ok(Math.abs(s9.x - s9.mark) < 1.5 && Math.abs(s9.db) < 1, "a full-scale 1 kHz sine peaks on the 1K mark at 0 dB: " + JSON.stringify(s9));
+    assert.ok(l9.figures === "L 0.0 R 0.0" && l9.rms.length === 2 && l9.rms.every(v => Math.abs(v + 3.01) < 0.6), "reads 0.0 dBFS peak with its RMS at -3 dB: " + JSON.stringify(l9));
+    assert.equal(await phase9(), "+1.00", "the same signal on both sides correlates +1");
+    await state(() => { window.num9.level.gain.value = 0.5; });
+    await page.waitForTimeout(2800); // past the 2.5 s the figure holds a peak
+    s9 = await spectrum9(); l9 = await level9();
+    assert.ok(Math.abs(s9.x - s9.mark) < 1.5 && Math.abs(s9.db + 6.02) < 1, "a 1 kHz sine at -6 dBFS peaks on the 1K mark at -6: " + JSON.stringify(s9));
+    assert.ok(l9.figures === "L -6.0 R -6.0" && l9.rms.every(v => Math.abs(v + 9.03) < 0.6), "reads -6.0 peak with its RMS at -9: " + JSON.stringify(l9));
+    assert.match(await hover9(), /SIGNAL HERE -[567] DB/, "the hover reads what the curve shows under the pointer");
+    await state(() => { const n = window.num9; n.level.disconnect(); n.level.connect(n.wide, 0, 0); n.level.connect(n.flip).connect(n.wide, 0, 1); n.wide.connect(App.E.tap); });
+    await page.waitForTimeout(300);
+    assert.equal(await phase9(), "-1.00", "an inverted copy on the right correlates -1");
+    await state(() => { const n = window.num9; n.wide.disconnect(); n.level.disconnect(); n.flip.disconnect(); });
+    await page.waitForTimeout(1500);
+    assert.equal(await phase9(), "--", "silence has no correlation to show");
+    const quiet9 = await hover9();
+    assert.ok(/SIGNAL HERE (-INF|UNDER -96 DB)/.test(quiet9) && !/-200|NAN|INFINITY/i.test(quiet9.replace("-INF", "")), "silence reads as silence under the pointer: " + quiet9);
+    await page.mouse.move(800, 880);
+    // Half a second of frames at 120 Hz leaves the meters where half a second at 60 Hz does, and the OUT figure keeps
+    // its peak 2.5 s, the same figure SIGNAL's LEVEL holds for the same output. The page's clock stands still between
+    // the frames driven here, so its own frames change nothing.
+    const fall9 = (hz) => state(async (hz) => {
+      const n = window.num9, E = App.E, wait = ms => new Promise(r => setTimeout(r, ms));
+      const bar = () => +document.querySelector("#top .omb i").style.transform.match(/[\d.]+/)[0];
+      const strip = () => +[...document.querySelectorAll("#mx *")].find(e => e.meter).meter.style.transform.match(/[\d.]+/)[0];
+      const figure = () => document.querySelector("#top .omv").textContent;
+      performance.now = n.now;
+      n.level.gain.value = 0.5; n.level.connect(E.out); n.level.connect(E.tracks[0].an);
+      await wait(400);
+      let clock = n.now();
+      performance.now = () => clock;
+      n.level.disconnect();
+      await wait(250);
+      const f = await n.frame(4), held = f.fillText.slice(-4).map(e => e[0]);
+      const start = { bar: bar(), strip: strip(), figure: figure(), signal: held[1] === held[3] ? held[1] : held.join(" ") };
+      for (let i = 0; i < hz / 2; i++) { clock += 1000 / hz; App.Top.frame(); App.Mx.frame(null); App.Sg.frame(); }
+      const half = { bar: +bar().toFixed(3), strip: +strip().toFixed(3), figure: figure() };
+      clock += 2100; App.Top.frame();
+      const late = figure();
+      performance.now = n.now;
+      return { start, half, late };
+    }, hz);
+    const fast9 = await fall9(120), slow9 = await fall9(60);
+    for (const r of [fast9, slow9]) {
+      assert.ok(r.start.figure !== "-INF" && r.start.figure === r.start.signal, "the OUT figure is SIGNAL's figure for the same output: " + JSON.stringify(r.start));
+      assert.ok(r.half.figure === r.start.figure && r.late === "-INF", "the OUT figure holds its peak 2.5 s, then lets go: " + JSON.stringify(r));
+      // by the clock: the OUT bar 0.9 and a strip 0.86 for each 60th of a second, on scales of 60 and 54 dB
+      assert.ok(Math.abs(r.half.bar - Math.max(0, r.start.bar + 30 * 20 * Math.log10(0.9) / 60)) < 0.03 &&
+        Math.abs(r.half.strip - Math.max(0, r.start.strip + 30 * 20 * Math.log10(0.86) / 54)) < 0.03, "the bars fall by the clock: " + JSON.stringify(r));
+    }
+    assert.ok(Math.abs(fast9.half.bar - slow9.half.bar) < 0.03 && Math.abs(fast9.half.strip - slow9.half.strip) < 0.03,
+      "the meters fall as far in half a second at 120 Hz as at 60 Hz: " + JSON.stringify([fast9.half, slow9.half]));
+    await state(() => { const n = window.num9; n.osc.stop(); n.level.disconnect(); Object.assign(CanvasRenderingContext2D.prototype, n.keep); performance.now = n.now; delete window.num9; });
+    // OUT, TRACK and INPUT lit the source analysed but did not say which (aria-pressed): they say it, as every lit choice does.
+    const source9 = () => state(() => [...document.querySelectorAll("#sg .grp button")].map(b => b.textContent + "=" + b.getAttribute("aria-pressed")).join(" "));
+    await page.locator("#sg .grp button", { hasText: "TRACK" }).click();
+    const track9 = await source9();
+    await page.locator("#sg .grp button", { hasText: "OUT" }).click();
+    assert.deepEqual([track9, await source9()], ["OUT=false TRACK=true INPUT=false", "OUT=true TRACK=false INPUT=false"], "the source buttons say which one is analysed");
+    // The bench's plot said its readout only once the pointer had left and come back, in Hz and dB in the strip; it says
+    // it on the first move over the plot, in the console's units, and a harmonic nothing reached is no -140.00 dB.
+    await page.locator("#sg button", { hasText: "BENCH" }).click();
+    const bench9 = page.locator("dialog[open]");
+    await bench9.locator("button", { hasText: "Measure" }).click();
+    await page.waitForFunction(() => /Impulse peak delay/.test(document.querySelector("dialog[open] .bench-stats").textContent), null, { timeout: 30000 });
+    const plot9 = await bench9.locator("canvas.bench-plot").boundingBox(), over9 = (f) => plot9.x + 40 + Math.log(f / 19) / Math.log(21000 / 19) * (plot9.width - 56);
+    await page.mouse.move(plot9.x + plot9.width / 2, plot9.y - 30);
+    await page.mouse.move(over9(1000), plot9.y + plot9.height / 2, { steps: 4 });
+    assert.equal(await state(() => document.querySelector("dialog[open]").dataset.st), "1.04 KHZ · 0.00 DB RELATIVE TO INPUT", "the bench reads the point under the pointer at once");
+    await bench9.locator("select[aria-label='Test signal']").selectOption("tone");
+    await bench9.locator("button", { hasText: "Measure" }).click();
+    await page.waitForFunction(() => /THD/.test(document.querySelector("dialog[open] .bench-stats").textContent), null, { timeout: 30000 });
+    await page.mouse.move(plot9.x + 40 + (plot9.width - 56) * 0.25, plot9.y + plot9.height / 2, { steps: 4 });
+    assert.equal(await state(() => document.querySelector("dialog[open]").dataset.st), "H3 · 3.00 KHZ · NOTHING MEASURED", "an empty path leaves no third harmonic to read");
+    await page.mouse.move(800, 880);
+    await close();
+    // An export renders the selected pattern, and says that pattern's length even while another one plays to its end.
+    await state(() => {
+      const P = App.P; P.bpm = 40; P.pats[0].bars = 1; P.pats[1].bars = 2;
+      for (const p of [0, 1]) P.tracks[0].clips[p] = [{ s: 0, n: 36, l: 1, v: 0.9, p: 1 }];
+      App.select(0, 0); App.commit(); App.refresh(); App.Seq.play(); App.select(0, 1);
+    });
+    assert.ok(await state(() => App.Seq.queued() === 1 && App.Seq.pos?.pat !== 1), "pattern B waits while A plays");
+    const [wav9] = await Promise.all([page.waitForEvent("download", { timeout: 60000 }), state(() => App.file("wav"))]);
+    await page.waitForFunction(() => /WAV EXPORTED/.test(document.querySelector(".st-m").textContent), null, { timeout: 60000 });
+    const said9 = await state(() => document.querySelector(".st-m").textContent);
+    await state(() => App.Seq.stop());
+    const bytes9 = require("fs").readFileSync(await wav9.path());
+    let at9 = 12;
+    while (bytes9.toString("ascii", at9, at9 + 4) !== "data") at9 += 8 + bytes9.readUInt32LE(at9 + 4);
+    const seconds9 = bytes9.readUInt32LE(at9 + 4) / 6 / bytes9.readUInt32LE(24), told9 = said9.match(/PATTERN B · ([\d.]+) S(?: \+ ([\d.]+) S TAIL)?/);
+    assert.ok(told9 && +told9[1] === 12 && Math.abs(+told9[1] + +(told9[2] || 0) - seconds9) < 0.06,
+      "the WAV of pattern B says B's 12.0 S of music and the file's length: " + said9 + " · file " + seconds9.toFixed(3) + " S");
+    // The WAV and loop exports named no file, where the MIDI export does: each names the file it wrote.
+    assert.ok(said9.startsWith("WAV EXPORTED · " + wav9.suggestedFilename() + " · PATTERN B · "), "the WAV export names its file: " + said9);
+    const [loop9] = await Promise.all([page.waitForEvent("download", { timeout: 60000 }), state(() => App.file("loop"))]);
+    await page.waitForFunction(() => /LOOP EXPORTED/.test(document.querySelector(".st-m").textContent), null, { timeout: 60000 });
+    const looped9 = await state(() => document.querySelector(".st-m").textContent);
+    assert.ok(looped9.startsWith("LOOP EXPORTED · " + loop9.suggestedFilename() + " · PATTERN B · "), "the loop export names its file: " + looped9);
+    // The loop export said 5.5 S of tail where the WAV export of the same render said 5.6 S TAIL: it left out the fade the
+    // WAV ends with. Two renders with the same noise (the reverb is drawn from it) say one tail.
+    const tails9 = await state(async () => {
+      const random = Math.random, seeded = () => { let x = 7; Math.random = () => (x = (x * 16807) % 2147483647) / 2147483647; };
+      App.P.tracks[0].rev = 0.6; App.P.tracks[0].clips[1].push({ s: 31, n: 36, l: 1, v: 0.9, p: 1 }); // a last kick into the reverb
+      try { seeded(); const wav = await App.Seq.bounceWav(); seeded(); const loop = await App.Seq.bounceLoop(); return { tail: wav.duration - wav.music, folded: loop.folded }; }
+      finally { Math.random = random; }
+    });
+    assert.ok(tails9.tail > 0.5 && Math.abs(tails9.tail - tails9.folded) < 0.002, "the loop lays over its start the tail the WAV export ends with: " + JSON.stringify(tails9));
+    // The song row and the song dialog count the same bars: a bar begun is a bar.
+    const song9 = await state(() => {
+      const P = App.P; P.bpm = 120; P.pats[0].bars = 1; P.chain = [0, 0]; P.arrangement.slots = [null, { offset: 0, steps: 4, rest: false }];
+      App.commit(); App.refresh(); App.Song.open();
+      const said = { row: document.querySelector(".mx-len").textContent, dialog: document.querySelector("dialog[open] .arr-summary").textContent };
+      document.querySelector("dialog[open]").close();
+      return said;
+    });
+    assert.ok(song9.row === "2 BARS" && / 2 bars /.test(song9.dialog), "a song of a bar and a quarter is two bars in both places: " + JSON.stringify(song9));
+    // A 6/8 file clicks the dotted quarter the console counts and clicks; 4/4 a quarter.
+    const clicks9 = await state(async () => {
+      const read = async () => { const b = new Uint8Array(await App.Seq.midi().arrayBuffer()); for (let i = 0; i < b.length - 7; i++) if (b[i] === 0xff && b[i + 1] === 0x58 && b[i + 2] === 4) return [b[i + 3], 2 ** b[i + 4], b[i + 5]]; };
+      App.P.sig = 7; const six = await read(); App.P.sig = 2; const four = await read();
+      return { six, four };
+    });
+    assert.deepEqual(clicks9, { six: [6, 8, 36], four: [4, 4, 24] }, "MIDI clocks per click follow the beat");
+    // The MIDI export said only what it took: it says the file it wrote and how long that is, in bars and seconds.
+    await state(() => { App.P.song = true; App.commit(); App.refresh(); });
+    const [mid9] = await Promise.all([page.waitForEvent("download"), state(() => App.file("mid"))]);
+    const midi9 = require("fs").readFileSync(await mid9.path()), ppq9 = midi9.readUInt16BE(12);
+    let i9 = 22, end9 = 0; // the conductor track, after its header: the last delta reaches the end of the music
+    const vlq9 = () => { let n = 0, b; do { b = midi9[i9++]; n = n * 128 + (b & 127); } while (b & 128); return n; };
+    for (let type = 0; type !== 0x2f;) { end9 += vlq9(); assert.equal(midi9[i9++], 0xff, "the conductor track holds meta events only"); type = midi9[i9++]; const len = vlq9(); i9 += len; }
+    assert.equal(await state(() => document.querySelector(".st-m").textContent), "MIDI EXPORTED · " + mid9.suggestedFilename() + " · SONG · 2 SLOTS · " +
+      Math.ceil(end9 / (4 * ppq9)) + " BARS · " + (end9 / ppq9 * 60 / 120).toFixed(1) + " S", "the MIDI export names its file and says its bars and seconds");
+    assert.equal(end9, 5 * ppq9, "a song of a bar and a quarter is that long in the file");
+    // Saving the project said how many samples went in, but not where: it names its file, as every export does.
+    const [project9] = await Promise.all([page.waitForEvent("download"), state(() => App.file("save"))]);
+    assert.ok((await state(() => document.querySelector(".st-m").textContent)).startsWith("PROJECT SAVED · " + project9.suggestedFilename() + " · "),
+      "saving the project names its file");
+    // The console drew the place the clock had rendered, ahead of the music by the output's latency (0.2 s through a
+    // wireless speaker is more than a sixteenth at 120 BPM), and a note played along with the music landed where the clock
+    // was. It draws the place heard, by the output timestamp or else the latencies, and places a played note there; with
+    // no latency nothing moves. The clock stands still at T for each look.
+    const look9 = await state(async () => {
+      const P = App.P, ctx = App.E.ctx, frames = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+      P.song = false; P.swing = 0; P.bpm = 120; P.pats[0].bars = 1; P.tracks[0].clips[0] = []; App.select(0, 0); App.commit(); App.refresh();
+      App.Seq.play();
+      while (!App.Seq.frame()) await new Promise(r => setTimeout(r, 5));
+      const c0 = App.Seq.frame(); // every later step follows this one by a sixteenth
+      while (ctx.currentTime < c0.t + 1.1) await new Promise(r => setTimeout(r, 20)); // a second of music, by its own clock
+      const k = Math.floor(c0.step + (ctx.currentTime - c0.t) / c0.sd) - 1, T = c0.t + (k - c0.step + 0.4) * c0.sd;
+      const look = (window.look9 = async (at, stamp, latency) => {
+        Object.defineProperty(ctx, "currentTime", { get: () => at, configurable: true });
+        Object.defineProperty(ctx, "outputLatency", { get: () => latency, configurable: true });
+        Object.defineProperty(ctx, "baseLatency", { get: () => 0, configurable: true });
+        // with no stamp, one like WebKit's: the output at the clock itself, which says nothing of the speakers
+        ctx.getOutputTimestamp = () => ({ contextTime: at - stamp - 0.01, performanceTime: performance.now() - 10 });
+        await frames();
+        const x = (sel) => +/translateX?\(([-\d.]+)px/.exec(document.querySelector(sel).style.transform)[1];
+        return { heard: App.heard(), pos: document.querySelector(".tc.pos").textContent, ed: x(".ed-ph"), row: x(".mx-ph") };
+      });
+      const zero = await look(T, 0, 0), stamp = await look(T, 0.2, 0), ref = await look(T - 0.2, 0, 0), latency = await look(T, 0, 0.2);
+      return { T, k, zero, stamp, latency, ref };
+    });
+    const { T: T9, k: k9 } = look9, at9s = (s) => "A 001." + (Math.floor((s % 16) / 4) + 1) + "." + ((s % 16) % 4 + 1);
+    assert.ok(look9.zero.heard === T9 && look9.zero.pos === at9s(k9), "with no latency the place is the clock's: " + JSON.stringify(look9));
+    assert.ok(Math.abs(look9.stamp.heard - (T9 - 0.2)) < 0.002 && Math.abs(look9.latency.heard - (T9 - 0.2)) < 1e-9, "the time heard is 0.2 s behind the clock: " + JSON.stringify(look9));
+    for (const w of [look9.stamp, look9.latency]) {
+      assert.ok(w.pos === at9s(k9 - 2) && w.pos === look9.ref.pos && Math.abs(w.ed - look9.ref.ed) < 1 && Math.abs(w.row - look9.ref.row) < 0.3,
+        "0.2 s of latency draws the place of 0.2 s ago: " + JSON.stringify(look9));
+    }
+    assert.ok(Math.abs(look9.zero.ed - look9.ref.ed) > 20 && Math.abs(look9.zero.row - look9.ref.row) > 1, "the two places are apart: " + JSON.stringify(look9));
+    // A key played along with what is heard lands on the step heard: 0.2 s behind T is step k-1, at T step k.
+    await page.locator("button.rec.tog:not(.tape)").click();
+    await page.keyboard.press("KeyA");
+    await state((T) => window.look9(T, 0, 0), look9.T);
+    await page.keyboard.press("KeyA");
+    const steps9 = await state(() => App.P.tracks[0].clips[0].map(nt => nt.s));
+    await page.locator("button.rec.tog:not(.tape)").click();
+    await state(() => { const ctx = App.E.ctx; for (const k of ["currentTime", "outputLatency", "baseLatency", "getOutputTimestamp"]) delete ctx[k]; delete window.look9; App.Seq.stop(); });
+    assert.deepEqual(steps9, [(k9 - 1) % 16, k9 % 16], "a played note lands on the step heard when the key went down");
+    await reset();
+  }
+
   console.log("Regressions · arrow-key moves, untouched values, view outside undo, scheduled notes kept, modular patch finite, mix aligned with stems, last zone, MIDI rests, pieced project files, sample store cleared, input delay, note values, launcher hands the transport back, lists in popups, wheel grid, console number fields, long audio in a sampler, first recording on its frame, transport after a dialog, editor keys from anywhere, reasons on unavailable buttons, typed time unit, idle and lit controls, undo while playing, draft guard, duplicate on the beat, folded rows, song start slot, module wiring, loop export, page turn on drag, pad row menu, no console under a reload into the kids' face, kids' slow tap, unsaved song kept, piece name, replaced kids' sounds reach a browser that kept the old ones, kids' master volume, a recorded voice sings to its next note, console menus that change nothing, a loop kept by Add to song, the TYPE list on a click, every edit reported, reasons on disabled items, undo named after what it undoes, notes in view at 1100 × 620, list marks in their cells, dialog tips, one undo per tap run, PITCH on its octave, the kids' desk before all its sounds, its address and tab, a link pasted into an open tab, still screens rest, a full stage, links with a stray character, work never thrown away, downloads at full level, a shelf that fits, undo under a running loop, a pulse to play along to, a track menu that changes nothing, a manifest per face, offline with the worker and fresh after a deploy, one band per browser, a parents' gate, a count-in, the open song named, a change of order with nothing cut, Zpět of an order, a tick on every beat, the gate on every way out, a way back from a small window, a waiting tab that takes the band, a rename kept, a deletion kept, one copy of a link, sounds that did not come, reasons on every control out of use, SONG CLICK and takes reported, undo of several tracks named, transpose found, the remembered face kept by a takeover, the gate sheet on the waiting screen, a rename undone on the shelf too, a deleted song that says it went, a badge for sounds that did not come, Zpět across a reload, a shelf backup, no silent track jump, a deletion reported, FIND on one Escape, each track's own sound as its reset, copy and paste of notes, a tape that says it rolls, a WAV without its silent tail, hints set apart, recording over the music, menu hints, octaves, FILL beside a selection, the drawn length kept, a loop's true tail, FIND paths, one track EQ, moved notes said, plural bars, a whole song from a slow clock");
 };
