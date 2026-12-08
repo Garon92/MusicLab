@@ -107,6 +107,30 @@ module.exports = async function mobileKids(reference) {
         return [...column.children].sort((a, b) => a.offsetTop - b.offsetTop).map(e => e.matches(".kv-sources-title") ? e.textContent + (e.scrollWidth > e.clientWidth ? " cut" : "") : +e.dataset.index);
       }), ["Sady", 4, 8, 5, 9, 6, 10, 7, 11, "Hudebníci", 0, 1, 2, 3], "the column groups the sets and the musicians under their headings at " + width + "×" + height);
       for (const opener of ["more", "orderOpen", "effectsOpen"]) { await tap(key(opener)); await settle(); await layout("Drawer " + opener); await tap(key("drawerClose")); }
+      // Nahrát hlas, Písničky and Rodiče wear in Více pictures as large as the header's, growing with a taller screen.
+      await tap(key("more")); await settle();
+      const pictures = await page.evaluate(() => {
+        const size = b => Math.round(b.querySelector(":scope > svg").getBoundingClientRect().width);
+        return { more: [...document.querySelectorAll("#kids-band .kv-more-keys .kv-captioned")].map(size), header: size(document.querySelector('#kids-band .kv-header [data-k="undo"]')) };
+      });
+      await tap(key("drawerClose"));
+      assert.ok(pictures.more.length === 3 && pictures.more.every(w => w === pictures.header), "Více's pictures as large as the header's at " + width + "×" + height + ": " + JSON.stringify(pictures));
+      // Hrát na obrázky where the beat numbers stand over the board: "Ťukej sem" in the corner over the pictures, at
+      // 13 px on one line inside it.
+      if (height >= 380) {
+        await page.evaluate(() => App.Kids.dispatch("arm"));
+        await page.waitForFunction(() => document.querySelector("#kids-band .kv-board.kv-live-input"));
+        const cue = await page.evaluate(() => {
+          // Measured from the corner's start: an overflow centred in it would count only its half on the far side.
+          const t = document.querySelector("#kids-band .kv-board-title"), words = getComputedStyle(t, "::after"), style = t.style.cssText;
+          t.style.justifyContent = t.style.alignItems = "flex-start";
+          const inside = t.scrollWidth <= t.clientWidth + 1 && t.scrollHeight <= t.clientHeight + 1; t.style.cssText = style;
+          return { words: words.content, size: parseFloat(words.fontSize), inside };
+        });
+        await page.evaluate(() => { App.Kids.dispatch("disarm"); if (App.Seq.playing) App.Kids.dispatch("play"); });
+        await page.waitForFunction(() => !App.Seq.playing);
+        assert.deepEqual(cue, { words: '"Ťukej sem"', size: 13, inside: true }, "the cue over the pictures at " + width + "×" + height);
+      }
       // In Pořadí the + follows the last place, in whichever row it stands, where the next piece will land.
       await page.evaluate(() => App.Kids.dispatch("chain", Array.from({ length: 13 }, (_, k) => k % 4)));
       await tap(key("orderOpen")); await settle();
@@ -326,6 +350,6 @@ module.exports = async function mobileKids(reference) {
     assert.equal(await page.evaluate(() => App.back()), true);
     await page.waitForFunction(() => App.Kids.active && document.querySelector("#kids-root .kv-cell"));
     assert.deepEqual(errors, []);
-    console.log("Pocket Band on a phone · landscape at 824×384, 800×360, 780×360, 915×412 and a short tablet, every target 48 px, every word inside its button and every caption 13 px, the sources grouped under their headings, three drawers with the + after the last place, the larger room's axes apart, back and Escape closing what is open (a name being typed first, the backup page to the shelf), the upright cover, real touch on the board, the strip, the effects and the stage, the count-in and its cue on a short phone, a refused and a recorded voice, playing heard, the console's question to a finger · " + engine + (chromium ? " touch" : " taps, the mouse holding and carrying"));
+    console.log("Pocket Band on a phone · landscape at 824×384, 800×360, 780×360, 915×412 and a short tablet, every target 48 px, every word inside its button and every caption 13 px, the sources grouped under their headings, three drawers with the + after the last place, Více's pictures as large as the header's, the cue in its corner, the larger room's axes apart, back and Escape closing what is open (a name being typed first, the backup page to the shelf), the upright cover, real touch on the board, the strip, the effects and the stage, the count-in and its cue on a short phone, a refused and a recorded voice, playing heard, the console's question to a finger · " + engine + (chromium ? " touch" : " taps, the mouse holding and carrying"));
   } finally { await context.close(); }
 };

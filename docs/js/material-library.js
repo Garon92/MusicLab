@@ -183,7 +183,7 @@
     const captureButton=btn("Save material","Store notes, curves, instruments and their samples",()=>action(async()=>{const m=await save(scope.value,name.value,tags.value);rows.unshift(m);render();status.textContent="Saved "+m.name;}));
     body.append(h("h2",{text:"Material library"}),h("div.tool-fields",null,field("Capture",scope),field("Name",name),field("Tags",tags),captureButton),
       h("h3",{text:"Saved material"}),h("div.tool-fields",null,field("Search",search),field("Min BPM",low),field("Max BPM",high)),list,
-      h("label.tool-check",null,sound," Apply saved sounds to occupied tracks"),h("p.dlg-tip",{text:"DRAG A NAME ONTO THE MATRIX · FREE TRACKS TAKE THE STORED SOUND"}),
+      h("label.tool-check",null,sound," Apply saved sounds to occupied tracks"),h("p.dlg-tip",{text:"CLIPS AND PATTERNS KEPT IN THIS BROWSER FOR ANY PROJECT · DRAG A NAME ONTO THE MATRIX"}),
       status,h("div.dlg-buttons",null,btn("Stop audition","Stop preview audio",()=>{stop();status.textContent="Audition stopped";})));
     node.append(body);node.addEventListener("close",stop,{once:true});node.showModal();
     action(async()=>{rows=(await read("index")).sort((a,b)=>b.date-a.date);render();status.textContent="";});

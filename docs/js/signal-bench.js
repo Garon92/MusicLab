@@ -105,7 +105,7 @@
       const el=h("input",{type:"number","aria-label":name,value:cfg[key],min,max,step:1});
       el.onchange=()=>{el.value=cfg[key]=Number.isFinite(el.valueAsNumber)?App.clamp(el.valueAsNumber,min,max):cfg[key];};return el;
     }
-    const sources=[...App.P.tracks.map((t,i)=>["t"+i,"Track "+(i+1)+" · "+t.name]),...App.P.rack.groups.map((b,i)=>["b"+i,b.name])];
+    const sources=[...App.P.tracks.map((t,i)=>["t"+i,App.pad2(i+1)+" "+t.name]),...App.P.rack.groups.map((b,i)=>["b"+i,b.name])];
     const target=select("Bench path",sources,(cfg.type==="track"?"t":"b")+cfg.index,v=>{cfg.type=v[0]==="t"?"track":"group";cfg.index=+v.slice(1);});
     const tone=number("Test frequency","tone",30,8000);
     // The frequency belongs to the harmonics signal only: held out of use (and saying so) under the sweep.
@@ -127,7 +127,7 @@
       }catch(err){readout.textContent="Measurement failed · "+err.message;return;}
       finally{run.disabled=false;form.inert=false;}
       if(dialog.open)refresh();
-    });
+    },"confirm-action");
     const format=result=>result.target+" · "+(result.mode==="tone"?labelHz(result.tone)+" Hz":"20 Hz–20 kHz")+" · "+result.level+" dBFS · "+result.drive;
     function refresh(){
       reference.disabled=!s.result;clear.disabled=!s.reference;
@@ -143,7 +143,7 @@
     }
     dialog.append(h("div.dlg-body",null,form,
       h("div.rack-row.bench-actions",null,run,reference,clear),canvas,legend,readout,
-      h("p.dlg-tip",{text:"OFFLINE · INSERT INPUT › OUTPUT ON L · EXTERNAL SIDECHAIN KEYS ARE SILENT"})));
+      h("p.dlg-tip",{text:"WHAT A PATH'S INSERTS DO TO A TEST SIGNAL · OFFLINE, READ ON L · SIDECHAIN KEYS SILENT"})));
     dialog.showModal();refresh();
     canvas.onpointermove=e=>{
       if(!s.result)return;

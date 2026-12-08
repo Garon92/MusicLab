@@ -44,7 +44,7 @@ module.exports = async function checkOperations(reference) {
 
     await operation("Notes","Velocity ramp");
     await target("custom");
-    await dialog.getByRole("button",{name:"Track 2 · BASS",exact:true}).click();
+    await dialog.getByRole("button",{name:"02 BASS",exact:true}).click();
     await dialog.getByLabel("First attack (%)",{exact:true}).fill("20");
     await dialog.getByLabel("Last attack (%)",{exact:true}).fill("80");
     const noOverflow = await dialog.evaluate(el => el.scrollHeight <= el.clientHeight + 1 && el.scrollWidth <= el.clientWidth + 1);

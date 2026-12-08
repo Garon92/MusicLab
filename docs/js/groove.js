@@ -113,6 +113,9 @@
     function sync() {
       name.textContent=G.name || "No template"; rec.textContent=taps?"Finish capture":"Capture groove";
       count.textContent=taps?taps.hits.length+" hits":"";
+      // Tap counts only while a capture from keys and pads runs: before that it says what to press.
+      const mic=(taps?.source ?? src.value)==="mic";
+      App.UI.able(pad,!!taps && !mic,mic?"THE MICROPHONE HEARS THE CLAPS · TAP IS FOR KEYS AND PADS":"PRESS CAPTURE GROOVE FIRST · THEN EACH TAP IS ONE HIT");
       tiles.replaceChildren(...G.slots.map((s,i)=>{
         const ms=s?Math.round(15000/P.bpm*s.off):null;
         return h("span",{text:ms==null?"·":(ms>0?"+":"")+ms,tip:"Step "+(i+1)+(s?" · "+ms+" ms · velocity "+Math.round(s.v*127):" · unused")});
@@ -139,7 +142,7 @@
       }else status.textContent="Tap, play MIDI or use A–K";
     });
     const pad=btn("Tap","Capture a timing sample from the pad",()=>{tap();sync();});
-    src.onchange=()=>{pad.disabled=src.value==="mic";pad.dataset.why="THE MICROPHONE HEARS THE CLAPS · TAP IS FOR KEYS AND PADS";};
+    src.onchange=sync;
     node.addEventListener("keydown",e=>{
       if(taps?.source==="keys" && !e.repeat && /^[asdefghjk]$/i.test(e.key) && !e.target.matches("input,select")){e.preventDefault();tap();sync();}
     });

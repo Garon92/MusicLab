@@ -49,6 +49,12 @@
           }catch(error){if(live)App.UI.msg("A NOTE ON TRACK "+(e.ti+1)+" COULD NOT BE PLAYED · "+String(error.message||error).slice(0,60).toUpperCase());}
         }
         if(count)pending.splice(0,count);
+      },
+      // Everything still waiting moves on by as much as brings the first of it (or `next`, when nothing waits) to `at`.
+      resume(next,at){
+        const by=at-Math.min(next,...pending.map(e=>e.time));
+        for(const e of pending)e.time+=by;
+        return by;
       }
     };
   }
@@ -195,15 +201,35 @@
     if(!options.output)sink.flush();
   };
 
+  // How far past the audio clock each tick schedules. A clock that ticks every 25 ms needs only .12 s, and so short a
+  // reach lets an edit be heard at once. A page in the background can get its ticks a second or more apart (WebKit
+  // gives the worker of a page left behind others about one a second), and the music then stopped short of the next
+  // tick: about .2 s of every second sounded. The reach covers twice the longest wait between ticks of the last two
+  // seconds, up to 2 s, and falls back once they come at 25 ms again; a hidden page reaches the whole way at once,
+  // before its first slow tick comes.
+  const REACH = .12, FAR = 2, HOLD = 2;
+  let waits = [], lastTick = 0;
+  const reach = (now) => {
+    const gap = now - lastTick;
+    lastTick = now;
+    waits = waits.filter(w => w.at > now - HOLD && w.at <= now);
+    if (gap > REACH / 2) waits.push({ at: now, gap: Math.min(gap, FAR) });
+    return document.hidden ? FAR : Math.min(FAR, Math.max(REACH, ...waits.map(w => 2 * w.gap)));
+  };
+
   const tick = () => {
     const E = App.E;
     if (!E || !Seq.playing) return;
-    const now = E.ctx.currentTime;
+    const now = E.ctx.currentTime, ahead = reach(now);
     while (q.length && q[0].t <= now) Seq.pos = q.shift();
-    if (nextT < now - 0.25) nextT = now + 0.03; // tab was asleep: resume from now instead of replaying the gap
+    // Behind the clock even so: the page was frozen, the computer slept, or the clock was slower than the reach. The
+    // music goes on from where it stopped, from now, instead of sounding the whole gap at once: the first of what was
+    // still waiting in the queue (the second half of a ratchet, say) sounds now, the steps after it follow, and a
+    // recording on the timeline that played on through the gap starts again where the music does.
+    if (nextT < now - 0.25) { nextT += output.resume(nextT, now + 0.03); App.AudioStudio?.stopSources(E); firstFrame = true; }
     const P=App.P;
     let layout=plan(P,pat),sd=duration(P,cursor);
-    while (nextT<now+.12+.5*Math.max(sd,duration(P,cursor+1))) {
+    while (nextT<now+ahead+.5*Math.max(sd,duration(P,cursor+1))) {
       if(layout.source!=="live" && cursor>=layout.total)cursor=0;
       if(queued!=null && layout.source==="arrangement" && !layout.chain && cursor%App.patSteps(P,pat)===0) {
         pat=queued; queued=null; cursor=0;layout=plan(P,pat);
@@ -236,6 +262,8 @@
     worker.onmessage = tick;
     worker.onerror = () => { worker = null; if (Seq.playing) timer = setInterval(tick, 25); };
   } catch (e) { worker = null; }
+  // The moment the tab is hidden, the music is scheduled the whole reach ahead: the next tick may come a second later.
+  document.addEventListener("visibilitychange", tick);
 
   // at: an audio-clock time to begin on, so something counted in before it (Pocket Band's bar of ticks) leads in exactly.
   Seq.play = (from,absoluteStep,at) => {
@@ -262,6 +290,7 @@
     E.restartLfos(nextT);
     App.MidiIO?.start(E.ctx,nextT);
     Seq.playing = true;
+    lastTick=E.ctx.currentTime; // the time it stood still is no wait between ticks; late ticks of a moment ago still count
     tick();
     if (worker) worker.postMessage(25); else timer = setInterval(tick, 25);
     App.Top.sync();

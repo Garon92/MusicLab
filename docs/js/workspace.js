@@ -151,6 +151,8 @@
     dlg.dataset.notice = text; clearTimeout(dlg._warnT);
     dlg._warnT = setTimeout(() => { delete dlg.dataset.notice; App.UI.tip(); }, 6000); App.UI.tip();
   };
+  // What an action in a dialog changed: said in its strip, and on the status line that is there once it closes.
+  const tell = (dlg, text) => { App.UI.msg(text); note(dlg, text); };
   // Every dialog is framed the same way: its name on the left, the way out on the right.
   function frame(node, title) {
     // An editor that works on a draft sets node.dirty to say what closing would lose. The first try to leave says so in
@@ -262,5 +264,5 @@
       new MutationObserver(() => addToggle(id)).observe(document.getElementById(id), {childList:true});
     }
   }
-  App.Workspace = { init, focus, focused: () => focused, begin, decide, attend, frame, note };
+  App.Workspace = { init, focus, focused: () => focused, begin, decide, attend, frame, note, tell };
 })();

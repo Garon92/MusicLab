@@ -103,17 +103,17 @@
   }
 
   const field=(name,el)=>h("label.rack-field",null,h("span",{text:name}),el);
-  function open(ti=App.P.sel.t) {
+  function open(ti=App.P.sel.t,at=0) {
     const E=App.audio();if(!E)return;
     const P=App.P, dialog=App.Workspace.begin("Track EQ");
     dialog.classList.add("rack-dialog","eq-dialog");
-    const body=h("div.dlg-body"), cv=h("canvas.eq-spectrum",{"aria-label":"Spectrum and draggable equalizer bands",tabindex:0});
-    const track=h("select",{"aria-label":"EQ track"},P.tracks.map((t,i)=>h("option",{value:i,text:(i+1)+" · "+t.name})));
+    const body=h("div.dlg-body"), cv=h("canvas.eq-spectrum",{"aria-label":"Spectrum and draggable equalizer bands",tabindex:0,"data-tip":"DRAG A BAND = FREQUENCY AND GAIN · WHEEL = Q · DIM = IN · BRIGHT = OUT · AMBER = EQ CURVE"});
+    const track=h("select",{"aria-label":"EQ track"},P.tracks.map((t,i)=>h("option",{value:i,text:App.pad2(i+1)+" "+t.name})));
     const pick=h("select",{"aria-label":"EQ band"},centers.map((_,i)=>h("option",{value:i,text:"Band "+(i+1)})));
     const match=h("input",{type:"checkbox","aria-label":"Level match A/B"});match.checked=true;
     const mode=h("select",{"aria-label":"Monitor path"},[["eq","EQ output"],["dry","Dry reference"],["band","Solo frequency band"]].map(([value,text])=>h("option",{value,text})));
     const status=h("output.eq-meter",{role:"status"}), read=h("div.rack-row");
-    let band=0,active,monitor,frame,dragging=false,tweaked=false;
+    let band=at,active,monitor,frame,dragging=false,tweaked=false;
     const get=()=>P.rack.strips[ti].eq;
     const dirty=()=>{active.sync(get());audition();};
     const audition=()=>active.audition(mode.value,match.checked,band);
@@ -140,7 +140,9 @@
       h("div.rack-row",null,field("Channel",track),enable,play), cv,
       h("div.rack-row",null,field("Band",pick),read,bandOn),
       h("div.rack-row.eq-monitor",null,field("Monitor",mode),h("label",null,match," Level match A/B"),status),
-      h("p.dlg-tip",{text:"DRAG A BAND = FREQUENCY, GAIN · WHEEL = Q · DIM IN · BRIGHT OUT · AMBER RESPONSE"}));
+      h("p.dlg-tip",{text:"FOUR EQ BANDS ON ONE TRACK, OVER ITS LIVE SPECTRUM · DRAG A BAND, WHEEL = Q"}));
+    // Every edit here is committed at once, so Ctrl/Cmd Z steps back and opens the EQ again on the same band.
+    dialog.again=()=>open(ti,band);
     dialog.append(body);dialog.showModal();attach();
     const cx=cv.getContext("2d"), lowHz=20, highHz=Math.min(maxHz,E.ctx.sampleRate*.49), span=Math.log(highHz/lowHz);
     const xFrom=hz=>Math.log(clamp(hz,lowHz,highHz)/lowHz)/span;
@@ -183,6 +185,7 @@
     cv.addEventListener("wheel",e=>{e.preventDefault();const b=get().bands[band];b.q=+clamp(b.q*Math.exp(-e.deltaY*.002),.15,18).toFixed(2);dirty();sync();App.commit();},{passive:false});
     dialog.addEventListener("close",()=>{cancelAnimationFrame(frame);active.detach(monitor);if(tweaked)App.commit();},{once:true});
     frame=requestAnimationFrame(draw);
+    return dialog;
   }
   App.ParametricEQ={model,graph,open};
 })();

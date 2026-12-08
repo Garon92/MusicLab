@@ -134,8 +134,8 @@
     const status=h("p.tool-status",{role:"status"}), seed=h("input",{type:"number",min:0,max:2147483647,step:1,value:P.rules.seed,"aria-label":"Random seed"});
     const setSeed=v=>{if(P!==App.P)return;P.rules.seed=v;seed.value=v;App.commit();status.textContent="Project seed "+v;};
     seed.onchange=()=>{if(seed.value!==""&&seed.reportValidity())setSeed(+seed.value);};
-    const apply=btn("Apply rule","Update selected notes in one undo step",()=>{
-      const target=list();if(!target.length){status.textContent="Choose notes in the editor first.";return;}
+    const apply=btn("Apply rule","Set when the target notes play, in one undo step",()=>{
+      const target=list();if(!target.length)return;
       for(const n of target){const w=fields({when:{every:+every.value,phase:+phase.value,fill:+condition.value}}).when;if(w)n.when=w;else delete n.when;}
       App.commit();App.Ed.draw();status.textContent="Rule applied to "+target.length+" note"+(target.length===1?"":"s");
     });
@@ -153,8 +153,11 @@
       print.dataset.why=passes.dataset.tip=available.length?(dest.options.length?"":"EVERY CLIP OF THIS TRACK HOLDS NOTES · CLEAR ONE TO PRINT INTO IT"):"NO PASS HEARD YET · CLOSE THIS, PLAY THE CLIP ONCE ALL THE WAY ROUND, STOP, AND OPEN RULES… AGAIN";
     }
     body.append(h("h2",{text:"Note rules · "+P.tracks[t].name+" / "+App.PATS[p]}),h("div.tool-fields",null,field("Target",scope),field("Every N passes",every),field("Play on pass",phase),field("Fill",condition),apply),
-      h("p.dlg-tip",{text:"HOLD FILL OR \\ WHILE PLAYING TO TRIGGER FILL NOTES"}),h("h3",{text:"Repeatable chance"}),h("div.tool-fields",null,field("Project seed",seed),btn("New seed","Choose another sequence of chance and arpeggio decisions",()=>setSeed(crypto.getRandomValues(new Uint32Array(1))[0] & 0x7fffffff))),
+      h("p.dlg-tip",{text:"WHICH PASSES A NOTE PLAYS ON, AND WITH FILL · HOLD FILL OR \\ WHILE PLAYING"}),h("h3",{text:"Repeatable chance"}),h("div.tool-fields",null,field("Project seed",seed),btn("New seed","Choose another sequence of chance and arpeggio decisions",()=>setSeed(crypto.getRandomValues(new Uint32Array(1))[0] & 0x7fffffff))),
       h("h3",{text:"Print a heard pass"}),h("div.tool-fields",null,field("Performance",passes),field("Empty clip",dest),print),status);
+    // A target without notes says why the rule cannot be applied, and what gives it notes.
+    const ready=()=>App.UI.able(apply,list().length>0,notes.length?"NO NOTE SELECTED · CHOOSE ALL IN CLIP, OR SELECT NOTES IN THE EDITOR":"THIS CLIP HAS NO NOTES YET · WRITE SOME IN THE EDITOR FIRST");
+    scope.addEventListener("change",ready);ready();
     node.append(body);update();node.showModal();const timer=setInterval(update,250);node.addEventListener("close",()=>clearInterval(timer),{once:true});
   }
   App.Rules={fields,random,pass,allow,step,hit,filling:()=>pressed||keyHeld,fillButton,open,reset,stop};

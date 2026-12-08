@@ -374,7 +374,7 @@
     function renderMasks() {
       scopeControls.replaceChildren();
       if (state.scope !== "custom") return;
-      scopeControls.append(mask("Tracks",allIndices,state.tracks,k=>String(k+1),k=>"Track "+(k+1)+" · "+P.tracks[k].name));
+      scopeControls.append(mask("Tracks",allIndices,state.tracks,k=>String(k+1),k=>App.pad2(k+1)+" "+P.tracks[k].name));
       if (operations[state.id].kind !== "tracks") scopeControls.append(mask("Patterns",allIndices,state.patterns,k=>App.PATS[k],k=>"Pattern "+App.PATS[k]));
     }
     function renderScope() {

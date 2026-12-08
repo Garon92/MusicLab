@@ -60,6 +60,7 @@
     const node = App.Workspace.begin("Instrument patches"), library = readLibrary();
     const body = h("div.dlg-body.patch-editor");
     const list = h("select",{"aria-label":"Instrument patch"}), caption = h("p.patch-description.dlg-tip");
+    const about = h("p.dlg-tip",{text:"LOAD A SOUND"}); // the strip has room for this and the longest description beside it
     const name = h("input", {type:"text", maxlength:32, placeholder:"Patch name", "aria-label":"New patch name"});
     let entries = [];
     function populate() {
@@ -74,7 +75,7 @@
       };
       addGroup("Factory", recipes[kind].map(r => ({name:r[0],text:r[1],sound:()=>factory(T,r)})));
       addGroup("This project", P.tracks.flatMap((t,i) => i === ti || t.kind !== kind ? [] : [{
-        name:"Track "+App.pad2(i+1)+" · "+t.name, text:"Copy this track’s instrument settings and sample assignments.", source:t
+        name:App.pad2(i+1)+" "+t.name, text:"Copy this track’s settings and samples.", source:t
       }]));
       addGroup("My patches", library.filter(x=>x.kind===kind).map(x=>({name:x.name,text:"Saved settings · uses this track’s audio",sound:()=>x.sound,saved:x})));
     }
@@ -128,7 +129,7 @@
     },"confirm-action");
     list.onchange = update; name.oninput = update;
     body.append(h("h2",{text:"Instrument patches"}),h("div.arr-summary",{text:App.pad2(ti+1)+" "+T.name+" / "+names[kind]}),
-      h("label.patch-field",null,"Load sound",list),caption,forget,
+      h("label.patch-field",null,"Load sound",list),about,caption,forget,
       h("label.patch-field",null,"Save settings in this browser",h("span.arr-row",null,name,save)),
       h("div.dlg-buttons",null,apply));
     node.classList.add("patch-dialog"); node.append(body); populate(); update(); node.showModal();

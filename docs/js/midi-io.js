@@ -169,7 +169,7 @@
         select("Output",[["","Off"],...ports(access?.outputs)],outputId,v=>{stop(); outputId=v;}),
         select("Clock",[["internal","Internal"],["send","Send clock"],["follow","Follow input clock"]],clockMode,v=>{stop();clockMode=v;resetClock();try{localStorage.setItem("musiclab.midi-clock",v);}catch{}App.Top.sync();})),
         h("h3",{text:"Track routing & controller learn"}),h("div.tool-fields",null,
-        select("Track",App.P.tracks.map((t,i)=>[i,(i+1)+" · "+t.name]),ti,v=>{ti=+v;if(target==="cutoff" && App.P.tracks[ti].kind==="kit")target="vol";redraw();}),
+        select("Track",App.P.tracks.map((t,i)=>[i,App.pad2(i+1)+" "+t.name]),ti,v=>{ti=+v;if(target==="cutoff" && App.P.tracks[ti].kind==="kit")target="vol";redraw();}),
         select("Output channel",[[0,"Off"],...Array.from({length:16},(_,i)=>[i+1,String(i+1)])],cfg.channels[ti],v=>{stop();cfg.channels[ti]=+v;App.commit();}),
         select("Controller target",Object.keys(labels).filter(k=>k!=="cutoff" || App.P.tracks[ti].kind!=="kit").map(k=>[k,label(ti,k)]),target,v=>{target=v;})));
       const learnButton=(caption,viaClick)=>btn(caption,viaClick?"CLOSES THIS DIALOG · CLICK A VALUE ON THE CONSOLE, THEN MOVE THE HARDWARE CONTROL THAT SHOULD DRIVE IT":"MOVE A KNOB OR FADER ON THE CONTROLLER · IT WILL DRIVE THE TRACK AND TARGET CHOSEN ABOVE",async()=>{
@@ -185,7 +185,7 @@
         const remove=btn("Remove","Remove this assignment",()=>{cfg.bindings=cfg.bindings.filter(x=>x!==b);App.commit();redraw();});
         list.append(h("div.tool-item",null,h("span",{text:(access?.inputs.get(b.port)?.name || "Input")+" · CH "+(b.ch+1)+" · CC "+b.cc+" › "+App.P.tracks[b.ti].name+" / "+label(b.ti,b.key)}),remove));
       }
-      body.append(list,h("p.dlg-tip",{text:"ARM REC AND PLAY · CONTROLLER MOVES ARE WRITTEN INTO THE PLAYING CLIP’S AUTOMATION"}));
+      body.append(list,h("p.dlg-tip",{text:"MIDI INPUTS, OUTPUTS, CLOCK AND CONTROLLER KNOBS · REC AND PLAY WRITE KNOB MOVES"}));
     };
     draw=(message="")=>{status=message;redraw();}; redraw();
     node.addEventListener("close",()=>{draw=null;if(!picking)cancelLearn();},{once:true}); node.showModal();

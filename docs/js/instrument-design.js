@@ -221,15 +221,19 @@
       const coeff=key=>numeric(key==="sin"?"Sine coefficient":"Cosine coefficient",+d.frames[at][key][partial].toFixed(4),-1,1,.0001,v=>{
         const f=L.frameOf(d.frames[at]);f[key][partial]=v;d.frames[at]=f;commit();drawWave();
       });
-      const scan=slider("Wavetable position",d.scan,v=>{d.scan=v;App.E?.syncTrack(ti);},commit);
-      const remove=action("Remove frame",()=>{d.frames.splice(at,1);at=Math.min(at,d.frames.length-1);commit();draw();});
+      const scan=slider("Wavetable scan",d.scan,v=>{d.scan=v;App.E?.syncTrack(ti);},commit);
+      const tell=text=>App.Workspace.tell(ui.dlg,text), count=()=>d.frames.length+(d.frames.length===1?" FRAME":" FRAMES");
+      const remove=action("Remove frame",()=>{const gone=at+1;d.frames.splice(at,1);at=Math.min(at,d.frames.length-1);commit();draw();tell("FRAME "+gone+" REMOVED · "+count()+" · SCAN MOVES THROUGH THE REST");},
+        "TAKE THIS FRAME OUT OF THE TABLE · THE FRAMES AFTER IT MOVE UP");
       remove.disabled=d.frames.length===1;remove.dataset.why="ONE FRAME IS THE LEAST A WAVETABLE HOLDS";
-      const add=action("Duplicate frame",()=>{d.frames.splice(at+1,0,L.frameOf(d.frames[at]));at++;commit();draw();});add.disabled=d.frames.length===8;add.dataset.why="EIGHT FRAMES IS THE MOST";
+      const add=action("Duplicate frame",()=>{d.frames.splice(at+1,0,L.frameOf(d.frames[at]));at++;commit();draw();tell("FRAME "+at+" COPIED TO FRAME "+(at+1)+" · "+count()+" · EDIT THE COPY TO MORPH TOWARDS IT");},
+        "COPY THIS FRAME IN AFTER IT · CHANGE THE COPY AND SCAN MORPHS BETWEEN THEM");add.disabled=d.frames.length===8;add.dataset.why="EIGHT FRAMES IS THE MOST";
       const opts=[["","Choose audio"],...projectSources.map(s=>[s.id,s.name]),...(localFile?[["file",localFile.name]]:[])];
       const choose=select("Cycle source",opts,source===localFile && localFile?"file":source?.id||"",v=>{source=v==="file"?localFile:projectSources.find(s=>s.id===v);draw();});
       const pos=slider("Cycle start",fraction,v=>{fraction=v;drawSource();});
       sourceWave.onclick=e=>{const r=sourceWave.getBoundingClientRect();fraction=clamp((e.clientX-r.left)/r.width,0,1);pos.value=fraction;drawSource();};
-      const capture=action("Capture into frame",()=>{if(!source)return;d.frames[at]=L.frameFromSample(source.buffer,fraction,hz);commit();draw();});
+      const capture=action("Capture into frame",()=>{if(!source)return;d.frames[at]=L.frameFromSample(source.buffer,fraction,hz);commit();draw();tell("FRAME "+(at+1)+" TAKEN FROM "+source.name.toUpperCase()+" AT "+Math.round(fraction*100)+"% OF IT");},
+        "REPLACE THE SELECTED FRAME WITH ONE CYCLE OF THE RECORDING FROM THE CYCLE START");
       capture.disabled=!source;capture.dataset.why="CHOOSE A RECORDING FIRST · OR LOAD AUDIO…";
       const file=h("input",{type:"file",accept:"audio/*","aria-label":"Import wavetable audio",hidden:true});
       file.onchange=async()=>{
@@ -237,64 +241,74 @@
         try{
           const ctx=new OfflineAudioContext(1,1,48000),buffer=await ctx.decodeAudioData(await f.arrayBuffer());
           if(!ui.dlg.open || request!==loading)return;
-          localFile=source={name:f.name,buffer};ui.status.textContent="";draw();
+          localFile=source={name:f.name,buffer};ui.status.textContent="";draw();tell("LOADED "+f.name.toUpperCase()+" · SET THE CYCLE START, THEN CAPTURE INTO FRAME");
         }catch{if(ui.dlg.open)ui.status.textContent="Could not decode this recording.";}
       };
       content.replaceChildren(h("p.dlg-tip",{text:"FRAMES OF HARMONICS · SCAN MOVES THROUGH THEM · A FRAME CAN COME FROM AUDIO"}),
-        row(field("Frames",frameSelect),add,remove,field("Playback scan",scan)),wave,
+        row(field("Frames",frameSelect),add,remove,field("Scan",scan)),wave,
         row(field("Partial",parts),field("Sine coefficient",coeff("sin")),field("Cosine coefficient",coeff("cos"))),
-        h("h3",{text:"Extract a cycle"}),row(field("Recording",choose),action("Load audio…",()=>file.click()),file),
+        h("h3",{text:"Extract a cycle"}),row(field("Recording",choose),action("Load audio…",()=>file.click(),"OPEN A RECORDING FROM DISK TO TAKE A CYCLE FROM · IT STAYS OUT OF THE PROJECT"),file),
         sourceWave,row(field("Cycle start",pos),field("Fundamental · Hz",numeric("Cycle fundamental",hz,8,16000,.01,v=>{hz=v;drawSource();})),capture));
       drawWave();drawSource();
     }
     draw();
   }
 
-  function tuning(){
+  function tuning(kept=null){
     const P=App.P,t=P.tuning,ui=shell("Project tuning"),ti=P.tracks[P.sel.t].kind==="syn"?P.sel.t:P.tracks.findIndex(tr=>tr.kind==="syn");
     let held=[], request=0;
     const stop=()=>{held.forEach(n=>App.E?.noteOff(ti,n));held=[];};
     ui.dlg.addEventListener("close",stop,{once:true});
     const update=()=>{App.E?.syncAll();App.commit();};
+    const tell=text=>App.Workspace.tell(ui.dlg,text), playsIn=()=>t.name.toUpperCase()+" · "+t.cents.length+" DEGREES · THE PROJECT PLAYS IN IT";
     const names=Array.from({length:128},(_,i)=>[i,App.noteName(i)+" · "+i]);
     const preset=select("Tuning preset",[["custom","Custom"],["equal","12 equal divisions"],["just","5-limit just intonation"]],"custom",v=>{
-      if(v!=="custom"){t.cents=[...(v==="equal"?L.equal:L.just)];t.name=v==="equal"?"12 equal divisions":"5-limit just intonation";t.enabled=true;update();draw();}
+      if(v!=="custom"){t.cents=[...(v==="equal"?L.equal:L.just)];t.name=v==="equal"?"12 equal divisions":"5-limit just intonation";t.enabled=true;update();draw();tell("PRESET · "+playsIn());}
     });
     const file=h("input",{type:"file",accept:".scl,text/plain",hidden:true,"aria-label":"Scala scale file"});
     file.onchange=async()=>{
       const f=file.files[0],id=++request;if(!f)return;
       try{const scale=L.parseScala(await f.text());if(!ui.dlg.open || id!==request)return;
-        Object.assign(t,scale,{enabled:true});update();ui.status.textContent="";draw();
+        Object.assign(t,scale,{enabled:true});update();ui.status.textContent="";draw();tell("SCALA FILE LOADED · "+playsIn());
       }catch(e){if(ui.dlg.open)ui.status.textContent=e.message;}
       file.value="";
     };
-    const intervals=h("textarea",{"aria-label":"Scale intervals",rows:5,spellcheck:false});
+    const intervals=h("textarea",{"aria-label":"Scale intervals",rows:5,spellcheck:false,"data-tip":"CENTS WITH A DECIMAL POINT (100.0) OR RATIOS (3/2) · THE LAST ONE IS WHERE THE SCALE REPEATS"});
+    const scaleName=h("input",{type:"text",maxlength:64,"aria-label":"Scale name"});
+    const shown=()=>t.cents.map(c=>Number(c.toFixed(5)).toFixed(5).replace(/0+$/,"").replace(/\.$/,".0")).join("  ");
+    // The name and the intervals are a draft until Apply intervals: closing asks first, and Ctrl/Cmd Z keeps them.
+    // Every other field is committed at once, so Ctrl/Cmd Z steps back and opens the dialog again.
+    const edited=()=>intervals.value.trim().split(/\s+/).join(" ")!==shown().split(/\s+/).join(" ") || scaleName.value!==t.name;
+    ui.dlg.dirty=()=>edited() && "THE EDITED SCALE · APPLY INTERVALS KEEPS IT";
+    ui.dlg.again=()=>tuning(edited()?{name:scaleName.value,intervals:intervals.value}:null);
     function draw(){
       // The list shows the preset the scale is, when it is one: it used to snap back to Custom after a choice.
       const same=(a,b)=>a.length===b.length && a.every((c,i)=>Math.abs(c-b[i])<1e-6);
       preset.value=same(t.cents,L.equal)?"equal":same(t.cents,L.just)?"just":"custom";
-      intervals.value=t.cents.map(c=>Number(c.toFixed(5)).toFixed(5).replace(/0+$/,"").replace(/\.$/,".0")).join("  ");
+      intervals.value=shown();scaleName.value=t.name;
       const mode=select("Active temperament",[["off","Standard 12-TET · A4 440"],["on","Project scale"]],t.enabled?"on":"off",v=>{t.enabled=v==="on";update();});
       const ref=numeric("Reference frequency",t.hz,10,20000,.01,v=>{t.hz=v;update();});
       const listen=action(held.length?"Stop chord":"Sustain chord",()=>{
         if(held.length)stop();
         else{const e=App.audio();if(!e)return;held=[0,4,7].map(i=>clamp(t.root+i,0,127));held.forEach(n=>e.noteOn(ti,n,.6,true));}
         listen.textContent=held.length?"Stop chord":"Sustain chord";
-      });listen.disabled=ti<0;listen.dataset.why="NO SYNTH TRACK TO PLAY THE CHORD ON";
-      const scaleName=h("input",{type:"text",maxlength:64,"aria-label":"Scale name",value:t.name});
+      },"HOLD DEGREES 0, 4 AND 7 ON A SYNTH TRACK UNTIL STOPPED · EVERY CHANGE HERE IS HEARD AT ONCE");listen.disabled=ti<0;listen.dataset.why="NO SYNTH TRACK TO PLAY THE CHORD ON";
       const apply=action("Apply intervals",()=>{
         const rows=intervals.value.trim().split(/\s+/).filter(Boolean);
-        try{const scale=L.parseScala([scaleName.value||"Custom",rows.length,...rows].join("\n"));Object.assign(t,scale,{enabled:true});ui.status.textContent="";update();draw();}
+        try{const scale=L.parseScala([scaleName.value||"Custom",rows.length,...rows].join("\n"));Object.assign(t,scale,{enabled:true});ui.status.textContent="";update();draw();tell("SCALE APPLIED · "+playsIn());}
         catch(e){ui.status.textContent=e.message;}
-      });
+      },"MAKE THIS NAME AND THESE INTERVALS THE PROJECT SCALE AND PLAY IN IT");
+      apply.classList.add("confirm-action");
       ui.content.replaceChildren(row(field("Project plays in",mode),listen),
-        row(field("Preset",preset),action("Import Scala…",()=>file.click()),file),
+        row(field("Preset",preset),action("Import Scala…",()=>file.click(),"OPEN A SCALA .SCL FILE AS THE PROJECT SCALE AND PLAY IN IT"),file),
         row(field("Degree zero",select("Scale root note",names,t.root,v=>{t.root=+v;update();})),
           field("Reference key",select("Reference MIDI note",names,t.reference,v=>{t.reference=+v;update();})),field("Reference · Hz",ref)),
-        field("Scale name",scaleName),field("Intervals",intervals),h("p.dlg-tip",{text:"CENTS WITH A DECIMAL POINT OR RATIOS · THE LAST VALUE REPEATS THE SCALE"}),
+        field("Scale name",scaleName),field("Intervals",intervals),h("p.dlg-tip",{text:"THE SCALE EVERY TRACK PLAYS IN · A PRESET, A SCALA FILE OR YOUR OWN INTERVALS"}),
         h("div.dlg-buttons",null,apply));
     }
     draw();
+    if(kept){scaleName.value=kept.name;intervals.value=kept.intervals;}
+    return ui.dlg;
   }
   Object.assign(L,{open,tuning});
 })();

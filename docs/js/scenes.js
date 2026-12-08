@@ -310,7 +310,7 @@
     }
     function render(){
       pick.replaceChildren(h("option",{value:"",text:"New scene"}),...S.items.map(s=>h("option",{value:s.id,text:s.name})));pick.value=id;
-      const channels=[...P.tracks.map((t,i)=>(i+1)+" · "+t.name),...P.rack.groups.map(g=>g.name)];
+      const channels=[...P.tracks.map((t,i)=>App.pad2(i+1)+" "+t.name),...P.rack.groups.map(g=>g.name)];
       mask(tx,channels.map((_,i)=>i),tracks,channels);
       mask(gx,Object.keys(parts),groups,Object.values(parts));buttons();
       list.replaceChildren(...S.cues.map((c,j)=>{
@@ -336,7 +336,7 @@
       }
       App.commit();if(S.cues.some(c=>c.id===id))restartCues();message("Saved "+label);render();
     });
-    const call=btn("Recall","Recall the checked settings; morph while transport plays",()=>{
+    const call=btn("Recall","Recall the checked settings; morph while transport plays · switches flip at the morph's end",()=>{
       const s=saved();if(!s)return;
       recall(s,+bars.value,selection());message(App.Seq.playing && +bars.value ? "Morphing to "+s.name+" over "+bars.value+" bars" : "Recalled "+s.name);
     },"confirm-action");
@@ -344,7 +344,7 @@
       const s=saved();if(!s)return;
       S.items=S.items.filter(v=>v.id!==id);S.cues=S.cues.filter(c=>c.id!==id);id="";name.value="";App.commit();restartCues();message("Deleted "+s.name);render();
     });
-    const add=btn("Add song cue","Schedule the stored scene and its saved scope at this bar",()=>{
+    const add=btn("Add song cue","Schedule the stored scene and its saved scope at this bar · a cue keeps the scope it was saved with",()=>{
       if(!start.reportValidity() || !Number.isInteger(start.valueAsNumber) || start.valueAsNumber<1 || !saved())return;
       const at=App.Conductor?.barStart(P,+start.value-1)??(+start.value-1)*App.spb(P);
       if(S.cues.some(c=>c.at===at && c.id===id)){message("This scene already has a cue at this bar");return;}
@@ -357,7 +357,7 @@
       h("section.rack-section",null,h("h3",{text:"Recall scope"}),tx,gx),
       h("div.rack-row",null,field("Transition",bars),call,play),
       h("section.rack-section",null,h("h3",{text:"Song cues"}),h("div.rack-row",null,field("Start at bar",start),add),list),
-      h("p.dlg-tip",{text:"RECALL USES THE CHECKED SCOPE · CUES KEEP THEIR SAVED SCOPE · SWITCHES FLIP AT MORPH END"}),status);
+      h("p.dlg-tip",{text:"SNAPSHOTS OF CHANNEL SETTINGS · RECALL OR MORPH TO ONE NOW, OR CUE IT IN THE SONG"}),status);
     render();node.showModal();
     const timer=setInterval(()=>{if(P!==App.P){node.close();return;}play.textContent=App.Seq.playing?"Stop":"Play";if(!manual && status.textContent.startsWith("Morphing to "))message("Recall complete");},180);
     node.addEventListener("close",()=>clearInterval(timer),{once:true});

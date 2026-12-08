@@ -98,7 +98,7 @@
   function editor(host,D,changed){
     host.classList.add("song-envelope-controls");
     let ti=D.sel.t,key="vol",picked=null,span=Math.min(maxTime,Math.max(App.spb(D)*4,App.Conductor.layout(D,D.chain).at(-1)?.end||0,end(D)));
-    const track=h("select",{"aria-label":"Automation track"},D.tracks.map((t,i)=>h("option",{value:i,text:t.name})));
+    const track=h("select",{"aria-label":"Automation track"},D.tracks.map((t,i)=>h("option",{value:i,text:App.pad2(i+1)+" "+t.name})));
     const target=h("select",{"aria-label":"Song automation target"},App.automationKeys.map(k=>h("option",{value:k,text:names[k]||k})));
     const canvas=h("canvas.song-curve-plot",{tabindex:0,role:"application","aria-label":"Song envelope. Click to add, drag a point, right-click to delete."});
     const view=num("Visible steps",span,1,maxTime), pos=num("Point step",0,0,maxTime),level=num("Point value percent",50,0,100,.1), bend=num("Outgoing bend",0,-100,100);
@@ -123,7 +123,8 @@
       const at=s=>{const m=App.Conductor.position(D,s);return "bar "+(m.bar+1)+"."+(Math.floor(m.inside/m.beatSteps)+1)+"."+(m.inside%m.beatSteps+1);};
       read.textContent=ps.length+" points · "+(active?at(active.s)+" (step "+active.s+") · "+(active.v*100).toFixed(1)+"%":"click to add a point");
     }
-    function focusPoint(p){picked=p?.s??null;if(p){pos.value=p.s;level.value=tidy(p.v*100);bend.value=tidy(p.bend*100);mode.value=p.hold?"hold":"curve";}draw();}
+    function focusPoint(p){picked=p?.s??null;if(p){pos.value=p.s;level.value=tidy(p.v*100);bend.value=tidy(p.bend*100);mode.value=p.hold?"hold":"curve";}
+      App.UI.able(drop,picked!==null,points().length?"NO POINT SELECTED · CLICK ONE ON THE PLOT":"THIS LANE HAS NO POINT YET · CLICK THE PLOT TO ADD ONE");draw();}
     function put(p,old=picked){
       const ps=points().filter(k=>k.s!==old && k.s!==p.s);
       if(ps.length>=maxPoints){status.textContent="Maximum 2048 points per lane.";return;}
@@ -169,12 +170,13 @@
         const result=editRange(points(),a,b,isRepeat?+repeat.value+1:1,scale);set(result);span=Math.max(span,result.at(-1).s);view.value=span;focusPoint(null);status.textContent="Range updated.";
       }catch(e){status.textContent=e.message;}
     }
+    const drop=btn("Delete point","Remove the selected point · DELETE OR BACKSPACE ON THE PLOT DOES TOO",del);
     host.append(row(field("Track",track),field("Target",target),field("Visible steps",view),read),canvas,
       row(field("Step",pos),field("Value %",level),field("Shape",mode),field("Bend %",bend),
-        btn("Set point","Add a point at this step, or move the selected one there · value, shape and bend of a selected point apply as they change",()=>{if([pos,level,bend].every(el=>el.reportValidity())){const p=parsePoint();span=Math.max(span,p.s);view.value=span;put(p,p.s);}}),btn("Delete point","Remove selected point",del)),
+        btn("Set point","Add a point at this step, or move the selected one there · value, shape and bend of a selected point apply as they change",()=>{if([pos,level,bend].every(el=>el.reportValidity())){const p=parsePoint();span=Math.max(span,p.s);view.value=span;put(p,p.s);}}),drop),
       row(field("Range from",start),field("To step",stop),field("Copies",repeat),btn("Repeat range","Repeat the range and shift later points",()=>range(true)),
         field("Length",scaled),btn("Stretch range","Fit range to this many steps and shift later points",()=>range(false))),
-      h("p.dlg-tip",{text:"A SONG LANE OVERRIDES THE CLIP LANES OF ITS TARGET"}),status);
+      h("p.dlg-tip",{text:"A SONG LANE OVERRIDES ITS CLIP LANES"}),status);
     selectLane();requestAnimationFrame(draw);
     const observer=new ResizeObserver(()=>canvas.isConnected?draw():observer.disconnect());observer.observe(canvas);
   }

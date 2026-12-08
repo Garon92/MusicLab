@@ -594,7 +594,7 @@
       if (overlaps.length) {
         const answer = await App.Workspace.decide({title:"Replace overlapping notes?",
           rows:[["Copies", String(copies.length)], ["Existing notes affected", String(overlaps.length)]],
-          actions:[{id:"replace",label:"Replace overlaps",primary:true}]});
+          actions:[{id:"replace",label:"Replace overlaps",primary:true,tip:"Place the copies · the notes they overlap make room for them"}]});
         if (answer !== "replace" || c.clip !== ctx().clip) return;
       }
       edit(({ clip, P, pi }) => {

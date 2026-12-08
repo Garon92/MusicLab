@@ -85,9 +85,17 @@
       spans=App.Arrangement.chordList({...P,harmony:{chords}});
       list.replaceChildren(...chords.map((c,k)=>{const s=spans[k],bar=App.Conductor.position(P,s.from).bar+1;
         return h("option",{value:k,text:"BAR "+App.pad2(bar)+"    "+(c.rest?"—":App.NOTES[c.root]+" "+c.type)+"    "+(c.steps?c.steps+" steps":"× "+c.bars)});}));
-      list.selectedIndex=Math.min(i,chords.length-1);total.textContent=(spans.at(-1)?.end||0)+" steps";read();
+      list.selectedIndex=Math.min(i,chords.length-1);total.textContent=(spans.at(-1)?.end||0)+" steps";read();ready();
     }
-    list.onchange=read;
+    list.onchange=()=>{read();ready();};
+    // A button with no chord to act on says why instead of doing nothing.
+    function ready(){
+      const i=list.selectedIndex,none=chords.length?"NO CHORD SELECTED · PICK ONE IN THE LIST":"NO CHORD YET · INSERT ONE FIRST";
+      App.UI.able(update,i>=0,none);App.UI.able(remove,i>=0,none);
+      App.UI.able(earlier,i>0,i<0?none:"THE FIRST CHORD · NOTHING COMES BEFORE IT");
+      App.UI.able(later,i>=0 && i<chords.length-1,i<0?none:"THE LAST CHORD · NOTHING COMES AFTER IT");
+      App.UI.able(insert,chords.length<64,"64 CHORDS IS THE MOST · REMOVE ONE FIRST");
+    }
     function edit(add){
       if(!bars.reportValidity())return;
       // A chord is never shorter than one bar: a timeline without length stops the transport.
@@ -102,16 +110,19 @@
       if(T.kind==="kit" || (T.kind==="smp"&&T.smp.mode===1))App.UI.able(sel,false,T.kind==="kit"?"DRUMS PLAY PADS, NOT PITCHES · THEY FOLLOW NO CHORD":"SLICES PLAY AT THEIR OWN PITCH · THEY FOLLOW NO CHORD");
       tracks.append(field(App.pad2(i+1)+" "+T.name,sel));
     });
+    const insert=btn("Insert","Insert a chord after the selected chord",()=>edit(true)),update=btn("Update","Change the selected chord",()=>edit(false));
+    const earlier=btn("Earlier","Move chord earlier",()=>shift(-1)),later=btn("Later","Move chord later",()=>shift(1));
+    const remove=btn("Remove","Remove the selected chord",()=>{const i=list.selectedIndex;if(i>=0){chords.splice(i,1);draw(i);}});
     body.append(h("h2",{text:"Chord timeline"}),h("div.pf-line",null,h("b",{text:"PROGRESSION"}),total),list,
-      h("div.pf-line",null,field("Root",root),field("Quality",type),field("Bars",bars),btn("Insert","Insert a chord after the selected chord",()=>edit(true)),btn("Update","Change the selected chord",()=>edit(false))),
-      h("div.pf-line",null,btn("Earlier","Move chord earlier",()=>shift(-1)),btn("Later","Move chord later",()=>shift(1)),btn("Remove","Remove the selected chord",()=>{const i=list.selectedIndex;if(i>=0){chords.splice(i,1);draw(i);}})),
+      h("div.pf-line",null,field("Root",root),field("Quality",type),field("Bars",bars),insert,update),
+      h("div.pf-line",null,earlier,later,remove),
       h("p.dlg-tip",{text:"A CHORD TRACK FOR THE SONG · A TRACK SET TO FOLLOW PLAYS ITS ROOTS OR CHORDS"}),
-      h("b",{text:"TRACK FOLLOW"}),tracks,status,h("div.dlg-buttons",null,btn("Cancel","Discard changes",()=>node.close()),btn("Apply harmony","Apply timeline and track assignments",()=>{
+      h("b",{text:"TRACK FOLLOW"}),tracks,status,h("div.dlg-buttons",null,btn("Cancel","Discard changes",()=>node.close()),btn("Apply chords","Make this progression the song's chord track and set which tracks follow it",()=>{
         P.harmony={chords,follow};App.commit();node.dirty=null;node.close();
         const n=follow.filter(m=>m!=="off").length;
         App.UI.msg(chords.length ? "CHORD TRACK APPLIED · "+chords.length+(chords.length===1?" CHORD · ":" CHORDS · ")+(n ? n+(n===1?" TRACK FOLLOWS":" TRACKS FOLLOW")+" IT, AND THE LOOP IS AS LONG AS THE PROGRESSION" : "NO TRACK FOLLOWS IT YET") : "CHORD TRACK CLEARED");
       },"confirm-action")));
-    node.dirty=()=>JSON.stringify({chords,follow})!==JSON.stringify({chords:P.harmony.chords,follow:P.harmony.follow}) && "THE CHORDS AND TRACK ASSIGNMENTS · APPLY HARMONY KEEPS THEM";
+    node.dirty=()=>JSON.stringify({chords,follow})!==JSON.stringify({chords:P.harmony.chords,follow:P.harmony.follow}) && "THE CHORDS AND TRACK ASSIGNMENTS · APPLY CHORDS KEEPS THEM";
     node.classList.add("pf-dialog");node.append(body);draw(0);node.showModal();
   }
   App.Harmony={pitches,duration,open,state};

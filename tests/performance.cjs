@@ -71,7 +71,7 @@ module.exports=async function checkPerformance(reference){
     await d.getByLabel("Chord root").selectOption("7");await d.getByLabel("Chord quality").selectOption("7");
     await d.getByRole("button",{name:"Insert",exact:true}).click();
     await d.getByLabel("Harmony for "+await page.evaluate(()=>App.P.tracks[2].name)).selectOption("chord");
-    await d.getByRole("button",{name:"Apply harmony"}).click();
+    await d.getByRole("button",{name:"Apply chords"}).click();
     const notes=await page.evaluate(()=>[App.Harmony.pitches(App.P,2,72,0),App.Harmony.pitches(App.P,2,72,16)]);
     assert.deepEqual([...new Set(notes[0].map(n=>n%12))].sort((a,b)=>a-b),[0,4,7]);
     assert.deepEqual(notes[1].map(n=>n%12).sort((a,b)=>a-b),[2,5,7,11]);

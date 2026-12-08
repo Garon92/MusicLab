@@ -772,7 +772,7 @@
     // One way to read a place or a pitch, whatever the field counts in: a step field also says its bar.beat.step as the
     // console counts them, and a key field its note name (data-reads = "step", "step1" for fields that count from 1, "note").
     const said = ((el.getAttribute("aria-label") || "") + " | " + (el.labels?.[0]?.textContent || "")).toLowerCase();
-    const reads = el.dataset.reads || (k !== "num" ? "" : /\bstep\b/.test(said) && !/offset|loop/.test(said) ? (/event step/.test(said) ? "step1" : "step") : /root note|low key|high key|\bpitch\b/.test(said) && !/ratio|sequence/.test(said) ? "note" : "");
+    const reads = el.dataset.reads || (k !== "num" ? "" : /\bstep\b/.test(said) && !/offset|loop/.test(said) ? (/event step/.test(said) ? "step1" : "step") : /root note|low key|high key|\bpitch\b/.test(said) && !/ratio|sequence|phase/.test(said) ? "note" : "");
     const n = parseFloat(el.value);
     const also = !reads || !isFinite(n) ? "" : reads === "note" ? " = " + App.noteName(clamp(Math.round(n), 0, 127)) : " = " + barOf(Math.max(0, n - (reads === "step1" ? 1 : 0)));
     return name + (value !== "" ? "  " + value : "") + also + "    " + (el._bad ? el._bad + " · " : "") + LEGEND[k];

@@ -11,7 +11,7 @@ html.face-kids body:has(>#kids-root[hidden])::before{content:"";position:fixed;l
   position:fixed;inset:0;z-index:10;display:grid;grid-template:minmax(0,1fr) / minmax(0,1fr);place-items:center;overflow:hidden;
   color:var(--kid-ink);font:600 14px/1 system-ui,sans-serif;letter-spacing:normal;text-transform:none;
   background:radial-gradient(ellipse at 42% 10%,#fff1d5,transparent 68%),repeating-linear-gradient(94deg,#e9cea1 0 2px,#ead3ae 3px 44px);
-  touch-action:manipulation;-webkit-tap-highlight-color:transparent;
+  touch-action:manipulation;touch-action:pan-x pan-y;-webkit-tap-highlight-color:transparent; /* swipes pan, a pinch never zooms */
 }
 #kids-root:not([hidden]){position:fixed;inset:0}
 .kids-surface *,.kids-surface ::before,.kids-surface ::after{box-sizing:border-box}
@@ -43,7 +43,11 @@ html.face-kids body:has(>#kids-root[hidden])::before{content:"";position:fixed;l
 .kv-tempo-track i{width:6px;height:6px;background:#58625e;border-radius:50%}
 .kv-tempo-thumb{position:absolute;top:50%;left:calc(18% + var(--tempo,1)*21.33%);transform:translate(-50%,-50%);display:grid;place-items:center;width:32%;height:66%;background:#f1cd78;border:2px solid var(--kid-ink);border-radius:50%;transition:left 140ms}
 .kv-tempo-thumb svg{width:73%;height:73%}
-.kv-tempo-input{position:absolute;inset:-2px;width:calc(100% + 4px);height:calc(100% + 4px);appearance:none;opacity:0;cursor:ew-resize;touch-action:pan-y}
+/* The slider's own steps lie under the drawn ones, from 18 % to 82 % of the key, in every browser: its track spans
+   them and its thumb has no width. A finger on a drawn step sets that step; beyond the ends it sets the end. */
+.kv-tempo-input{position:absolute;inset:-2px;width:calc(100% + 4px);height:calc(100% + 4px);margin:0;padding:0 calc(18% + 2px);appearance:none;opacity:0;cursor:ew-resize;touch-action:pan-y}
+.kv-tempo-input::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:0;height:0;border:0}
+.kv-tempo-input::-moz-range-thumb{width:0;height:0;border:0}
 .kv-tempo:has(.kv-tempo-input:focus-visible){outline:3px dashed var(--kid-focus);outline-offset:-5px}
 .kv-output{padding:clamp(4px,.65vh,8px);gap:5px;flex:1;align-self:stretch;min-width:100px;margin:0 0 3px;border-radius:clamp(12px,1.8vh,23px);background:#526566;border:var(--kv-rim) solid var(--kid-ink);box-shadow:inset 0 2px #99aba2,0 2px #676955}
 .kv-monitor{min-width:0;align-self:stretch;flex:1;display:flex}.kv-monitor-wave{flex:1.6}
@@ -187,7 +191,8 @@ html.face-kids body:has(>#kids-root[hidden])::before{content:"";position:fixed;l
 .kv-rhythm-finish{background:#eea58e;border-color:#834538}
 .kv-rhythm-finish::after{content:"";position:absolute;top:5px;right:5px;width:8px;height:8px;border-radius:50%;background:#ad382b}
 .kv-board.kv-live-input .kv-board-title{border-radius:8px;background:#ffd9b9;color:#5c3028}
-.kv-live-input .kv-board-title::before{content:"↓ Ťukej sem";font:700 clamp(11px,1.3vh,16px)/1 system-ui,sans-serif}
+.kv-live-input .kv-board-title::before{content:"↓";font:800 clamp(15px,1.8vh,20px)/1 system-ui,sans-serif}
+.kv-live-input .kv-board-title::after{content:"Ťukej sem";min-width:0;font:700 clamp(13px,1.3vh,16px)/.92 system-ui,sans-serif;text-align:left}
 .kv-live-input .kv-board-title>*{display:none}
 .kv-live-input .kv-row-pad{border-color:#9a4634;box-shadow:inset 0 0 0 2px #ffe0aa,0 2px #423b32}
 .kv-live-input .kv-row-pad .kv-pad-lamp{width:8px;height:8px;background:#b13e2e;box-shadow:0 0 0 1px #ffe6cc}
@@ -454,6 +459,15 @@ html.face-kids body:has(>#kids-root[hidden])::before{content:"";position:fixed;l
   width:max-content;height:max-content;background:transparent;padding:0;border:0;box-shadow:none;gap:4px
 }
 .ks-inline .ks-stage .ks-instrument{--axis-w:clamp(47px,4.6vw,65px);--axis-h:clamp(29px,4vh,39px)}
+/* On the desk a song strip of more rows leaves the effect panel short: the square shrinks and the names of its left and
+   right ends would meet under it. They stand at the ends of the panel's whole width instead, the left one under the
+   vertical axis, and the arrow between them keeps the square's range. */
+@media(min-width:1100px){
+  @container (max-height:240px){
+    .ks-inline .ks-stage .ks-instrument{grid-template:"y pad" var(--side) "x x" var(--axis-h) / var(--axis-w) var(--side)}
+    .ks-inline .ks-axis-x .ks-ruler{left:calc(var(--axis-w) + 4px + var(--end))}
+  }
+}
 /* The larger room on a phone has a small square, too narrow for both words of its horizontal axis: they stand at the
    ends of a wider axis, left and right of the square and level with its arrow, which keeps the square's range. */
 @container (max-height:260px){
@@ -806,6 +820,8 @@ html.face-kids body::after,body.band-open::after{content:none}
   .kv-musician[data-index="2"]{grid-area:8/1}.kv-musician[data-index="3"]{grid-area:8/2}
   .kv-header .kv-play{width:82px}.kv-play-scope{width:78px}.kv-tempo{width:84px}
   .kv-header .kv-mic{width:84px}.kv-header .kv-shelf{width:80px}.kv-header .kv-lock{width:64px}
+  /* The shelf takes more of the screen, so its row of actions keeps inside it with Vrátit smazání at its end. */
+  .kv-sheet-shelf,.kv-sheet-replace{width:min(92vw,1080px)}
 }
 
 /* The song strip keeps the rows the whole song takes (kids-view.js stripLayout sets --strip-rows) on every page, so
@@ -857,7 +873,7 @@ html.face-kids body::after,body.band-open::after{content:none}
    asks to turn it, over everything. The band plays on underneath and is there as it was (kids-view.js TURN). */
 .kv-turn{display:none}
 @media (orientation:portrait),(max-width:599px),(max-height:319px){
-  .kv-turn{position:fixed;inset:0;z-index:200;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:clamp(10px,2vh,22px);
+  .kv-turn{position:fixed;inset:0;z-index:200;touch-action:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:clamp(10px,2vh,22px);
     padding:24px;text-align:center;color:#273a40;letter-spacing:normal;text-transform:none;background:radial-gradient(ellipse at 50% 30%,#fff1d5,transparent 70%),#ead3ae}
 }
 .kv-turn-picture{display:block;width:min(56vw,42vh,380px);aspect-ratio:120/110}
@@ -964,6 +980,9 @@ html.face-kids body::after,body.band-open::after{content:none}
 .kv-phone .kv-cell{min-width:0;min-height:0}
 .kv-phone .kv-board-cover{width:20px;height:14px;border-radius:4px}
 .kv-phone .kv-board-name{font-size:13px}
+/* The phone's corner over the pictures is one line low: the cue there is its two words, on one line. */
+.kv-phone .kv-live-input .kv-board-title::before{content:none}
+.kv-phone .kv-live-input .kv-board-title::after{white-space:nowrap}
 .kv-phone .kv-beats i,.kv-phone .kv-beats i.major{height:15px;font-size:13px}
 @media(max-height:379px){.kv-phone .kv-board{grid-template-rows:minmax(0,1fr)}.kv-phone .kv-score-head{display:none}}
 /* A phone too short for that header row keeps its count-in and its cue on the board: the column moving through the
@@ -1004,6 +1023,8 @@ html.face-kids body::after,body.band-open::after{content:none}
 .kv-phone .kv-more-row>*{flex:1 1 0;min-width:0;width:auto;height:auto}
 .kv-more-volume{grid-area:volume}.kv-more-keys{grid-area:keys}.kv-more-rhythm{grid-area:rhythm}
 .kv-phone .kv-more-volume>.kv-volume{min-height:48px}
+/* Nahrát hlas, Písničky and Rodiče keep in Více the pictures they have in the header, growing with a taller screen. */
+.kv-phone .kv-more-keys .kv-captioned>svg{width:clamp(22px,6.4vh,34px);max-height:clamp(22px,6.4vh,34px)}
 .kv-more-erase{grid-area:erase;display:grid;grid-template-rows:auto repeat(4,minmax(48px,1fr));gap:4px;min-width:0;min-height:0}
 .kv-more-label{display:flex;align-items:center;gap:6px;font:750 13px/1.1 system-ui,sans-serif;color:#835040}
 .kv-more-label>svg{width:20px;height:20px}

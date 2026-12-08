@@ -348,6 +348,139 @@ async function checkTablets(page,key) {
   await page.evaluate(()=>{App.Kids.dispatch("erasePiece");App.Kids.dispatch("pattern",0);App.Kids.dispatch("track",4);});
 }
 
+// The band on a tablet, walked by touch as a family would (in its own context, so the shelf it fills stays its own). A
+// tap outside an open menu only closes it, and another menu's button opens that menu. A finger on a drawn step of
+// Rychlost or Hlasitost sets that step. The effect pad's names stand apart when a long song leaves the pad short. The cue
+// over the pictures reads at 13 px inside its corner. The shelf's row of actions keeps inside its sheet with Vrátit
+// smazání at its end. A hold begun before the tablet turns upright does nothing under the picture. Where touch comes
+// through CDP (Chromium, a real finger): the click a hold's release makes goes nowhere, so the wardrobe's costume and
+// the next song's Smazat under the finger stay as they were, and two fingers pinching never zoom the band.
+async function checkTabletWalk(browser,href) {
+  const engine=browser.browserType().name(),chromium=engine==="chromium";
+  const context=await browser.newContext({hasTouch:true,viewport:{width:1024,height:768},...(engine!=="firefox" && {isMobile:true})});
+  const page=await context.newPage(),errors=[];
+  page.on("pageerror",e=>errors.push(e.message));
+  page.on("console",m=>{if(m.type()==="error")errors.push(m.text());});
+  page.setDefaultTimeout(7000);
+  const key=(k,attrs="")=>page.locator('#kids-root [data-k="'+k+'"]'+attrs).filter({visible:true});
+  const cell=(row,col)=>key("note",'[data-row="'+row+'"][data-col="'+col+'"]');
+  const grid=()=>page.evaluate(()=>App.KidsMusic.grid(App.P,App.KidsMusic.part(App.P),App.P.sel.p).map(r=>r.map(v=>v?1:0).join("")).join("|"));
+  const centre=async loc=>{const r=await loc.boundingBox();assert.ok(r);return {x:r.x+r.width/2,y:r.y+r.height/2};};
+  const frames=()=>page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
+  const menus=()=>page.locator("#kids-root .kv-header-menu[open]>summary").evaluateAll(s=>s.map(e=>e.dataset.k));
+  let cdp=null;
+  // One finger down and up: a real touch through CDP in Chromium, the mouse elsewhere.
+  const finger=async(type,at)=>{
+    if(cdp)return cdp.send("Input.dispatchTouchEvent",{type,touchPoints:type==="touchEnd"?[]:[{x:at.x,y:at.y,id:1,radiusX:6,radiusY:6,force:1}]});
+    if(type==="touchStart"){await page.mouse.move(at.x,at.y);await page.mouse.down();}else await page.mouse.up();
+  };
+  try{
+    await page.goto(href);
+    await page.waitForFunction(()=>App.Kids?.active && document.querySelector("#kids-root .kv-cell"));
+    if(chromium)cdp=await context.newCDPSession(page);
+    await page.evaluate(()=>{
+      window.tabletSounds=0;const hear=App.KidsMusic.audition;
+      App.KidsMusic.audition=function(...args){window.tabletSounds++;return hear.apply(this,args);};
+    });
+    // A tap outside an open menu only closes it: no note on the beat it lands on, no sound from the picture.
+    const empty=await grid();
+    await key("rhythmTools").tap();await cell(2,3).tap();
+    assert.deepEqual([await menus(),await grid()],[[],empty],"a tap on a beat outside an open menu only closes the menu");
+    await key("eraser").tap();await key("pad",'[data-row="1"]').tap();
+    assert.deepEqual([await menus(),await page.evaluate(()=>window.tabletSounds)],[[],0],"a tap on a picture outside an open menu only closes the menu");
+    await cell(2,3).tap();assert.equal(await cell(2,3).getAttribute("aria-pressed"),"true","the next tap places the note");
+    await key("song").tap();await key("eraser").tap();
+    assert.deepEqual(await menus(),["eraser"],"another menu's button opens that menu at once");
+    await key("eraser").tap();
+    // Rychlost and Hlasitost: a finger on each drawn step sets that step, in every browser.
+    for(const [k,n] of [["tempo",4],["volume",5]]){
+      const box=await key(k).evaluate(e=>{const r=e.parentElement.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height};});
+      const at=v=>[box.x+box.width*(.18+v*.64/(n-1)),box.y+box.height*.4],was=+await key(k).inputValue(),steps=[];
+      for(let v=0;v<n;v++){await page.touchscreen.tap(...at(v));steps.push(+await key(k).inputValue());}
+      assert.deepEqual(steps,[...Array(n).keys()],"a finger on each drawn step of "+k+" sets that step");
+      await page.touchscreen.tap(...at(was));
+    }
+    // A long song on the desk leaves the effect pad short: the names of its left and right ends stand apart under it.
+    for(const [width,height,places] of [[1366,768,12],[1366,1024,32],[1440,1080,32]]){
+      await page.setViewportSize({width,height});
+      await page.evaluate(n=>App.Kids.dispatch("chain",Array.from({length:n},(_,k)=>k%4)),places);
+      await page.waitForTimeout(150);await frames();
+      const ends=await page.evaluate(()=>{
+        const panel=document.querySelector("#kids-inline-sound .ks-shell").getBoundingClientRect(),pad=document.querySelector("#kids-inline-sound .ks-pad").getBoundingClientRect();
+        const [a,b]=[...document.querySelectorAll("#kids-inline-sound .ks-axis-x .ks-end")].map(e=>{const r=document.createRange();r.selectNodeContents(e);return r.getBoundingClientRect();});
+        return {gap:Math.round(b.left-a.right),inside:a.left>=panel.left+3 && b.right<=panel.right-3,under:a.top>=pad.bottom-.5 && b.top>=pad.bottom-.5};
+      });
+      assert.ok(ends.gap>=12 && ends.inside && ends.under,"the effect pad's names apart at "+width+"×"+height+" with "+places+" places "+JSON.stringify(ends));
+    }
+    await page.evaluate(()=>App.Kids.dispatch("chain",[]));
+    // Hrát na obrázky: "Ťukej sem" over the pictures at 13 px, inside its corner, on tablets and the smallest desk.
+    await page.evaluate(()=>App.Kids.dispatch("arm"));
+    await page.waitForFunction(()=>document.querySelector("#kids-root .kv-board.kv-live-input"));
+    for(const [width,height] of [[1024,700],[1024,768],[1100,620],[1180,820],[1366,768]]){
+      await page.setViewportSize({width,height});await frames();
+      const cue=await page.evaluate(()=>{
+        // Measured from the corner's start: an overflow centred in it would count only its half on the far side.
+        const t=document.querySelector("#kids-root .kv-board-title"),words=getComputedStyle(t,"::after"),style=t.style.cssText;
+        t.style.justifyContent=t.style.alignItems="flex-start";
+        const inside=t.scrollWidth<=t.clientWidth+1 && t.scrollHeight<=t.clientHeight+1;t.style.cssText=style;
+        return {words:words.content,size:parseFloat(words.fontSize),inside};
+      });
+      assert.ok(cue.words==='"Ťukej sem"' && cue.size>=13 && cue.inside,"the cue over the pictures at "+width+"×"+height+" "+JSON.stringify(cue));
+    }
+    await page.evaluate(()=>{App.Kids.dispatch("disarm");if(App.Seq.playing)App.Kids.dispatch("play");});
+    // The shelf's row of actions keeps inside its sheet with Vrátit smazání at its end.
+    await page.setViewportSize({width:1024,height:768});
+    await key("shelf").tap();await key("save").tap();
+    await page.evaluate(()=>App.Kids.dispatch("removeSlot",0,App.KidsStore.slots()[0]));
+    await key("restoreSlot").waitFor();
+    for(const [width,height] of [[1024,700],[1024,768],[1080,810]]){
+      await page.setViewportSize({width,height});await frames();
+      assert.deepEqual(await page.evaluate(()=>{
+        const sheet=document.querySelector("#kids-root .kv-sheet-shelf"),s=sheet.getBoundingClientRect(),cs=getComputedStyle(sheet),row=sheet.querySelector(".kv-song-actions");
+        const left=s.left+parseFloat(cs.borderLeftWidth)+parseFloat(cs.paddingLeft)-.5,right=s.right-parseFloat(cs.borderRightWidth)-parseFloat(cs.paddingRight)+.5;
+        return {overflow:row.scrollWidth-row.clientWidth,out:[...row.children].filter(b=>{const r=b.getBoundingClientRect();return r.left<left || r.right>right;}).map(b=>b.dataset.k)};
+      }),{overflow:0,out:[]},"the shelf's row of actions inside its sheet at "+width+"×"+height);
+    }
+    await key("back").tap();
+    // A hold begun before the tablet turns upright ends with the turn: no accent, and Rodiče does not leave, under the
+    // picture.
+    await page.setViewportSize({width:1024,height:768});await frames();
+    await page.evaluate(()=>App.Kids.dispatch("note",0,0));
+    for(const [target,ms] of [[cell(0,0),1100],[key("lock"),2300]]){
+      await finger("touchStart",await centre(target));await page.waitForTimeout(250);
+      await page.setViewportSize({width:768,height:1024});await frames();await page.waitForTimeout(ms);
+      await finger("touchEnd");
+      await page.setViewportSize({width:1024,height:768});await frames();
+    }
+    assert.deepEqual(await page.evaluate(()=>{const c=document.querySelector('#kids-root [data-k="note"][data-row="0"][data-col="0"]');return [App.Kids.active,c?.getAttribute("aria-pressed"),c?.dataset.expression];}),
+      [true,"true","0"],"holds begun before the turn do nothing under the picture");
+    if(cdp){
+      // The click a finger's release makes after a hold goes nowhere: the costume under it stays, and so does the word
+      // that the song was deleted when the next song's Smazat slides under it.
+      await page.setViewportSize({width:1180,height:820});await frames();
+      await page.evaluate(()=>{App.Kids.dispatch("costume",1,2);window.tabletClicks=0;document.addEventListener("click",()=>window.tabletClicks++);});
+      await finger("touchStart",await centre(key("track",'[data-index="1"]')));await page.waitForTimeout(1200);await finger("touchEnd");await page.waitForTimeout(250);
+      assert.deepEqual(await page.evaluate(()=>[!!document.querySelector("#kids-root .kv-sheet-wardrobe:not([hidden])"),App.KidsMusic.costumes(App.P)[1],window.tabletClicks]),[true,2,0],
+        "a held musician opens its costumes, and the finger lifting there chooses none");
+      await key("back").tap();
+      await page.evaluate(()=>{const d=App.Kids.dispatch;d("restoreRemoval",0);d("new","discard");d("stamp",1,1);d("save");});
+      await key("shelf").tap();await page.evaluate(()=>{window.tabletClicks=0;});
+      await finger("touchStart",await centre(key("removeSlot",'[data-index="0"]')));await page.waitForTimeout(1500);await finger("touchEnd");await page.waitForTimeout(250);
+      assert.deepEqual([await key("slot").count(),await page.locator("#kids-root .kv-song-status").textContent(),await page.evaluate(()=>window.tabletClicks)],[1,"Písnička 1 je smazaná.",0],
+        "Smazat held deletes the song, and the finger lifting from the next song's Smazat says nothing over it");
+      await key("back").tap();
+      // Two fingers pinching on the band, or on the picture that asks to turn it, never zoom it.
+      for(const [target,upright] of [[key("play"),false],[page.locator("#kids-root .kv-arrange"),false],[key("track",'[data-index="5"]'),false],[page.locator(".kv-turn"),true]]){
+        if(upright){await page.setViewportSize({width:820,height:1180});await frames();}
+        const c=await centre(target);
+        await cdp.send("Input.synthesizePinchGesture",{x:c.x,y:c.y,scaleFactor:2,relativeSpeed:800,gestureSourceType:"touch"});
+        assert.equal(await page.evaluate(()=>visualViewport.scale),1,"two fingers pinching never zoom the band"+(upright?" (upright)":""));
+      }
+    }
+    assert.deepEqual(errors,[]);
+  }finally{await context.close();}
+}
+
 // A walk as a first-time user found things said two ways. Each stays settled: Hajtka on the drummer's first row, noty
 // for placed notes and hudebník for the four players, Škytnutí beside Krknutí, a picture for keeping a song that is not
 // the file's arrow, the strip named as the cover reads with a dot for changes the cover does not show yet, the voice
@@ -500,6 +633,7 @@ module.exports = async function kidsUI(reference) {
   }
   try {
     await checkWords(reference.context().browser(),new URL("?kids",reference.url()).href);
+    await checkTabletWalk(reference.context().browser(),new URL("?kids",reference.url()).href);
     await page.goto(url.href);await page.waitForSelector("#ed canvas");
     const adult=await page.evaluate(()=>{
       const p=App.P;p.name="DESK ORIGINAL";p.bpm=132;p.tracks[1].clips[1]=[{n:41,s:1,l:2,p:1,v:.87}];App.commit();App.refresh();
@@ -793,6 +927,6 @@ module.exports = async function kidsUI(reference) {
     await page.waitForFunction(()=>App.P.name==="DESK ORIGINAL");
     assert.deepEqual(await page.evaluate(()=>App.sanitize(App.P)),adult);
     assert.deepEqual(errors,[]);
-    console.log("Kids studio · touch targets and six viewports, inline picture rows and effects, independent kit rhythms, four audible characters, costumes, arrangement, shelf handoff and Undo, a picture to turn the band on its side over a band that plays on, the phone's face below the desk's size, captions of 13 px on the stage, the screens, the shelf and in the effect room · virtual mic "+voice.seconds.toFixed(2)+" s · console bounce peak "+imported.peak.toFixed(4)+", RMS "+imported.rms.toFixed(4));
+    console.log("Kids studio · touch targets and six viewports, inline picture rows and effects, independent kit rhythms, four audible characters, costumes, arrangement, shelf handoff and Undo, a picture to turn the band on its side over a band that plays on, the phone's face below the desk's size, captions of 13 px on the stage, the screens, the shelf and in the effect room, a tablet walked by touch (a hold's lift and a tap outside a menu pressing nothing, holds ended by a turn, no pinch, the sliders' drawn steps, the effect names, the cue and the shelf's row) · virtual mic "+voice.seconds.toFixed(2)+" s · console bounce peak "+imported.peak.toFixed(4)+", RMS "+imported.rms.toFixed(4));
   }finally{await context.close();}
 };

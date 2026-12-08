@@ -228,6 +228,121 @@ module.exports = async function consoleKit(page) {
   await page.keyboard.type("A4");
   assert.equal((await page.locator("dialog[open] .mn .mn-i:focus span").first().textContent()).slice(0, 2), "A4", "typing jumps to a choice");
   await page.keyboard.press("Escape");
+  /* ── a dialog button with nothing to act on says why, every edit says what it did, and an editor that applies each
+     change at once steps back inside on Ctrl/Cmd Z ── */
+  await close();
+  {
+    const top = () => page.locator("dialog[open]").last();
+    const open = async fn => { await close(); await state(fn); await top().waitFor(); return top(); };
+    const b = name => top().getByRole("button", { name, exact: true });
+    const why = async name => [await b(name).getAttribute("aria-disabled"), await b(name).getAttribute("data-why")];
+    const strip = () => top().getAttribute("data-st");
+    const undo = async (focus, keys = "Control+z") => { await focus.focus(); await page.keyboard.press(keys); await page.waitForTimeout(60); };
+
+    // Chords: nothing to update, move or remove until there is a chord; the first one cannot go earlier.
+    await state(() => { App.P.harmony.chords = []; App.commit(); });
+    await open(() => App.Harmony.open());
+    assert.deepEqual(await why("Update"), ["true", "NO CHORD YET · INSERT ONE FIRST"]);
+    await b("Remove").click({ force: true }); // Playwright waits for a control out of use; the pointer still reaches it
+    assert.match(await strip(), /^NO CHORD YET · INSERT ONE FIRST/, "a press on a button out of use says why in the strip");
+    await b("Insert").click();
+    assert.equal(await b("Update").getAttribute("aria-disabled"), null);
+    assert.deepEqual(await why("Earlier"), ["true", "THE FIRST CHORD · NOTHING COMES BEFORE IT"]);
+    assert.ok(await b("Apply chords").isVisible(), "the main button is named after the dialog");
+
+    // The recorded take: an empty one cannot be made what PLAY plays.
+    await open(() => App.Live.open("take"));
+    assert.deepEqual(await why("Apply take"), ["true", "THE TAKE HAS NO LAUNCH · ADD ONE ABOVE FIRST"]);
+    assert.equal(await b("Remove").getAttribute("aria-disabled"), "true");
+    await b("Add").click();
+    assert.equal(await b("Apply take").getAttribute("aria-disabled"), null);
+    assert.equal(await b("Remove").getAttribute("aria-disabled"), null);
+    await open(() => App.Live.open());
+    assert.deepEqual(await why("Stop all"), ["true", "NOTHING IS PLAYING · LAUNCH A CLIP FIRST"]);
+
+    // Groove: Tap counts only while a capture runs.
+    await open(() => App.Groove.open());
+    assert.deepEqual(await why("Tap"), ["true", "PRESS CAPTURE GROOVE FIRST · THEN EACH TAP IS ONE HIT"]);
+    await b("Capture groove").click();
+    assert.equal(await b("Tap").getAttribute("aria-disabled"), null);
+    await b("Finish capture").click();
+
+    // Note rules on an empty clip, and a song lane without points.
+    await state(() => { App.P.tracks[2].clips[5] = []; App.select(2, 5); App.commit(); });
+    await open(() => App.Rules.open());
+    assert.deepEqual(await why("Apply rule"), ["true", "THIS CLIP HAS NO NOTES YET · WRITE SOME IN THE EDITOR FIRST"]);
+    await state(() => App.select(0, 0));
+    await open(() => App.Song.open("automation"));
+    assert.equal(await b("Delete point").getAttribute("aria-disabled"), "true");
+    await b("Set point").click();
+    assert.equal(await b("Delete point").getAttribute("aria-disabled"), null, "a point set is a point selected");
+    await b("Delete point").click();
+    assert.equal(await b("Delete point").getAttribute("aria-disabled"), "true");
+    await b("Tempo & meter").click();
+    await b("Set tempo").click();
+    assert.match(await top().locator("output.arr-status").textContent(), /^[\d.]+ BPM from bar 1 · Apply arrangement keeps it$/);
+
+    // A phase is not a pitch: its hint reads no note name.
+    await open(() => App.Cycles.open());
+    await top().getByLabel("Pitch phase", { exact: true }).hover();
+    assert.match(await strip(), /^Pitch phase {2}\d+ {4}/, "the phase reads as a number: " + await strip());
+
+    // Track EQ: a gain typed in is one step, and Ctrl/Cmd Z inside takes it back with the dialog still open.
+    await open(() => App.ParametricEQ.open(0));
+    await top().getByLabel("Gain · dB", { exact: true }).fill("6");
+    await top().getByLabel("Gain · dB", { exact: true }).press("Enter");
+    assert.equal(await state(() => App.P.rack.strips[0].eq.bands[0].db), 6);
+    await undo(top().locator("canvas.eq-spectrum"));
+    assert.equal(await state(() => App.P.rack.strips[0].eq.bands[0].db), 0);
+    assert.equal(await page.locator("dialog[open]").count(), 1, "the EQ opens again on the project that came back");
+    assert.equal(await top().getByLabel("Gain · dB", { exact: true }).inputValue(), "0");
+    assert.match(await strip(), /^UNDONE/, "and its strip says what the step took back");
+    await undo(top().locator("canvas.eq-spectrum"), "Control+Shift+z");
+    assert.equal(await state(() => App.P.rack.strips[0].eq.bands[0].db), 6);
+    await state(() => { App.P.rack.strips[0].eq.bands[0].db = 0; App.commit(); });
+
+    // Routing keeps the channel it was on, and an insert added says where it went.
+    await open(() => App.Rack.mixer());
+    await top().getByLabel("Mixer channel", { exact: true }).selectOption("t1");
+    await b("Add insert").click();
+    assert.match(await strip(), /^INSERT 1 ADDED · /);
+    assert.equal(await state(() => App.P.rack.strips[1].chain.length), 1);
+    await undo(b("Add insert"));
+    assert.equal(await state(() => App.P.rack.strips[1].chain.length), 0);
+    assert.equal(await top().getByLabel("Mixer channel", { exact: true }).inputValue(), "t1", "undo stays on the channel it was on");
+
+    // Modulation: a route added is named, and Ctrl/Cmd Z takes it away again.
+    await state(() => App.select(0, 0));
+    await open(() => App.Rack.modulate());
+    await b("Add route").click();
+    assert.match(await strip(), /^ROUTE 1 ADDED TO 01 DRUMS · MACRO 1 TO REVERB SEND/);
+    await undo(b("Add route"));
+    assert.equal(await state(() => App.P.rack.strips[0].routes.length), 0);
+    assert.equal(await page.locator("dialog[open]").count(), 1);
+
+    // Project tuning: a field steps back inside; typed intervals are a draft that Apply intervals keeps.
+    await open(() => App.InstrumentLab.tuning());
+    const hz = await state(() => App.P.tuning.hz);
+    await top().getByLabel("Reference frequency", { exact: true }).fill("432");
+    await top().getByLabel("Reference frequency", { exact: true }).press("Enter");
+    assert.equal(await state(() => App.P.tuning.hz), 432);
+    await undo(b("Apply intervals"));
+    assert.equal(await state(() => App.P.tuning.hz), hz);
+    await top().getByLabel("Scale intervals", { exact: true }).fill("200.0 400.0 1200.0");
+    await top().getByRole("button", { name: "Close", exact: true }).click();
+    assert.match(await strip(), /^NOT APPLIED YET: THE EDITED SCALE/, "closing with typed intervals asks first");
+    assert.ok(await b("Apply intervals").evaluate(e => e.classList.contains("confirm-action")));
+    await b("Apply intervals").click();
+    assert.equal(await state(() => App.P.tuning.cents.length), 3);
+    assert.match(await strip(), /^SCALE APPLIED · .* · 3 DEGREES · THE PROJECT PLAYS IN IT/);
+
+    // Wavetable: a frame copied says which, and where.
+    await open(() => { const i = App.P.tracks.findIndex(t => t.kind === "syn"); App.select(i, 0); App.InstrumentLab.open("table", i); });
+    await b("Duplicate frame").click();
+    assert.match(await strip(), /^FRAME 1 COPIED TO FRAME 2 · /);
+    await close();
+  }
+
   await close();
   await page.setViewportSize({ width: 1600, height: 900 });
   await state(() => { App.P.name = "TO RESET"; App.commit(); App.file("new"); }); // never wait for the opener: a confirmation answers only when it closes

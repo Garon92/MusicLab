@@ -189,7 +189,7 @@
     body.append(h("h2",{text:"Transcribe melody · "+(name||S.name)}),
       h("div.ast-toolbar",null,field("Start in region · s",startBox),field("End in region · s",endBox),scan),
       h("div.transcript-scroll",null,table),
-      h("div.ast-toolbar",null,choice("Destination track",tracks.map(({i,t})=>[i,(i+1)+" · "+t.name]),ti,v=>{ti=v;sync();}),
+      h("div.ast-toolbar",null,choice("Destination track",tracks.map(({i,t})=>[i,App.pad2(i+1)+" "+t.name]),ti,v=>{ti=v;sync();}),
         choice("Destination pattern",[...App.PATS].map((p,i)=>[i,p]),pi,v=>{pi=v;sync();}),print),details);
     body.append(about);dlg.append(body);dlg.showModal();sync();scanRange();
     dlg.addEventListener("close",()=>{job++;try{original?.stop();}catch{}},{once:true});

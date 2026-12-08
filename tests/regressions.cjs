@@ -2011,6 +2011,107 @@ module.exports = async function regressions(page) {
   assert.ok(!/Voice section/.test(readme6) && /\*\*Engine → Wavetable\*\*/.test(readme6) && !/Master → EQ…/.test(readme6) && /Master → Track EQ…/.test(readme6), "the README names the controls the console shows");
   await page.setViewportSize({ width: 1600, height: 900 });
 
+  // ── A song in a background tab (2026-12-08). ──
+  // The transport scheduled .12 s past each tick of its worker clock, and the clock of a page in the background can
+  // come about once a second (WebKit slows a page left behind others so): the song sounded about .2 s of every second.
+  // In a page of its own, whose clock is fresh, the worker is set to a tick a second through the prototype it is posted
+  // by, and what sounds is read from the notes the engine starts, on the audio clock. Every step strikes its pad twice
+  // (the second stroke still waits in the queue when a tick has scheduled up to it) and the four steps of a beat strike
+  // four pads in turn, so a step lost, sounded twice or out of turn shows in the order of the pads. A recording on the
+  // timeline plays under it all, and where it starts and stops is read from the sources the engine starts.
+  const slow7 = await page.context().browser().newPage({ viewport: { width: 1100, height: 620 } });
+  try {
+    const at7 = new URL(page.url()); at7.search = ""; at7.hash = "";
+    await slow7.goto(at7.href); await slow7.waitForSelector("#ed canvas"); await slow7.mouse.click(5, 5);
+    await slow7.evaluate(() => {
+      const P = App.P; P.bpm = 120; P.swing = 0;
+      P.tracks[0].clips[0] = Array.from({ length: 16 }, (_, s) => ({ s, n: 36 + s % 4, l: 1, v: 0.9, p: 1, r: 2 }));
+      const tape = new AudioBuffer({ length: 32 * 48000, sampleRate: 48000 }); tape.getChannelData(0).fill(0.01);
+      App.AudioStudio.addRegion(App.addBuffer("TAPE", tape), 7, 0);
+      App.select(0, 0); App.commit(); App.refresh();
+      const send = Worker.prototype.postMessage, E = App.audio(), play = E.play;
+      window.clock7 = { worker: null, set: ms => send.call(window.clock7.worker, ms) };
+      Worker.prototype.postMessage = function (data, ...rest) { if (typeof data === "number") window.clock7.worker = this; return send.call(this, data, ...rest); };
+      window.heard7 = [];
+      E.play = function (ti, note, velocity, time) { const v = play.apply(this, arguments); if (ti === 0) window.heard7.push({ note, asked: time, t0: v?.t0, at: E.ctx.currentTime }); return v; };
+      window.tape7 = [];
+      const { start, stop } = AudioBufferSourceNode.prototype;
+      AudioBufferSourceNode.prototype.start = function (when, offset) { if (this.buffer === tape) window.tape7.push({ start: when, offset, at: this.context.currentTime }); return start.apply(this, arguments); };
+      AudioBufferSourceNode.prototype.stop = function () { if (this.buffer === tape) window.tape7.push({ stop: true, at: this.context.currentTime }); return stop.apply(this, arguments); };
+      App.Seq.play();
+      window.ticks7 = []; window.clock7.worker.addEventListener("message", () => window.ticks7.push(E.ctx.currentTime));
+    });
+    // From the last stroke heard before: the waits between strokes that are not a stroke apart (120 BPM: a sixteenth
+    // of .125 s struck twice), the strokes that began later than asked (scheduled too late, or all at once), how far
+    // ahead of the clock the furthest was scheduled, and whether the pads keep their turn.
+    let last7 = null;
+    const hear7 = async ms => {
+      await slow7.waitForTimeout(ms);
+      const notes = await slow7.evaluate(() => window.heard7.splice(0)), all = last7 ? [last7, ...notes] : notes;
+      last7 = notes.at(-1) || last7;
+      const runs = [];
+      for (const n of all) if (runs.at(-1)?.note === n.note) runs.at(-1).n++; else runs.push({ note: n.note, n: 1 });
+      return {
+        strokes: notes.length, notes,
+        waits: all.slice(1).map((n, i) => n.t0 - all[i].t0).filter(w => Math.abs(w - 0.0625) > 1e-4).map(w => +w.toFixed(3)),
+        late: notes.filter(n => !(Math.abs(n.t0 - n.asked) < 1e-6)).length,
+        lead: +Math.max(...notes.map(n => n.t0 - n.at)).toFixed(3),
+        turn: runs.every((r, i) => (i === 0 || i === runs.length - 1 || r.n === 2) && (i === 0 || r.note === 36 + (runs[i - 1].note - 35) % 4)),
+      };
+    };
+    const show7 = ({ notes, ...rest }) => JSON.stringify(rest);
+    // How far ahead a clock at 25 ms may schedule: the old reach of .12 s and half a step past it, unless the page
+    // itself held a tick back (a machine under load), when the reach covers that wait.
+    const short7 = (from, to) => slow7.evaluate(([a, b]) => { const t = window.ticks7.filter(x => x >= a && x <= b); return Math.max(0, ...t.slice(1).map((x, i) => x - t[i])); }, [from, to])
+      .then(gap => +(Math.max(0.12, 2 * gap) + 0.0625 + 0.01).toFixed(3));
+    // The recording since a moment: how often it was stopped and started, and the step its first start is from, with
+    // the pad struck at that moment (the pad of that step when the two agree).
+    const tape7 = (since, notes) => slow7.evaluate(since => window.tape7.filter(x => x.at >= since), since).then(list => {
+      const starts = list.filter(x => "start" in x), first = starts[0], step = first ? first.offset / 0.125 : -1;
+      return { stops: list.length - starts.length, starts: starts.length, step: +step.toFixed(4), pad: notes.find(n => Math.abs(n.t0 - first?.start) < 1e-6)?.note, pads: 36 + Math.round(step) % 4 };
+    });
+    const a7 = await hear7(1500), a7reach = await short7(0, Infinity);
+    assert.ok(a7.strokes >= 20 && !a7.waits.length && !a7.late && a7.turn && a7.lead <= a7reach,
+      "a clock at 25 ms: every stroke in turn and on time, scheduled no further ahead than before: " + show7(a7) + " within " + a7reach);
+    // The tab is hidden and its clock slows to a tick a second: the music was scheduled the whole way ahead at once.
+    await slow7.evaluate(() => {
+      for (const [key, value] of [["hidden", true], ["visibilityState", "hidden"]]) Object.defineProperty(document, key, { configurable: true, get: () => value });
+      document.dispatchEvent(new Event("visibilitychange"));
+      window.clock7.set(1000);
+    });
+    const b7 = await hear7(4000);
+    assert.ok(b7.strokes >= 56 && !b7.waits.length && !b7.late && b7.turn && b7.lead > 1,
+      "hidden, with a tick a second: every step of every beat sounds, on time, for seconds: " + show7(b7));
+    // Shown again with the clock at 25 ms: the music runs on, and the reach falls back to what it was.
+    const shown7 = await slow7.evaluate(() => {
+      delete document.hidden; delete document.visibilityState;
+      document.dispatchEvent(new Event("visibilitychange"));
+      window.clock7.set(25);
+      return App.E.ctx.currentTime;
+    });
+    const c7 = await hear7(5500), near7 = c7.notes.filter(n => n.at > shown7 + 4.2).map(n => +(n.t0 - n.at).toFixed(3)), c7reach = await short7(shown7 + 2.2, Infinity);
+    assert.ok(!c7.waits.length && !c7.late && c7.turn && near7.length >= 3 && Math.max(...near7) <= c7reach,
+      "shown again, the music goes on and the reach comes back to a moment: " + show7(c7) + " " + JSON.stringify(near7) + " within " + c7reach);
+    // A slow clock in a page that says nothing of being hidden (as WebKit's page behind others): the first slow tick
+    // finds the music run out, which then goes on from where it stopped, from then, and stays whole. The recording
+    // that played on through the pause starts again with the music, from the step the music goes on with.
+    const slowed7 = await slow7.evaluate(() => { window.clock7.set(1000); return App.E.ctx.currentTime; });
+    const d7 = await hear7(3500), dt7 = await tape7(slowed7, d7.notes);
+    assert.ok(d7.waits.length === 1 && d7.waits[0] > 0.5 && d7.waits[0] < 1.3 && !d7.late && d7.turn && d7.strokes >= 30,
+      "a slow clock unannounced costs one pause at its first slow tick, and no stroke: " + show7(d7));
+    assert.ok(dt7.stops === 1 && dt7.starts === 1 && Number.isInteger(dt7.step) && dt7.pad === dt7.pads, "and the recording goes on with the music: " + JSON.stringify(dt7));
+    // The clock stops for three seconds (a frozen page, a computer asleep): the music resumes from then without
+    // sounding the gap at once, nothing in it late, the pads in their turn, the recording again with it.
+    await slow7.evaluate(() => window.clock7.set(0));
+    await slow7.waitForTimeout(3000);
+    const woke7 = await slow7.evaluate(() => { window.clock7.set(25); return App.E.ctx.currentTime; });
+    const e7 = await hear7(1500), after7 = e7.notes.filter(n => n.at >= woke7), et7 = await tape7(woke7, e7.notes);
+    assert.ok(e7.waits.length === 1 && !e7.late && e7.turn && after7.length >= 10 && after7.every(n => n.t0 >= woke7),
+      "a clock that stopped resumes the music from then: " + show7(e7));
+    assert.ok(et7.stops === 1 && et7.starts === 1 && Number.isInteger(et7.step) && et7.pad === et7.pads, "and the recording with it: " + JSON.stringify(et7));
+    await slow7.evaluate(() => App.Seq.stop());
+  } finally { await slow7.close(); }
+
   await reset();
-  console.log("Regressions · arrow-key moves, untouched values, view outside undo, scheduled notes kept, modular patch finite, mix aligned with stems, last zone, MIDI rests, pieced project files, sample store cleared, input delay, note values, launcher hands the transport back, lists in popups, wheel grid, console number fields, long audio in a sampler, first recording on its frame, transport after a dialog, editor keys from anywhere, reasons on unavailable buttons, typed time unit, idle and lit controls, undo while playing, draft guard, duplicate on the beat, folded rows, song start slot, module wiring, loop export, page turn on drag, pad row menu, no console under a reload into the kids' face, kids' slow tap, unsaved song kept, piece name, replaced kids' sounds reach a browser that kept the old ones, kids' master volume, a recorded voice sings to its next note, console menus that change nothing, a loop kept by Add to song, the TYPE list on a click, every edit reported, reasons on disabled items, undo named after what it undoes, notes in view at 1100 × 620, list marks in their cells, dialog tips, one undo per tap run, PITCH on its octave, the kids' desk before all its sounds, its address and tab, a link pasted into an open tab, still screens rest, a full stage, links with a stray character, work never thrown away, downloads at full level, a shelf that fits, undo under a running loop, a pulse to play along to, a track menu that changes nothing, a manifest per face, offline with the worker and fresh after a deploy, one band per browser, a parents' gate, a count-in, the open song named, a change of order with nothing cut, Zpět of an order, a tick on every beat, the gate on every way out, a way back from a small window, a waiting tab that takes the band, a rename kept, a deletion kept, one copy of a link, sounds that did not come, reasons on every control out of use, SONG CLICK and takes reported, undo of several tracks named, transpose found, the remembered face kept by a takeover, the gate sheet on the waiting screen, a rename undone on the shelf too, a deleted song that says it went, a badge for sounds that did not come, Zpět across a reload, a shelf backup, no silent track jump, a deletion reported, FIND on one Escape, each track's own sound as its reset, copy and paste of notes, a tape that says it rolls, a WAV without its silent tail, hints set apart, recording over the music, menu hints, octaves, FILL beside a selection, the drawn length kept, a loop's true tail, FIND paths, one track EQ, moved notes said, plural bars");
+  console.log("Regressions · arrow-key moves, untouched values, view outside undo, scheduled notes kept, modular patch finite, mix aligned with stems, last zone, MIDI rests, pieced project files, sample store cleared, input delay, note values, launcher hands the transport back, lists in popups, wheel grid, console number fields, long audio in a sampler, first recording on its frame, transport after a dialog, editor keys from anywhere, reasons on unavailable buttons, typed time unit, idle and lit controls, undo while playing, draft guard, duplicate on the beat, folded rows, song start slot, module wiring, loop export, page turn on drag, pad row menu, no console under a reload into the kids' face, kids' slow tap, unsaved song kept, piece name, replaced kids' sounds reach a browser that kept the old ones, kids' master volume, a recorded voice sings to its next note, console menus that change nothing, a loop kept by Add to song, the TYPE list on a click, every edit reported, reasons on disabled items, undo named after what it undoes, notes in view at 1100 × 620, list marks in their cells, dialog tips, one undo per tap run, PITCH on its octave, the kids' desk before all its sounds, its address and tab, a link pasted into an open tab, still screens rest, a full stage, links with a stray character, work never thrown away, downloads at full level, a shelf that fits, undo under a running loop, a pulse to play along to, a track menu that changes nothing, a manifest per face, offline with the worker and fresh after a deploy, one band per browser, a parents' gate, a count-in, the open song named, a change of order with nothing cut, Zpět of an order, a tick on every beat, the gate on every way out, a way back from a small window, a waiting tab that takes the band, a rename kept, a deletion kept, one copy of a link, sounds that did not come, reasons on every control out of use, SONG CLICK and takes reported, undo of several tracks named, transpose found, the remembered face kept by a takeover, the gate sheet on the waiting screen, a rename undone on the shelf too, a deleted song that says it went, a badge for sounds that did not come, Zpět across a reload, a shelf backup, no silent track jump, a deletion reported, FIND on one Escape, each track's own sound as its reset, copy and paste of notes, a tape that says it rolls, a WAV without its silent tail, hints set apart, recording over the music, menu hints, octaves, FILL beside a selection, the drawn length kept, a loop's true tail, FIND paths, one track EQ, moved notes said, plural bars, a whole song from a slow clock");
 };

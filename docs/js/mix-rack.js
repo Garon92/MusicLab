@@ -5,7 +5,7 @@
   const divisions = [[0,"Free · Hz"],[.25,"1/16"],[.5,"1/8"],[1,"1/4"],[2,"1/2"],[4,"1/1"],[8,"2/1"]];
   const effects = {lowpass:"Low-pass",highpass:"High-pass",lowshelf:"Low shelf",highshelf:"High shelf",saturate:"Saturation",compress:"Compressor"};
   const branchEffects = {...effects,room:"Room reverb"};
-  const targets = {scan:"Wavetable position",cutoff:"Voice cutoff",pitch:"Voice pitch",vibratoDepth:"Vibrato depth · 0–150 ct",vibratoRate:"Vibrato rate · 2–10 Hz",tone:"Strip filter",drive:"Distortion",release:"Amp release",level:"Strip level",pan:"Pan",dly:"Delay send",rev:"Reverb send"};
+  const targets = {scan:"Wavetable scan",cutoff:"Voice cutoff",pitch:"Voice pitch",vibratoDepth:"Vibrato depth · 0–150 ct",vibratoRate:"Vibrato rate · 2–10 Hz",tone:"Strip filter",drive:"Distortion",release:"Amp release",level:"Strip level",pan:"Pan",dly:"Delay send",rev:"Reverb send"};
   const trackIds = Array.from({length:8}, (_,i) => "track"+i);
   const kickIds = trackIds.map((_,i) => "kick"+i);
   const macroIds = ["macro1","macro2","macro3","macro4"];
@@ -51,7 +51,7 @@
   }
   App.extendProject({load(P,raw){ P.rack = model(raw.rack); }});
   const {h,btn} = App.UI;
-  const trackName = i => String(i+1).padStart(2,"0")+" · "+App.P.tracks[i].name;
+  const trackName = i => App.pad2(i+1)+" "+App.P.tracks[i].name; // as the console writes a track: "01 DRUMS"
   const options = obj => Object.entries(obj);
   const trackOptions = () => App.P.tracks.map((_,i) => [String(i),trackName(i)]);
   const groupOptions = () => App.P.rack.groups.map((g,i) => [String(i),g.name]);
@@ -92,16 +92,18 @@
   }
   const field = (label,el) => h("label.rack-field",null,h("span",{text:label}),el);
   const section = (title,...content) => h("section.rack-section",null,h("h3",{text:title}),...content);
-  function editor(title,build) {
+  // Every edit in these editors is committed at once, so Ctrl/Cmd Z steps back and opens them again (again).
+  function editor(title,build,again) {
     const dialog = App.Workspace.begin(title); dialog.classList.add("rack-dialog");
     const body = h("div.dlg-body"), center = h("div.rack-content");
     body.append(center); dialog.append(body);
     const draw = () => center.replaceChildren(...build(draw,dialog));
-    draw(); dialog.showModal();
+    draw(); dialog.again = again; dialog.showModal();
+    return dialog;
   }
-  function modulate() {
-    let ti = App.P.sel.t;
-    editor("Modulation matrix",draw => {
+  function modulate(track = App.P.sel.t) {
+    let ti = track;
+    return editor("Modulation matrix",(draw,dialog) => {
       const s = App.P.rack.strips[ti];
       const macros = h("div.rack-macros");
       s.macros.forEach((value,j) => {
@@ -137,16 +139,18 @@
         list.append(h("div.rack-route",null,source,dest,
           number("Route "+(j+1)+" start",Math.round(r.low*100),-100,100,1,v => write("low",v/100),0),
           number("Route "+(j+1)+" end",Math.round(r.high*100),-100,100,1,v => write("high",v/100),100),
-          btn("×","Remove modulation route "+(j+1),() => {s.routes.splice(j,1); change(); draw();})));
+          btn("×","Remove modulation route "+(j+1),() => {s.routes.splice(j,1); change(); draw(); App.Workspace.tell(dialog,"ROUTE "+(j+1)+" REMOVED FROM "+trackName(ti)+" · "+s.routes.length+" LEFT");})));
       });
       const add = btn("Add route","Connect another source to an instrument, insert or mixer parameter",() => {
-        s.routes.push({source:"macro1",target:App.P.tracks[ti].kind === "kit" ? "rev" : "cutoff",low:0,high:1}); change(); draw();
+        const r = {source:"macro1",target:App.P.tracks[ti].kind === "kit" ? "rev" : "cutoff",low:0,high:1};
+        s.routes.push(r); change(); draw();
+        App.Workspace.tell(dialog,"ROUTE "+s.routes.length+" ADDED TO "+trackName(ti)+" · "+(macroLabel(ti,0)+" TO "+targets[r.target]).toUpperCase()+" · CHANGE BOTH IN ITS ROW");
       }); add.disabled = s.routes.length >= 16; add.dataset.why = "16 ROUTES IS THE MOST · REMOVE ONE FIRST";
       const help = h("p.dlg-tip",{text:s.routes.some(r => r.source === "mic")
         ? "MIC = LIVE INPUT · OPEN IN IN SIGNAL · OFFLINE RENDERS HEAR SILENCE"
-        : "START AND END ARE OFFSETS FROM THE CONTROL · SWAP THEM TO INVERT A ROUTE"});
+        : "MACROS, LFO, VELOCITY OR AUDIO MOVE THIS TRACK'S SOUND · SWAP START, END TO INVERT"});
       return [settings,section("Macros",macros),section("Routes",list,add,help)];
-    });
+    },() => modulate(ti));
   }
   function insertEditor(chain,draw,branch=false) {
     const types=branch?branchEffects:effects;
@@ -165,17 +169,19 @@
       inserts.append(h("div.rack-insert",null,enabled,h("span",{text:(j+1)+" · "+types[f.type]}),
         number("Insert "+(j+1)+" "+label,physical(f.value),Math.min(physical(0),physical(1)),Math.max(physical(0),physical(1)),shelf ? .1 : 1,
           v => {f.value=normalized(v); change();},physical(.5)),h("small",{text:label}),up,down,
-        btn("×","Remove insert "+(j+1),() => {chain.splice(j,1); change(); draw();})));
+        btn("×","Remove insert "+(j+1),e => {const dlg=e.currentTarget.closest("dialog"); chain.splice(j,1); change(); draw();
+          App.Workspace.tell(dlg,"INSERT "+(j+1)+" REMOVED · "+types[f.type].toUpperCase()+" · "+chain.length+" LEFT");})));
     });
     const type = select(branch ? "New branch effect" : "New insert effect",options(types),"lowpass",() => {});
     const add = btn(branch ? "Add branch effect" : "Add insert","Append the selected processor to this path",() => {
-      chain.push({type:type.value,value:.5,on:true}); change(); draw();
+      chain.push({type:type.value,value:.5,on:true}); const dlg=add.closest("dialog"); change(); draw();
+      App.Workspace.tell(dlg,"INSERT "+chain.length+" ADDED · "+types[type.value].toUpperCase()+" AT THE END OF THE "+(branch?"BRANCH":"CHAIN"));
     }); add.disabled=chain.length>=8; add.dataset.why="EIGHT INSERTS IS THE MOST";
     return [inserts,h("div.rack-row",null,type,add)];
   }
-  function mixer(track = App.P.sel.t) {
-    let path = "t"+track, branch=0;
-    editor("Mixer routing",draw => {
+  function mixer(track = App.P.sel.t, at = "t"+track, from = 0) {
+    let path = at, branch = from;
+    return editor("Mixer routing",draw => {
       const isTrack = path[0] === "t", i = +path.slice(1);
       const r = App.P.rack, c = isTrack ? r.strips[i] : r.groups[i];
       const pick = [...trackOptions().map(([k,v]) => ["t"+k,v]),...groupOptions().map(([k,v]) => ["b"+k,v])];
@@ -221,7 +227,7 @@
         section("Split after inserts",topology,...paths),
         section("Sidechain compressor",side,h("p.dlg-tip",{text:c.key === "mic" ? "A MIC KEY NEEDS THE LIVE INPUT · OPEN IN IN SIGNAL"
           : "WHERE THIS CHANNEL GOES, AND ITS INSERTS, SPLIT AND SIDECHAIN"}))];
-    });
+    },() => mixer(track,path,branch));
   }
   const crcTable = Uint32Array.from({length:256},(_,i) => {
     let x=i; for (let j=0;j<8;j++) x=(x>>>1) ^ ((x&1) ? 0xedb88320 : 0);
@@ -263,7 +269,7 @@
     const rack = App.P.rack;
     const assign = (type,index,name) => ({type,index,name,key:type+index});
     const tracks = App.P.tracks.flatMap((t,i) => mode === "tracks" || rack.strips[i].bus < 0 ?
-      [assign("track",i,"TRK "+trackName(i))] : []);
+      [assign("track",i,"TRK "+App.pad2(i+1)+" · "+App.P.tracks[i].name)] : []); // also the file's name in the ZIP
     const buses = mode === "groups" ? rack.groups.flatMap((g,i) => rack.strips.some(t => t.bus===i)
       ? [assign("group",i,"GRP "+(i+1)+" · "+g.name)] : []) : [];
     return [...buses,...tracks,assign("returns",0,"FX RETURNS")];
@@ -312,8 +318,8 @@
         list.append(h("label",null,cb,h("span",{text:s.name})));
       });
       return [field("Render outputs",modePick),section("Stereo WAV · 24 bit",list),
-        h("p.dlg-tip",{text:mode==="tracks" ? "POST-INSERT, PRE-BUS TRACKS · SHARED DELAY AND REVERB ARE ON FX RETURNS"
-          : "POST-FADER BUSES, UNGROUPED TRACKS AND SHARED FX · ALL FILES START TOGETHER, PRE-MASTER"}),
+        h("p.dlg-tip",{text:mode==="tracks" ? "ALIGNED WAVS IN ONE ZIP · TRACKS AFTER INSERTS, BEFORE BUSES · FX ON RETURNS"
+          : "ALIGNED WAVS IN ONE ZIP · BUSES, UNGROUPED TRACKS AND SHARED FX, BEFORE MASTER"}),
         h("div.dlg-buttons",null,status,exportBtn)];
     });
   }

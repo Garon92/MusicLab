@@ -170,13 +170,15 @@
       if(type==="tempo")A.tempo=[...A.tempo.filter(m=>m.at!==step),{at:step,bpm:tempo.valueAsNumber,ramp:shape.value==="ramp"}].sort((a,b)=>a.at-b.at);
       else if(!setMeters([...A.meters.filter(m=>m.at<step),{at:step,sig:+signature.value}],bar,laterMeters(step)))return;
       dirty=true;render();
+      status.textContent=(type==="tempo"?+tempo.valueAsNumber.toFixed(2)+" BPM":App.SIGS[+signature.value].join("/"))+" from bar "+(bar+1)+" · Apply arrangement keeps it";
     }
     function delCue(type,sel){
       if(sel.selectedIndex<0)return;
-      const gone=+sel.value;
+      const gone=+sel.value,bar=C.position(D,gone).bar+1;
       if(type==="tempo")A.tempo=A.tempo.filter(e=>e.at!==gone);
       else{const head=A.meters.filter(m=>m.at<gone),last=head.at(-1);if(!setMeters(head,last?C.position(D,last.at).bar:-1,laterMeters(gone)))return;}
       dirty=true;render();
+      status.textContent=(type==="tempo"?"Tempo":"Meter")+" change at bar "+bar+" deleted · Apply arrangement keeps it";
     }
     function listCues(type,sel){
       const before=sel.value;
@@ -246,7 +248,7 @@
       requestAnimationFrame(()=>chart(cv,D,first,last,select,dragRange));
     }
     copies.oninput=render;
-    body.append(h("h2",{text:"Song arrangement"}),summary,cv,h("p.dlg-tip",{text:"BRIGHT = NOTES · DIM = AUDIO · AMBER = AUTOMATION, CUES, TEMPO AND METER"}),h("div.arr-tabs",{role:"group","aria-label":"Arrangement view"},...tabs),center,status,h("div.dlg-buttons",null,btn("Cancel","Discard pending arrangement edits",()=>node.close()),save));
+    body.append(h("h2",{text:"Song arrangement"}),summary,cv,h("p.dlg-tip",{text:"THE SONG FROM ITS PATTERNS · BRIGHT = NOTES · DIM = AUDIO · AMBER = CURVES, CUES, TEMPO"}),h("div.arr-tabs",{role:"group","aria-label":"Arrangement view"},...tabs),center,status,h("div.dlg-buttons",null,btn("Cancel","Discard pending arrangement edits",()=>node.close()),save));
     node.dirty=()=>dirty && "THE ARRANGEMENT EDITS · APPLY ARRANGEMENT KEEPS THEM";
     node.classList.add("arr-dialog","arr-full");node.append(body);render();node.showModal();
     resize=new ResizeObserver(()=>chart(cv,D,first,last,select,dragRange));resize.observe(cv);node.addEventListener("close",()=>resize.disconnect(),{once:true});

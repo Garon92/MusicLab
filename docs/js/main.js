@@ -553,7 +553,8 @@
         ["Reset to","Empty clips · default instruments, mixer and transport"],
         ["Recovery","Undo · File › Restore last reset"],
         ...(App.taping || App.recTo || App.take ? [["Tape / input","Recordings stop · last tape kept in this tab"]] : [])
-      ], actions:[{label:"Save a copy",id:"save"},{label:"Reset project",id:"reset",primary:true}]
+      ], actions:[{label:"Save a copy",id:"save",tip:"Save this project to a file and reset nothing"},
+        {label:"Reset project",id:"reset",primary:true,tip:"Replace this project with a blank one · Undo or File › Restore last reset brings it back"}]
     });
     if (response === "save") return saveProject();
     if (response !== "reset") return;
@@ -573,7 +574,7 @@
     const choice = await App.Workspace.decide({title:"Restore last reset?",rows:[
       ["Restore",prev.name],["Contents",projectStats(prev)],["Replaces",App.P.name],
       ["Recovery","Undo returns to the current project"]
-    ],actions:[{id:"restore",label:"Restore project",primary:true}]});
+    ],actions:[{id:"restore",label:"Restore project",primary:true,tip:"Bring back the project from before the last reset · Undo returns to this one"}]});
     if (choice !== "restore") return;
     const request = ++fileRequest;
     await finishRecordings();
@@ -627,7 +628,8 @@
       if (summary) rows.push(["MIDI mapping",summary]);
       rows.push(["Replaces",App.P.name+" · Undo available"]);
       const choice = await App.Workspace.decide({title:isMidi?"Import MIDI?":"Open project?",rows,
-        actions:[{id:"open",label:isMidi?"Import MIDI":"Open project",primary:true}]});
+        actions:[{id:"open",label:isMidi?"Import MIDI":"Open project",primary:true,
+          tip:(isMidi?"Replace this project with one built from the MIDI file":"Replace this project with the one in the file")+" · Undo brings this one back"}]});
       if (!current() || choice !== "open") return;
       const samplesStored = isMidi || await importSamples(project,entries);
       if (!current()) return;

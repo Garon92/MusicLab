@@ -122,7 +122,8 @@
   // (kids.css shows it on this query). The band plays on under it, out of reach, and is there as it was.
   const TURN="(orientation: portrait), (max-width: 599px), (max-height: 319px)";
   let turn=null,turnQuery=null;
-  function turned(){const covered=!!turnQuery?.matches;if(host)host.inert=covered;const room=document.getElementById("kids-sound");if(room)room.inert=covered;}
+  // A hold begun before the turn ends with it: nothing changes out of sight under the picture.
+  function turned(){const covered=!!turnQuery?.matches;if(host)host.inert=covered;const room=document.getElementById("kids-sound");if(room)room.inert=covered;if(covered)stops();}
   // The song strip keeps every place as wide and as tall as a key: as many places as fit stand on it, in more rows while
   // the six rows of the board stay a key tall above it, and a longer song turns in pages with the arrows at its ends.
   // A place just put in or moved brings its page; nothing on the strip scrolls.
@@ -383,17 +384,40 @@
     const el=element("span","kv-hold",b);
     el.innerHTML=svg('<circle cx="20" cy="20" r="16" pathLength="100"/>');return el;
   }
+  // The click that ends one finger's press goes nowhere: a hold has acted while the finger was still down, and what it
+  // opened may stand under the finger (the wardrobe's costume, the next song's Smazat, a button of the console), or a
+  // tap only closed a menu. The watch ends with that click, or soon after the finger lifts if none comes. The browser's
+  // click is the finger's whatever pointer it names (WebKit names the mouse after a touch); one this page sends
+  // (kids-touch.js) is the finger's when it carries its pointer; a key's click (detail 0) never is.
+  function eatRelease(id,after){
+    let lifted=false,timer=0;
+    const opts={capture:true},
+      end=()=>{
+        clearTimeout(timer);removeEventListener("click",eat,opts);removeEventListener("pointerup",lift,opts);removeEventListener("pointercancel",lift,opts);
+        removeEventListener("pointerdown",next,opts);removeEventListener("blur",end);after?.();
+      },
+      eat=e=>{if(!e.detail || !e.isTrusted && e.pointerId!==id)return;e.preventDefault();e.stopImmediatePropagation();end();},
+      lift=e=>{if(e.pointerId!==id || lifted)return;lifted=true;timer=setTimeout(end,400);},
+      next=()=>{if(lifted)end();};
+    addEventListener("click",eat,opts);addEventListener("pointerup",lift,opts);addEventListener("pointercancel",lift,opts);
+    addEventListener("pointerdown",next,opts);addEventListener("blur",end);
+  }
   function hold(b,ms,short,long){
-    let timer,active=false,done=false,lastInput="",origin=null;
+    let timer,active=false,done=false,lastInput="",origin=null,pointer=0;
     ring(b);
     function cancel(){
       clearTimeout(timer);active=false;origin=null;b.classList.remove("holding");lockJobs.delete(cancel);
     }
     function start(type,e){
       if(active || b.disabled)return;
-      done=false;lastInput=type;active=true;origin=type==="pointer"?[e.clientX,e.clientY]:null;lockJobs.add(cancel);
+      done=false;lastInput=type;active=true;origin=type==="pointer"?[e.clientX,e.clientY]:null;pointer=e.pointerId;lockJobs.add(cancel);
       b.style.setProperty("--hold-time",ms+"ms");b.classList.add("holding");
-      timer=setTimeout(()=>{if(active){done=true;cancel();long();}},ms);
+      timer=setTimeout(()=>{
+        if(!active)return;
+        done=true;cancel();
+        if(lastInput==="pointer")eatRelease(pointer,()=>{done=false;});
+        long();
+      },ms);
     }
     b.addEventListener("pointerdown",e=>{if(e.button!==0)return;start("pointer",e);try{b.setPointerCapture(e.pointerId);}catch{}});
     b.addEventListener("pointermove",e=>{if(!active||!origin)return;const r=b.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom||Math.hypot(e.clientX-origin[0],e.clientY-origin[1])>28){done=true;cancel();}});
@@ -741,9 +765,14 @@
     const cv=element("canvas","",face);cv.dataset.kidScreen=type;cv.setAttribute("aria-hidden","true");
     return monitor;
   }
+  // A tap outside an open menu only closes it: it puts no note on the beat it lands on and presses nothing under it.
+  // Another menu's button opens that menu at once.
   function dismissTools(e){
     const open=deck?.querySelector(".kv-header-menu[open]");
-    if(open&&!open.contains(e.target))open.open=false;
+    if(!open || open.contains(e.target))return;
+    open.open=false;
+    if(e.target.closest?.(".kv-header-menu>summary"))return;
+    e.stopImmediatePropagation();eatRelease(e.pointerId);
   }
   function headerMenu(parent,key,name,cls){
     const details=element("details","kv-header-menu "+cls,parent);details.name="kids-header";

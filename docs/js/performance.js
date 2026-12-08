@@ -185,7 +185,9 @@
         if(was && !capture)said.textContent="TAKE RECORDED · "+S.take.steps+" STEPS · TRANSPORT › PERFORMANCE TAKE PLAYS IT · VIEW › EDIT RECORDED TAKE CHANGES IT";
       });
       const said=h("output",{role:"status"});
-      const halt=btn("Stop all","Stop the transport and end this launcher session · PLAY is the pattern or the song again",()=>{if(App.Seq.playing)App.playToggle();sync();});
+      const halt=btn("Stop all","Stop the transport and end this launcher session · PLAY is the pattern or the song again",()=>{
+        if(App.Seq.playing)App.playToggle();sync();said.textContent="ALL TRACKS STOPPED · PLAY IS THE PATTERN OR THE SONG AGAIN";
+      });
       function sync() {
         const frame=App.Seq.frame();
         if(mode.value!==S.source)mode.value=S.source;
@@ -195,6 +197,7 @@
           const pressed=String(S.source==="live" && S.active[t]===p);
           if(b.getAttribute("aria-pressed")!==pressed)b.setAttribute("aria-pressed",pressed);
         }
+        if(App.UI.off(halt)===App.Seq.playing)App.UI.able(halt,App.Seq.playing,"NOTHING IS PLAYING · LAUNCH A CLIP FIRST");
         const label=capture?"Finish take":"Record take";
         if(rec.textContent!==label)rec.textContent=label;
         rec.classList.toggle("pf-record",!!capture);
@@ -212,10 +215,16 @@
       const status=h("output",{text:""});
       function draw(i=0) {
         list.replaceChildren(...draft.map((e,j)=>h("option",{value:j,text:"STEP "+String(e.at+1).padStart(4,"0")+"   "+App.pad2(e.t+1)+" "+P.tracks[e.t].name+"   "+(e.p<0?"STOP":"CLIP "+App.PATS[e.p]+"  +"+e.offset)})));
-        list.selectedIndex=Math.min(i,draft.length-1); read();
+        list.selectedIndex=Math.min(i,draft.length-1); read(); ready();
+      }
+      // What needs an event says so while there is none: an empty take would make PLAY play nothing.
+      function ready() {
+        const none="NO EVENT SELECTED · ADD ONE OR PICK ONE IN THE LIST";
+        App.UI.able(change,list.selectedIndex>=0,none);App.UI.able(drop,list.selectedIndex>=0,none);
+        App.UI.able(apply,draft.length>0,"THE TAKE HAS NO LAUNCH · ADD ONE ABOVE FIRST");
       }
       function read() {const e=draft[list.selectedIndex];if (e) {at.value=e.at+1;track.value=e.t;clip.value=e.p;offset.value=e.offset;}}
-      list.onchange=read;
+      list.onchange=()=>{read();ready();};
       function put(replace) {
         if (!at.reportValidity()||!offset.reportValidity()) return;
         const e={at:at.valueAsNumber-1,t:+track.value,p:+clip.value,offset:offset.valueAsNumber};
@@ -225,15 +234,16 @@
         draft.push(e);draft.sort((a,b)=>a.at-b.at||a.t-b.t);
         steps.value=Math.max(+steps.value,e.at+1);draw(draft.indexOf(e));status.textContent="Edited";
       }
-      const apply=btn("Apply take","Save edited performance as the transport arrangement",()=>{
+      const apply=btn("Apply take","Make this take what PLAY plays · TAKE in the song row goes back to the patterns",()=>{
         if (!steps.reportValidity()) return;
         if (draft.some(e=>e.at>=+steps.value)) {status.textContent="Move or remove events past the end first";return;}
         if (App.Seq.playing) App.Seq.stop();
         S.take={steps:+steps.value,origin:S.take.origin,events:normalize(draft,+steps.value)};S.source="take";App.commit();App.Top.sync();App.Mx.sync();mode.value="take";status.textContent="Saved · PLAY now plays this take · TAKE in the song row goes back to patterns";
       },"confirm-action");
+      const change=btn("Update","Replace selected event",()=>put(true));
+      const drop=btn("Remove","Remove selected event",()=>{const i=list.selectedIndex;if(i>=0){draft.splice(i,1);draw(i);status.textContent="Edited";}});
       stage.append(list,h("div.pf-line",null,field("At step",at),field("Track",track),field("Launch",clip),field("Offset",offset)),
-        h("div.pf-line",null,btn("Add","Insert a launch or stop",()=>put(false)),btn("Update","Replace selected event",()=>put(true)),
-          btn("Remove","Remove selected event",()=>{const i=list.selectedIndex;if(i>=0){draft.splice(i,1);draw(i);status.textContent="Edited";}})),
+        h("div.pf-line",null,btn("Add","Insert a launch or stop",()=>put(false)),change,drop),
         h("div.pf-line",null,field("Take length · steps",steps),apply,status));draw();update=()=>{};
       node.dirty=()=>tab==="take" && JSON.stringify(normalize(draft,+steps.value||1))!==JSON.stringify(S.take.events) && "THE EDITED TAKE · APPLY TAKE KEEPS IT";
     }

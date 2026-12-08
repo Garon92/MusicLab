@@ -90,7 +90,7 @@
     node.classList.add("tool-dialog","prod-dialog");
     const counts=P.tracks.map((_,t)=>records.filter(r=>r.ti===t && r.b && r.P===P).length);
     const initial=counts[P.sel.t] ? P.sel.t : records.filter(r=>r.P===P && r.b).at(-1)?.ti ?? P.sel.t;
-    const track=select("Played track",P.tracks.map((t,i)=>[i,(i+1)+" · "+t.name+" ("+counts[i]+")"]),initial);
+    const track=select("Played track",P.tracks.map((t,i)=>[i,App.pad2(i+1)+" "+t.name+" ("+counts[i]+")"]),initial);
     const range=select("Capture range",[["phrase","Last phrase"],...[1,2,4,8,16].map(n=>[n,"Last "+n+" bar"+(n===1?"":"s")])],"phrase");
     const align=select("Clip alignment",[["bar","Keep played bar position"],["first","Start on first note"]],"bar");
     const target=select("Capture destination",[],""),summary=h("output.prod-summary"),graphic=h("canvas.prod-preview",{"aria-label":"Captured notes preview",role:"img"});
