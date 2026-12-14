@@ -33,13 +33,33 @@
   const artwork=m=>m==="notes"?App.KidsView.icon("notes"):marks[m]?svg(marks[m]):App.KidsPictures.effect(m);
   const face=(mark,label)=>artwork(mark)+'<span class="ks-key-name">'+label+'</span>';
   const key=(action,label,mark,extra="")=>'<button type="button" class="kv-button ks-key" data-sound="'+action+'" aria-label="'+label+'" '+extra+'>'+face(mark,label)+'</button>';
-  // Only the paper horizon stretches. The little scene sits on its lower edge
-  // and keeps its proportions on both the tall desk pad and the wider stage.
+  // The axis guides and the draggable token sit above the scenery.
   const backdrops={
-    echo:'<path d="M0 82 13 69l9 8 14-17 15 18 15-12 11 8 8-14 15 11v29H0Z" fill="#b4cfc0"/><path d="M0 89q16-5 35 0t35 0 30-1v12H0Z" fill="#90b6aa"/>',
-    colour:'<path d="M0 83q10-9 21-3t22-2l12 3 10-8 11 7 8-9 16 8v21H0Z" fill="#ecc4a1"/><path d="M0 91q18-6 34-1t31-1l11-4 10 3 14-4v16H0Z" fill="#dcab8a"/>',
-    motion:'<path d="M0 79q12-11 26 0t28-1 24 0 22-2v24H0Z" fill="#c9bbd9"/><path d="M0 88q11-4 22 0t23 0 24 0 18-1 13 0v13H0Z" fill="#afa4c5"/>',
-    spin:'<path d="M0 84q25-8 50-2t50-3v21H0Z" fill="#efc3cf"/><path d="M0 91q20-4 40 0t35-1 25 0v10H0Z" fill="#d9a2b2"/>'
+    echo:`<circle cx="76" cy="24" r="11" fill="#ffdd86"/>
+      <path d="M4 23q0-5 6-5a8 8 0 0 1 16-1q8-1 8 6zm58 10q0-4 5-4a6 6 0 0 1 12 0q6-1 6 4z" fill="#fffdf1" opacity=".85"/>
+      <path d="M39 32q3-1 5 2 2-3 5-2m4-6q2-1 4 2 2-3 4-2" fill="none" stroke="#548785" stroke-width="1.2" stroke-linecap="round"/>
+      <path d="M0 65 15 51 24 59 42 36 61 61 77 44 100 69V100H0Z" fill="#86c3b9"/>
+      <path d="M32 49 42 36 52 49 44 46 41 50 38 46ZM69 53 77 44 86 54 78 51 75 54 74 51Z" fill="#fffcf0"/>
+      <path d="M0 57Q21 60 41 72Q64 54 100 60V100H0Z" fill="#67aa93"/>
+      <path d="M0 75Q24 65 49 77Q76 73 100 79V100H0Z" fill="#a2d497"/>
+      <path d="M12 69 17 58 22 69H20L24 75H10L14 69ZM26 71 30 63 34 71H32L36 77H24L28 71Z" fill="#427e70"/>`,
+    colour:`<circle cx="78" cy="24" r="15" fill="#ffebae"/><circle cx="78" cy="24" r="10" fill="#ffbf52"/>
+      <path d="M12 22q0-4 6-4a7 7 0 0 1 14 0q6-1 6 4ZM40 37q0-3 4-3a5 5 0 0 1 10 0q4 0 4 3Z" fill="#fff6e2"/>
+      <path d="M0 72Q14 44 37 63L56 52 65 66 78 50 89 59 95 43 100 48V100H0Z" fill="#efb482"/>
+      <path d="M0 76Q21 61 42 76L57 70 68 75 82 63 92 70 100 62V100H0Z" fill="#de8f69"/>
+      <path d="M0 89Q18 76 41 85T100 82V100H0Z" fill="#f3c077"/>`,
+    motion:`<path d="M12 20q10 2 12-10-1 15 10 14-10 1-12 11-2-12-10-15M64 37q7 0 8-8 1 9 8 8-7 1-8 9-1-8-8-9" fill="#fff8d3"/>
+      <g fill="#fff"><circle cx="42" cy="18" r="1.6"/><circle cx="87" cy="12" r="2"/><circle cx="53" cy="36" r="1.3"/><circle cx="14" cy="46" r="1.5"/></g>
+      <path d="M0 56Q12 43 26 56T54 55 78 56 100 54V100H0Z" fill="#c0afe5"/>
+      <path d="M0 68Q11 57 22 68T45 68 69 68 87 67 100 67V100H0Z" fill="#a291cf"/>
+      <path d="M0 79Q8 71 16 79T32 79 48 79 64 79 80 79 96 79L100 77V100H0Z" fill="#837bc2"/>`,
+    spin:`<path d="M0 10Q50 42 100 10" fill="none" stroke="#c3808e" stroke-width="1.2"/>
+      <path d="M3 12 13 17 5 25ZM55 26 65 25 61 36Z" fill="#ed8674"/>
+      <path d="M20 20 30 23 23 32ZM87 17 97 12 94 25Z" fill="#87c7b9"/>
+      <path d="M38 25 48 26 42 36ZM71 23 81 20 79 32Z" fill="#ffbf52"/>
+      <path d="M0 68Q22 48 51 67Q78 46 100 59V100H0Z" fill="#eab5d2"/>
+      <path d="M0 78Q25 64 50 76T100 71V100H0Z" fill="#bd92b7"/>
+      <path d="M0 87Q20 78 40 85T100 83V100H0Z" fill="#f1b1af"/>`
   };
   // Each pair of pictures sits at the two ends of its own axis.
   const guideMarks={

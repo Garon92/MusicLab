@@ -3,6 +3,7 @@
   "use strict";
   const { h, btn } = App.UI;
   const views = { mx: "CLIP MATRIX", ed: "EDIT", dv: "DEVICE", sg: "SIGNAL", fx: "MASTER" };
+  const switches = new Map();
   let focused = "";
   let dialog = null;
 
@@ -10,6 +11,8 @@
     if (id && !Object.hasOwn(views, id)) return;
     // On a phone (pocket.js) one panel always fills the screen: the full console is its first panel, the clip matrix.
     if (!id && App.Pocket?.on()) id = "mx";
+    const previous = focused;
+    const usingSwitch = document.activeElement?.matches(".view-toggle, #views button");
     focused = id;
     const app = document.getElementById("app");
     delete app.dataset.pocket;
@@ -18,13 +21,14 @@
     Object.keys(views).forEach(key => {
       const panel = document.getElementById(key);
       panel.hidden = !!id && key !== id;
-      const toggle = panel.querySelector(".view-toggle");
-      if (toggle) {
-        toggle.setAttribute("aria-label", key === id ? "Return to full console" : "Expand " + views[key]);
-        toggle.dataset.tip = (key === id ? "BACK TO THE FULL CONSOLE" : "EXPAND " + views[key] + " TO THE WHOLE SCREEN") + " · ESC = FULL CONSOLE";
-        toggle.textContent = key === id ? "FULL CONSOLE" : "";
-      }
+      const tab = switches.get(key);
+      tab.classList.toggle("on", key === id);
+      tab.setAttribute("aria-pressed", String(key === id));
     });
+    if (usingSwitch && !App.Pocket?.on()) {
+      const next = id ? switches.get(id) : document.getElementById(previous)?.querySelector(".view-toggle");
+      next?.focus({ preventScroll: true });
+    }
     requestAnimationFrame(() => { App.Mx.draw(); App.Ed.draw(); App.Dv.paint(); App.Sg.resize(); });
     App.Pocket?.focused(id);
   }
@@ -49,9 +53,8 @@
   function addToggle(id) {
     const header = document.querySelector("#" + id + " > .hd");
     if (!header || header.querySelector(".view-toggle")) return;
-    const active = id === focused, label = active ? "Return to full console" : "Expand " + views[id];
-    const button = btn(active ? "FULL CONSOLE" : "", (active ? "BACK TO THE FULL CONSOLE" : "EXPAND " + views[id] + " TO THE WHOLE SCREEN") + " · ESC = FULL CONSOLE", () => focus(focused === id ? "" : id), "view-toggle");
-    button.setAttribute("aria-label", label);
+    const button = btn("", "EXPAND " + views[id] + " TO THE WHOLE SCREEN · ESC = FULL CONSOLE", () => focus(id), "view-toggle");
+    button.setAttribute("aria-label", "Expand " + views[id]);
     header.append(button);
   }
 
@@ -269,7 +272,17 @@
   }
 
   function init() {
-    for (const id of Object.keys(views)) {
+    const back = btn("FULL CONSOLE", "SHOW ALL FIVE PANELS · ESC", () => focus());
+    back.setAttribute("aria-label", "Return to full console");
+    const nav = h("nav", { id: "views", "aria-label": "Workspace panels" }, back);
+    document.getElementById("top").after(nav);
+    for (const [id, name] of Object.entries(views)) {
+      const tab = btn(name, "SWITCH TO " + name + " · ESC = FULL CONSOLE", () => focus(id));
+      tab.setAttribute("aria-controls", id);
+      tab.setAttribute("aria-label", "Show " + name);
+      tab.setAttribute("aria-pressed", "false");
+      switches.set(id, tab);
+      nav.append(tab);
       addToggle(id);
       new MutationObserver(() => addToggle(id)).observe(document.getElementById(id), {childList:true});
     }

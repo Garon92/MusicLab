@@ -12,14 +12,15 @@
     grid-template-columns: minmax(0, 1fr) minmax(296px, 26%); /* 296: the signal header's seven controls keep their text inside their frames */
     grid-template-rows: 34px clamp(215px, 32vh, 246px) minmax(0, 1fr) clamp(118px, 19vh, 155px) 24px;
   }
-  #app[data-focus] { grid-template-rows: 34px minmax(0, 1fr) 24px; }
+  #app[data-focus] { grid-template-rows: 34px auto minmax(0, 1fr) 24px; }
   #app[data-focus] > section > .hd { min-height: 32px; } #app[data-focus=sg] #sg > .hd { min-height: 31px; }
 
   #top .tc { gap: 3px; padding-inline: 5px; }
   /* With a take, a running tape or a sampler recording in the bar, the output keeps its number and gives up its bar. */
   #top.busy .om .l, #top.busy .omb, #top.busy .logo { display: none; } #top.busy .omv { min-width: 0; }
   #top .pm.in { flex: none; } #top .bt.samp { flex: none; margin-right: 4px; }
-  #top .logo { font-size: 12px; letter-spacing: .12em; }
+  #top .logo { font-size: 12px; letter-spacing: .09em; }
+  @media (max-width: 1180px) { #top .logo::before { display:none; } }
   #top .nm { min-width: 48px; max-width: 74px; flex-shrink: 1; }
   #top .pos { min-width: 78px; font-size: clamp(13px, 1.15vw, 16px); letter-spacing: 0; }
   #top .pm.in {
@@ -34,7 +35,7 @@
   #top .omv { min-width: 29px; font-size: 9px; }
   #top .tc.grp > .bt + .bt { margin-left: -2px; }
 
-  .hd { flex-basis: 25px; gap: 5px; padding-inline: 4px; }
+  .hd { flex-basis: clamp(25px, 3.65vh, 32px); gap: 5px; padding-inline: 6px; }
   .bt { min-width: 20px; height: 21px; padding-inline: 4px; letter-spacing: .025em; }
   .hd .tg, .md-t, .pm .l { font-size: 9px; letter-spacing: .025em; }
   .hd .view-toggle { min-width: 22px; }
@@ -79,7 +80,7 @@
   html:not(.pocket) #app[data-focus=dv] :is(.md-t, .md-t .bt, .md-cell .bt, .md-g .pm .l, .pd i, .pd u) { font-size: clamp(10px, .885vw, 13px); } /* 1 : 1.3 */
   html:not(.pocket) #app[data-focus=dv] :is(.md-t, .md-cell) .bt { height: 20px; }
 
-  #app:not([data-focus]) #sg { grid-template-rows: 24px minmax(0, 1fr) 22px minmax(0, 1.3fr) minmax(0, 1fr) clamp(96px, 17vh, 128px); }
+  #app:not([data-focus]) #sg { grid-template-rows: clamp(24px, 3.65vh - 1px, 31px) minmax(0, 1fr) 22px minmax(0, 1.3fr) minmax(0, 1fr) clamp(96px, 17vh, 128px); }
   #sg .hd { gap: 2px; padding-inline: 3px; }
   #sg .hd .bt { padding-inline: 2px; min-width: 19px; }
   #sg .ov, #sg .pt .ph, #sg .pt .pc { font-size: 9px; }

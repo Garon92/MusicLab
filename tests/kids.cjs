@@ -37,6 +37,40 @@ async function checkPanel(page, label, controlScope="") {
   assert.deepEqual(issues,[],label+" "+page.viewportSize().width+"×"+page.viewportSize().height+" "+issues.join(", "));
 }
 
+async function checkBeatPreview(page,key,cell) {
+  const pads=key("pad"),suggested=page.locator(".kv-suggested-beat");
+  const aim=()=>page.evaluate(()=>{
+    const board=document.querySelector(".kv-board");
+    const row=board.querySelector(".kv-row-pad.kv-aim"),beat=board.querySelector(".kv-beats i.kv-aim"),note=board.querySelector(".kv-cell.kv-aim");
+    if(!note || !row || !beat)return [];
+    return [+row.dataset.row,+beat.textContent,+note.dataset.row,+note.dataset.col,board.querySelectorAll(".kv-aim").length];
+  });
+  await pads.nth(0).tap();await pads.nth(1).tap();
+  assert.equal(await suggested.count(),1,"trying a second sound takes the first suggestion away");
+  assert.equal(await suggested.getAttribute("data-row"),"1");
+  await cell(2,4).hover();
+  assert.deepEqual(await aim(),[2,5,2,4,3],"the picture and beat number follow the pointer");
+  assert.ok(await cell(2,4).locator(".kv-note-image").isVisible(),"the empty beat previews its sound");
+  assert.equal(await suggested.count(),0,"the pointer takes over from the suggestion");
+  await pads.first().focus();
+  await page.keyboard.press("ArrowRight");await page.keyboard.press("ArrowDown");
+  assert.deepEqual(await aim(),[1,1,1,0,3],"the keyboard follows the same row and beat");
+  assert.equal(await page.locator(".kv-cell[aria-pressed=true]").count(),0);
+  await page.keyboard.press("Enter");
+  assert.equal(await cell(1,0).getAttribute("aria-pressed"),"true");
+  await cell(1,0).tap();
+  assert.equal(await cell(1,0).getAttribute("aria-pressed"),"false");
+  assert.equal(await page.locator(".kv-aim").count(),0,"a finger leaves no ghost note on the empty beat");
+  assert.equal(await page.locator(".kv-cell .kv-note-image:visible").count(),0);
+  const size=page.viewportSize();
+  await page.setViewportSize({width:824,height:384});
+  await key("more").tap();
+  await pads.first().press("ArrowRight");
+  assert.ok(await pads.first().evaluate(pad=>pad===document.activeElement),"the keyboard stays out of beats covered by a drawer");
+  await page.keyboard.press("Escape");
+  await page.setViewportSize(size);
+}
+
 async function checkDeskDrags(page) {
   const row=page.locator('.kv-row-pad[data-row="1"]');
   const note=(r,c)=>page.locator('.kv-cell[data-row="'+r+'"][data-col="'+c+'"]');
@@ -719,6 +753,7 @@ module.exports = async function kidsUI(reference) {
     await page.keyboard.press("Control+z");await cell(2,1).tap();
     assert.ok(await key("redo").isDisabled(),"a new edit replaces the abandoned music branch");
     await key("undo").tap();
+    await checkBeatPreview(page,key,cell);
     await key("lock").tap();assert.ok(await page.evaluate(()=>App.Kids.active));
     for(const [width,height] of sizes){
       await page.setViewportSize({width,height});await checkPanel(page,"Band");await checkReadable(page);await checkReadableViews(page,key);

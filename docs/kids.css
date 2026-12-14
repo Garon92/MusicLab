@@ -10,13 +10,14 @@ html.face-kids body:has(>#kids-root[hidden])::before{content:"";position:fixed;l
 html.face-kids.unloaded body:has(>#kids-root[hidden])::before,html.unloaded #kids-root:not([hidden]) #kids-band:empty::before{
   content:"Kapela se nenačetla celá. Zkontroluj internet a otevři ji znovu.";position:fixed;left:50%;top:50%;width:min(80vw,34em);height:auto;margin:0;
   transform:translate(-50%,-50%);border-radius:0;background:none;box-shadow:none;opacity:1;animation:none;
-  color:#273a40;font:600 clamp(17px,2.6vh,24px)/1.35 system-ui,sans-serif;letter-spacing:normal;text-transform:none;text-align:center}
+  color:#273a40;font:600 clamp(17px,2.6vh,24px)/1.35 "Nunito",system-ui,sans-serif;letter-spacing:normal;text-transform:none;text-align:center}
 .kids-surface {
-  --kid-ink:#273a40;--kid-white:#fff6df;--kid-shell:#f5e2bb;--kid-selected:#245644;--kid-focus:#8a4c17;--part:#acd28c;--amplitude:0;
+  --kid-ink:#23394c;--kid-white:#fffdf6;--kid-shell:#fff5da;--kid-selected:#125a4a;--kid-focus:#853b12;--part:#acd28c;--amplitude:0;
   --kv-rim:clamp(2px,.15vw,3px);--kv-key:clamp(64px,7.3vh,88px);--kv-gap:clamp(7px,.9vh,12px);--kv-pad:clamp(11px,1.7vh,21px);
   position:fixed;inset:0;z-index:10;display:grid;grid-template:minmax(0,1fr) / minmax(0,1fr);place-items:center;overflow:hidden;
-  color:var(--kid-ink);font:600 14px/1 system-ui,sans-serif;letter-spacing:normal;text-transform:none;
-  background:radial-gradient(ellipse at 42% 10%,#fff1d5,transparent 68%),repeating-linear-gradient(94deg,#e9cea1 0 2px,#ead3ae 3px 44px);
+  color:var(--kid-ink);font:700 14px/1 "Nunito",system-ui,sans-serif;letter-spacing:normal;text-transform:none;
+  background:radial-gradient(circle,#44678e26 1.2px,transparent 1.5px) 0 0/18px 18px,
+    radial-gradient(ellipse at 48% 12%,#fdf2d9,#e1b688);
   touch-action:manipulation;touch-action:pan-x pan-y;-webkit-tap-highlight-color:transparent; /* swipes pan, a pinch never zooms */
 }
 #kids-root:not([hidden]){position:fixed;inset:0}
@@ -25,8 +26,8 @@ html.face-kids.unloaded body:has(>#kids-root[hidden])::before,html.unloaded #kid
 .kv-shell{
   position:relative;isolation:isolate;min-width:0;min-height:0;width:min(calc(100% - 1.2vw),1850px,194vh);height:min(calc(100% - 4.6vh),1030px,72vw);
   display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:clamp(9px,1.6vh,20px);padding:var(--kv-pad);
-  background:linear-gradient(125deg,#f8e9c9,#efdbb1);border:var(--kv-rim) solid var(--kid-ink);border-radius:clamp(22px,3.5vh,42px);
-  box-shadow:inset 0 3px #fff3da,0 4px 0 #b28d68,0 8px 0 #3c4745,0 15px 22px #6f583324;
+  background:linear-gradient(160deg,#fffaf0,#fff2d6 70%);border:var(--kv-rim) solid var(--kid-ink);border-radius:clamp(22px,3.5vh,42px);
+  box-shadow:inset 0 3px white,0 4px #d6a467,0 7px var(--kid-ink),0 12px 20px #77552d33;
 }
 .kv-header,.kv-transport,.kv-output,.kv-utilities,.kv-bottom,.kv-patterns,.kv-clip-tools,.kv-song-strip,.kv-sheet-head,.kv-chain-tray{display:flex;align-items:center;min-width:0}
 .kv-header,.kv-bottom{gap:clamp(9px,1.1vw,21px)}
@@ -35,7 +36,7 @@ html.face-kids.unloaded body:has(>#kids-root[hidden])::before,html.unloaded #kid
 .kv-button{
   position:relative;flex:0 0 auto;display:grid;place-items:center;min-width:64px;min-height:64px;width:var(--kv-key);height:var(--kv-key);padding:clamp(11px,1.7vh,20px);margin:0;
   border:var(--kv-rim) solid var(--kid-ink);border-radius:clamp(12px,1.65vh,20px);color:var(--kid-ink);background:var(--kid-white);
-  box-shadow:inset 0 2px #fff7e650,0 3px 0 #4c514c;appearance:none;cursor:pointer;line-height:1;user-select:none;-webkit-touch-callout:none;touch-action:manipulation;
+  box-shadow:inset 0 2px #ffffff90,0 3px 0 #36465a;appearance:none;cursor:pointer;line-height:1;user-select:none;-webkit-touch-callout:none;touch-action:manipulation;
 }
 .kv-button>svg{width:min(100%,41px);height:min(100%,41px)}
 .kids-surface .kv-button:focus-visible,.kids-surface .ks-pad:focus-visible{outline:3px dashed var(--kid-focus);outline-offset:-5px}
@@ -43,12 +44,12 @@ html.face-kids.unloaded body:has(>#kids-root[hidden])::before,html.unloaded #kid
    does not move, so a pointer at its edge never makes it flicker. A beat on the board has a hover of its own. */
 @media(hover:hover){.kv-button:not(:disabled):hover{filter:brightness(1.06)}.kv-button:not(:disabled,.kv-cell):hover:not(:active){filter:brightness(1.06) drop-shadow(0 1.5px 0 #4c514c)}}
 .kv-button:not(:disabled):active{transform:translateY(2px);box-shadow:0 1px var(--kid-ink)}
-.kv-button:disabled{cursor:default}.kv-button:disabled>svg{opacity:.34}.kv-button>svg,.kv-cell>*{pointer-events:none}
+.kv-button:disabled{cursor:default}.kv-button:disabled>svg{opacity:.58}.kv-button>svg,.kv-cell>*{pointer-events:none}
 .kv-play{width:calc(var(--kv-key)*1.14);padding:9px;border-radius:24px;background:#9dc7aa}
 .kv-play>svg{width:70%;height:70%}.kv-play[aria-pressed=true]{background:#f3b780}
-.kv-tempo{position:relative;width:clamp(96px,9.2vw,172px);height:var(--kv-key);min-height:64px;border:var(--kv-rim) solid var(--kid-ink);border-radius:40px;background:#f7e9cc;box-shadow:0 3px 0 #4c514c}
-.kv-tempo-track{position:absolute;inset:auto 15% 50%;height:3px;background:#58625e;display:flex;justify-content:space-between;align-items:center}
-.kv-tempo-track i{width:6px;height:6px;background:#58625e;border-radius:50%}
+.kv-tempo{position:relative;width:clamp(96px,9.2vw,172px);height:var(--kv-key);min-height:64px;border:var(--kv-rim) solid var(--kid-ink);border-radius:16px;background:#fffdf7;box-shadow:inset 0 2px #fff,0 3px #36465a}
+.kv-tempo-track{position:absolute;inset:auto 15% 50%;height:4px;background:#9cacae;display:flex;justify-content:space-between;align-items:center}
+.kv-tempo-track i{width:6px;height:6px;background:#3c5260;border-radius:50%}
 .kv-tempo-thumb{position:absolute;top:50%;left:calc(18% + var(--tempo,1)*21.33%);transform:translate(-50%,-50%);display:grid;place-items:center;width:32%;height:66%;background:#f1cd78;border:2px solid var(--kid-ink);border-radius:50%;transition:left 140ms}
 .kv-tempo-thumb svg{width:73%;height:73%}
 /* The slider's own steps lie under the drawn ones, from 18 % to 82 % of the key, in every browser: its track spans
@@ -57,11 +58,11 @@ html.face-kids.unloaded body:has(>#kids-root[hidden])::before,html.unloaded #kid
 .kv-tempo-input::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:0;height:0;border:0}
 .kv-tempo-input::-moz-range-thumb{width:0;height:0;border:0}
 .kv-tempo:has(.kv-tempo-input:focus-visible){outline:3px dashed var(--kid-focus);outline-offset:-5px}
-.kv-output{padding:clamp(4px,.65vh,8px);gap:5px;flex:1;align-self:stretch;min-width:100px;margin:0 0 3px;border-radius:clamp(12px,1.8vh,23px);background:#526566;border:var(--kv-rim) solid var(--kid-ink);box-shadow:inset 0 2px #99aba2,0 2px #676955}
+.kv-output{padding:clamp(4px,.65vh,8px);gap:5px;flex:1;align-self:stretch;min-width:100px;margin:0 0 3px;border-radius:clamp(12px,1.8vh,23px);background:#32475d;border:var(--kv-rim) solid var(--kid-ink);box-shadow:inset 0 2px #99aba2,0 2px #676955}
 .kv-monitor{min-width:0;align-self:stretch;flex:1;display:flex}.kv-monitor-wave{flex:1.6}
 .kv-glass{flex:1;position:relative;min-width:0;border-radius:10px;overflow:hidden;background:#243750;border:1px solid #263740}
 .kv-glass canvas{display:block;width:100%;height:100%;position:absolute;inset:0}
-.kv-save{background:#f6d17c}.kv-shelf{background:#b7bddf}
+.kv-save{background:#f6d17c}.kv-shelf{background:#c9b9fa}
 .kv-arm{background:#f1cfb2}.kv-arm[aria-pressed=true],.kv-mic.recording{background:#f0907f}
 .kv-mic.has-voice::after,.kv-mic.recording::after{position:absolute;content:"";right:10%;top:10%;width:9px;height:9px;border:1.5px solid var(--kid-ink);border-radius:50%;background:#6bb496}
 .kv-mic.recording::after{background:#de4e4b;box-shadow:0 0 0 calc(var(--mic-level,0)*7px) #e45a4f55}
@@ -87,7 +88,7 @@ html.face-kids.unloaded body:has(>#kids-root[hidden])::before,html.unloaded #kid
 .kv-musician[aria-pressed=true] .kv-source-lamp{background:#fff1b1;box-shadow:0 0 0 1.5px var(--kid-ink)}
 .kv-source-lamp{transform:scale(calc(1 + var(--amplitude,0)*.8))}
 .kv-board{--head-width:clamp(72px,6.6vw,128px);--lane-gap:clamp(4px,.4vw,8px);position:relative;min-width:0;min-height:0;display:grid;grid-template-rows:clamp(26px,3.8vh,42px) minmax(0,1fr);padding:clamp(3px,.35vw,7px);padding-top:0;
-  border:var(--kv-rim) solid #43555a;border-radius:clamp(15px,2.2vh,26px);background:#4a6064;box-shadow:inset 0 3px #829589,0 3px #857862}
+  border:var(--kv-rim) solid #203448;border-radius:clamp(15px,2.2vh,26px);background:#354e67;box-shadow:inset 0 2px #61778c,0 3px #203448}
 .kv-score-head,.kv-lane{min-height:0;display:grid;grid-template-columns:var(--head-width) minmax(0,1fr);gap:var(--lane-gap);align-items:stretch}
 .kv-score{min-height:0;display:grid;grid-template-rows:repeat(6,minmax(0,1fr));gap:clamp(2px,.45vh,7px)}
 .kv-beats,.kv-step-keys{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));min-height:0}
@@ -99,31 +100,32 @@ html.face-kids.unloaded body:has(>#kids-root[hidden])::before,html.unloaded #kid
 .kv-row-pad[aria-current=true] .kv-pad-lamp{background:#fff4bb;box-shadow:0 0 0 2px var(--kid-selected)}
 .kv-row-pad.hit{animation:kv-hit .19s ease-out}
 @keyframes kv-hit{0%{filter:brightness(1.23);transform:translateY(2px)}}
-.kv-step-keys{border-radius:10px;overflow:hidden;background:color-mix(in srgb,var(--row-ink) 33%,#f8f0da);box-shadow:inset 0 -2px 0 #394b4822}
-.kv-cell{width:100%;height:100%;min-width:64px;min-height:64px;padding:2px;border:none;background:transparent;box-shadow:inset -1px 0 #58666124;border-radius:0;contain:size layout}
-.kv-cell[data-col="0"],.kv-cell[data-col="4"]{background:#fffcef3d}
-.kv-cell[data-col="3"]{box-shadow:inset -2px 0 #50645e66}
+.kv-step-keys{border-radius:10px;overflow:hidden;--paper:color-mix(in srgb,var(--row-ink) 38%,white)}
+.kv-cell{width:100%;height:100%;min-width:64px;min-height:64px;padding:2px;border:none;background:var(--paper);border-radius:clamp(6px,1.3vh,14px);
+  box-shadow:inset 0 2px #ffffff80,inset 0 -3px #192e431f,inset 1px 0 #354e67,inset -1px 0 #354e67;contain:size layout}
+.kv-cell:nth-child(odd){background:color-mix(in srgb,var(--paper) 64%,#fff)}
+.kv-cell[data-col="3"]{box-shadow:inset 0 2px #ffffff80,inset 0 -3px #192e431f,inset 1px 0 #354e67,inset -3px 0 #354e67}
 .kv-cell:focus-visible{outline-offset:-4px;z-index:1}
 /* A socket is a square in the middle of its cell: --cell is the shorter side of a cell's content, which every cell of the
    board shares, set by kids-view.js when the board changes size (a size query here would lay out each cell again on
    every pass of the board's layout, many times a frame). */
 .kv-socket{position:relative;display:grid;place-items:center;width:min(calc(var(--cell,60px)*.92),128px);height:min(calc(var(--cell,60px)*.92),128px);border-radius:25%}
-.kv-cell[aria-pressed=false] .kv-socket{width:min(calc(var(--cell,60px)*.64),53px);height:min(calc(var(--cell,60px)*.64),53px);border:1.5px dashed #566d652c;border-radius:26%;background:#fff9e41b}
+.kv-cell[aria-pressed=false] .kv-socket{width:min(calc(var(--cell,60px)*.64),53px);height:min(calc(var(--cell,60px)*.64),53px);border:0;border-radius:26%;background:transparent}
 .kv-idle-dot{width:clamp(7px,.56vw,11px);height:clamp(7px,.56vw,11px);border-radius:50%;background:#71897948}
 .kv-cell[data-col="0"] .kv-idle-dot,.kv-cell[data-col="4"] .kv-idle-dot{background:#68837472}
 .kv-note-image{position:absolute;inset:2%;display:none}
-.kv-cell[aria-pressed=true] .kv-socket{background:color-mix(in srgb,var(--row-ink) 80%,#fff5dc);border:2px solid #354a4a;box-shadow:0 2px #566964,inset 0 2px #ffffff77}
+.kv-cell[aria-pressed=true] .kv-socket{background:var(--row-ink);border:2px solid var(--kid-ink);box-shadow:0 2px #314859,inset 0 3px #ffffff77}
 .kv-cell[aria-pressed=true] .kv-note-image{display:block}.kv-cell[aria-pressed=true] .kv-idle-dot{visibility:hidden}
 .kv-cell[data-expression="1"] .kv-socket::after,.kv-cell[data-expression="2"] .kv-socket::after{content:"";position:absolute;right:4%;top:4%;width:16%;height:16%;border-radius:50%;background:#ebae44;border:1px solid #445054}
 .kv-cell[data-expression="2"] .kv-socket::after{border-radius:3px;width:25%;height:9%;top:8%;background:#5b888b}
 .kv-cell.beat{background:#ffd77c;box-shadow:inset 3px 0 #ba791f}.kv-cell.beat[aria-pressed=true] .kv-socket{background:#fff0b8;border-color:#815524;box-shadow:0 2px #926a34}
-@media(hover:hover){.kv-cell:hover{background:#fff6d5}.kv-cell:hover .kv-idle-dot{background:#a0ab88}}
-.kv-sources{grid-template-rows:clamp(20px,2.65vh,29px) repeat(4,minmax(0,1fr));background:#e8dcc3;box-shadow:none}
-.kv-sources:focus-within{background:#cfdec3}
-.kv-board:focus-within{background:#365a53}
-.kv-sources-title{align-self:center;text-align:center;font-size:clamp(12px,1.35vh,16px);font-weight:750;color:#3b514b}
+.kv-sources{grid-template-rows:clamp(20px,2.65vh,29px) repeat(4,minmax(0,1fr));background:#e2eceb;border-color:#42596a;box-shadow:inset 0 2px white,0 3px #536579}
+.kv-sources:focus-within{background:#c5eadd}
+.kv-board:focus-within{background:#274e60}
+.kv-sources-title{align-self:center;text-align:center;font-size:clamp(12px,1.35vh,16px);font-weight:750;color:var(--kid-ink)}
 .kv-sources-title:first-child{grid-column:span 2}
-.kv-musician{grid-template-rows:minmax(0,1fr) auto;padding:1px 1px 7px;background:#f2e8d3;border-color:#aa9f83;box-shadow:0 1px #958b75}
+.kv-musician{grid-template-rows:minmax(0,1fr) auto;padding:1px 1px 7px;background:var(--kid-white);border-color:#9caaa8;box-shadow:0 1px #73858a}
+.kv-musician.kv-holdable[aria-pressed=false]{background:color-mix(in srgb,var(--part) 20%,white)}
 .kv-musician[aria-pressed=true]{background:var(--part);border-color:var(--kid-selected);box-shadow:inset 0 -6px var(--kid-selected),0 1px var(--kid-selected);padding-bottom:9px}
 .kv-musician[aria-pressed=true] .kv-source-print i{background:#aec7ad}
 .kv-musician[aria-pressed=true] .kv-source-print i.used{background:#ffe699}
@@ -132,65 +134,71 @@ html.face-kids.unloaded body:has(>#kids-root[hidden])::before,html.unloaded #kid
   content:"";position:absolute;z-index:1;right:3px;top:3px;width:clamp(13px,1.7vh,20px);aspect-ratio:1;border-radius:50%;pointer-events:none;
   background:var(--kid-selected) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.2 6.7 11.3 12.5 4.8' fill='none' stroke='%23fff6df' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/100% no-repeat
 }
-.kv-source-title,.kv-pad-name{font:700 clamp(11px,1.5vh,16px)/1.05 system-ui,sans-serif;max-width:100%;text-align:center}
+.kv-source-title,.kv-pad-name{font:800 clamp(11px,1.5vh,16px)/1.05 "Nunito",system-ui,sans-serif;max-width:100%;text-align:center}
 .kv-source-print{bottom:3px;height:3px}
 .kv-source-lamp{bottom:3px;width:5px;height:5px}
 .kv-board-title{display:flex;align-items:center;justify-content:center;gap:4px;color:#fff6df}
 .kv-board-cover{flex:0 0 auto;width:clamp(22px,3.65vh,39px);height:82%;border-radius:6px;background:var(--part)}
-.kv-board-name{font:700 clamp(12px,1.5vh,17px)/1 system-ui,sans-serif;white-space:nowrap}
-.kv-beats i,.kv-beats i.major{display:grid;place-items:center;width:22px;height:20px;font:650 clamp(11px,1.35vh,15px)/1 system-ui,sans-serif;color:#f3eedb;background:transparent}
+.kv-board-name{font:800 clamp(12px,1.5vh,17px)/1 "Nunito",system-ui,sans-serif;white-space:nowrap}
+.kv-beats i,.kv-beats i.major{display:grid;place-items:center;width:22px;height:20px;font:750 clamp(11px,1.35vh,15px)/1 "Nunito",system-ui,sans-serif;color:#f3eedb;background:transparent}
 .kv-beats i.lit{height:20px;color:#372c20;background:#ffd77c;box-shadow:none}
 .kv-row-pad{grid-template-rows:minmax(0,1fr) auto;gap:0;padding:1px 2px 4px}
 .kv-pad-lamp{top:6px;bottom:auto;width:6px;height:6px}
-.kv-selected-row .kv-step-keys{background:color-mix(in srgb,var(--row-ink) 63%,#fbefd6)}
+.kv-selected-row .kv-step-keys{--paper:color-mix(in srgb,var(--row-ink) 70%,white)}
 .kv-row-pad[aria-current=true] .kv-pad-name{color:#fff9e9;background:var(--kid-selected);padding:2px 7px;border-radius:10px}
-.kv-idle-dot,.kv-cell[data-col="0"] .kv-idle-dot,.kv-cell[data-col="4"] .kv-idle-dot{position:relative;width:9px;height:2px;border-radius:1px;background:#70807570}
+.kv-idle-dot,.kv-cell[data-col="0"] .kv-idle-dot,.kv-cell[data-col="4"] .kv-idle-dot{position:relative;width:clamp(10px,1.45vh,16px);height:2px;border-radius:1px;background:#31485c61}
 .kv-idle-dot::after{content:"";position:absolute;inset:0;border-radius:inherit;background:inherit;transform:rotate(90deg)}
-.kv-cell:focus-visible[aria-pressed=false] .kv-note-image{display:block;opacity:.40}
-.kv-cell:focus-visible[aria-pressed=false] .kv-idle-dot{visibility:hidden}
+/* The pad, beat number and preview point at the same place. Keep the playing beat in amber. */
+.kv-beats i.major:not(.lit){background:#516e88;color:#fff}
+.kv-beats i.kv-aim:not(.lit){background:#bff6df;color:#163b39}
+.kv-row-pad.kv-aim{border-color:#bff6df;box-shadow:inset 0 0 0 2px #bff6df}
+.kv-cell.kv-aim:not(.beat){background:#fffdf0}
+.kv-cell.kv-aim[aria-pressed=false] .kv-socket{border:2px dashed #55756f;background:#fafff7}
+.kv-cell.kv-aim[aria-pressed=false] .kv-note-image{display:block;opacity:.65}
+.kv-cell.kv-aim[aria-pressed=false] .kv-idle-dot{visibility:hidden}
 #kids-band:not(.kv-stamping) .kv-suggested-beat[aria-pressed=false] .kv-socket{border:2px dashed #77897b;background:#fffae8a6}
 #kids-band:not(.kv-stamping) .kv-suggested-beat .kv-note-image{display:block;opacity:.32}
 #kids-band:not(.kv-stamping) .kv-suggested-beat .kv-idle-dot{visibility:hidden}
-#kids-band:not(.kv-stamping) .kv-suggested-beat .kv-socket::after{content:"+";position:absolute;top:-5px;right:-5px;width:16px;height:16px;display:grid;place-items:center;border:1px solid #708575;border-radius:50%;color:#415c4d;background:#fff5dc;font:700 14px/1 system-ui,sans-serif}
-@media(hover:hover){
-  .kv-cell:hover[aria-pressed=false] .kv-note-image{display:block;opacity:.40}
-  .kv-cell:hover[aria-pressed=false] .kv-idle-dot{visibility:hidden}
-  .kv-cell:hover[aria-pressed=true] .kv-socket::before{content:"−";position:absolute;top:-3px;left:-3px;z-index:1;width:16px;height:16px;display:grid;place-items:center;background:#704234;color:#fff6dc;border-radius:50%;font:700 14px/1 system-ui,sans-serif}
-}
+#kids-band:not(.kv-stamping) .kv-suggested-beat .kv-socket::after{content:"+";position:absolute;top:-5px;right:-5px;width:16px;height:16px;display:grid;place-items:center;border:1px solid #708575;border-radius:50%;color:#415c4d;background:#fff5dc;font:800 14px/1 "Nunito",system-ui,sans-serif}
+.kv-cell.kv-aim[aria-pressed=true] .kv-socket::before{content:"−";position:absolute;top:-3px;left:-3px;z-index:1;width:17px;height:17px;display:grid;place-items:center;background:#a33832;color:white;border-radius:50%;font:800 16px/1 "Nunito",system-ui,sans-serif}
 .kv-effects{min-width:0;min-height:0}
 
 /* Printed names stay with the objects they describe, including after a state change. */
-.kv-captioned{font:650 clamp(12px,1.18vw,16px)/1.08 system-ui,sans-serif;grid-template-rows:minmax(0,1fr) auto;gap:3px;padding:5px 6px}
+.kv-captioned{font:750 clamp(12px,1.18vw,16px)/1.08 "Nunito",system-ui,sans-serif;grid-template-rows:minmax(0,1fr) auto;gap:3px;padding:5px 6px}
 .kv-captioned>.kv-caption{display:block;position:relative;pointer-events:none;align-self:end;text-align:center;line-height:1.1}
 .kv-captioned>svg{min-height:0;width:clamp(22px,3.5vh,38px);height:100%;max-height:36px}
 .kv-shell .kv-header{gap:clamp(4px,.75vw,19px)}
 .kv-header .kv-captioned{gap:1px;padding:3px 4px 4px;font-size:clamp(12px,1.13vw,16px)}
 .kv-header .kv-captioned>svg{width:clamp(36px,5vh,55px);height:100%;max-height:55px}
 .kv-header .kv-captioned>.kv-caption{white-space:nowrap}
-.kv-header .kv-play{width:clamp(96px,8.1vw,128px);border-color:#2d614e;border-radius:19px 6px 6px 19px;background:#39765a;color:#fff9e6;box-shadow:0 3px #284e41}
-.kv-header .kv-play[aria-pressed=true]{color:#443925;background:#f4c284}
+.kv-header .kv-play{width:clamp(96px,8.1vw,128px);border-color:#114d45;border-radius:19px 6px 6px 19px;background:#138361;color:white;box-shadow:inset 0 3px #55b999,0 3px #114d45}
+.kv-header .kv-play[aria-pressed=true]{color:#452f21;background:#ffb36b;border-color:#824d29;box-shadow:inset 0 3px #ffcf95,0 3px #824d29}
 .kv-header .kv-play>.kv-caption{font-size:1.12em}
 .kv-header .kv-mic,.kv-header .kv-shelf{width:clamp(89px,7.8vw,125px)}
 .kv-play-menu{margin-left:calc(-1 * clamp(6px,.56vw,11px) + 2px)}
-.kv-play-scope{width:clamp(87px,7.8vw,124px);border-radius:6px 19px 19px 6px;background:#e6ead3;border-color:#718273;display:grid;place-items:center;padding:3px 4px 4px}
-.kv-scope-choice{pointer-events:none;width:100%;height:100%;display:grid;grid-template-rows:minmax(0,1fr) auto;gap:1px;place-items:center;font:650 clamp(12px,1.13vw,16px)/1.1 system-ui,sans-serif}
+.kv-play-scope{width:clamp(87px,7.8vw,124px);border-radius:6px 19px 19px 6px;background:#d2f3dd;border-color:#2b6050;display:grid;place-items:center;padding:3px 4px 4px}
+.kv-scope-choice{pointer-events:none;width:100%;height:100%;display:grid;grid-template-rows:minmax(0,1fr) auto;gap:1px;place-items:center;font:750 clamp(12px,1.13vw,16px)/1.1 "Nunito",system-ui,sans-serif}
 .kv-scope-choice svg{width:clamp(26px,3.7vh,39px);height:100%;max-height:36px}
 .kv-header .kv-mic{margin-left:clamp(1px,.55vw,9px)}
+.kv-header .kv-mic:not(.recording){background:#ffdfda}
+.kv-header .kv-mic>svg{color:#963f46}
+.kv-rhythm-tools:not([open]) .kv-rhythm-trigger{background:#ffdf8a}
+.kv-eraser-tools:not([open]) summary{background:#ffefe2}
 .kv-header .kv-lock{width:clamp(67px,6.3vw,90px)}
 .kv-history{display:flex;gap:3px;align-items:center;flex:0 0 auto}
-.kv-history .kv-button{width:clamp(64px,5.16vw,80px);background:#f9edcd}
+.kv-history .kv-button{width:clamp(64px,5.16vw,80px);background:var(--kid-white)}
 .kv-history [data-k=undo]{border-radius:14px 5px 5px 14px}
 .kv-history [data-k=redo]{border-radius:5px 14px 14px 5px}
 .kv-history [data-k=redo]>svg{transform:scaleX(-1)}
 .kv-history .kv-button:disabled .kv-caption{opacity:.56}
 .kv-sheet-arrange .kv-history{margin-left:auto}
 .kv-sheet-arrange .kv-slots{display:none}
-.kv-tempo-name{font:650 clamp(12px,1.05vw,15px)/1.1 system-ui,sans-serif;position:absolute;inset:auto 0 5px;text-align:center}
-.kv-tempo-thumb{top:36%;width:35%;height:60%;background:#fff0c9}.kv-tempo-thumb svg{width:94%;height:94%}.kv-tempo-track{bottom:64%}
+.kv-tempo-name{font:750 clamp(12px,1.05vw,15px)/1.1 "Nunito",system-ui,sans-serif;position:absolute;inset:auto 0 5px;text-align:center}
+.kv-tempo-thumb{top:36%;width:35%;height:60%;background:#ffdf89;box-shadow:0 2px #273a4044}.kv-tempo-thumb svg{width:94%;height:94%}.kv-tempo-track{bottom:64%}
 .kv-header .kv-output{max-height:var(--kv-key);border-width:1px;box-shadow:none}
 .kv-header .kv-monitor-bands{flex:1 0 77px}.kv-header .kv-monitor-wave{flex:1.6 0 64px}
-.kv-header .kv-lock{border-width:1px;background:#e7dec8;color:#4f5b56;box-shadow:0 2px #8d917e}
-.kv-lock-time{position:absolute;right:5px;top:5px;pointer-events:none;font:650 10px/1.1 system-ui,sans-serif}
+.kv-header .kv-lock{border-width:1px;background:#edece6;color:#415562;box-shadow:0 2px #7f918f}
+.kv-lock-time{position:absolute;right:5px;top:5px;pointer-events:none;font:750 10px/1.1 "Nunito",system-ui,sans-serif}
 /* The lock stands a little aside of the hold's length in the corner, so the two stay apart on the narrowest key. */
 .kv-button:has(>.kv-lock-time)>svg{translate:-3px 0}
 .kv-header-menu{position:relative;flex:0 0 auto}
@@ -207,15 +215,15 @@ html.face-kids.unloaded body:has(>#kids-root[hidden])::before,html.unloaded #kid
 .kv-rhythm-finish{background:#eea58e;border-color:#834538}
 .kv-rhythm-finish::after{content:"";position:absolute;top:5px;right:5px;width:8px;height:8px;border-radius:50%;background:#ad382b}
 .kv-board.kv-live-input .kv-board-title{border-radius:8px;background:#ffd9b9;color:#5c3028}
-.kv-live-input .kv-board-title::before{content:"↓";font:800 clamp(15px,1.8vh,20px)/1 system-ui,sans-serif}
-.kv-live-input .kv-board-title::after{content:"Ťukej sem";min-width:0;font:700 clamp(13px,1.3vh,16px)/.92 system-ui,sans-serif;text-align:left}
+.kv-live-input .kv-board-title::before{content:"↓";font:800 clamp(15px,1.8vh,20px)/1 "Nunito",system-ui,sans-serif}
+.kv-live-input .kv-board-title::after{content:"Ťukej sem";min-width:0;font:800 clamp(13px,1.3vh,16px)/.92 "Nunito",system-ui,sans-serif;text-align:left}
 .kv-live-input .kv-board-title>*{display:none}
 .kv-live-input .kv-row-pad{border-color:#9a4634;box-shadow:inset 0 0 0 2px #ffe0aa,0 2px #423b32}
 .kv-live-input .kv-row-pad .kv-pad-lamp{width:8px;height:8px;background:#b13e2e;box-shadow:0 0 0 1px #ffe6cc}
 .kv-menu-tray{position:absolute;top:calc(100% + 8px);left:0;display:grid;gap:6px;width:max-content;max-width:70vw;padding:8px;
   border:2px solid var(--kid-ink);border-radius:16px;background:#fff5df;box-shadow:0 4px 0 #49574f70}
 .kv-rhythm-tools .kv-menu-tray,.kv-eraser-tools .kv-menu-tray{left:50%;transform:translateX(-50%)}
-.kv-edit-scope{font:700 15px/1.25 system-ui,sans-serif;padding:3px 5px}
+.kv-edit-scope{font:800 15px/1.25 "Nunito",system-ui,sans-serif;padding:3px 5px}
 .kv-header .kv-menu-tray .kv-button{grid-template:1fr / 40px minmax(0,1fr);justify-items:start;align-items:center;gap:10px;
   width:100%;min-width:clamp(178px,15vw,220px);height:64px;padding:5px 12px 5px 7px;border-radius:11px;color:var(--kid-ink);background:#fcf1da}
 .kv-header .kv-menu-tray .kv-caption{align-self:center;text-align:left;white-space:normal;overflow-wrap:break-word;font-size:clamp(14px,1.04vw,16px);line-height:1.18}
@@ -234,22 +242,22 @@ html.face-kids.unloaded body:has(>#kids-root[hidden])::before,html.unloaded #kid
 .kv-header .kv-menu-tray [data-k=songAll]>svg{background:#abd7c7}
 .kv-header .kv-menu-tray .kv-menu-choice[aria-pressed=true]{background:#9fceb1;border-color:#315d4a}
 .kv-menu-choice[aria-pressed=true]::after{content:"";position:absolute;right:12px;top:calc(50% - 6px);width:7px;height:12px;border:solid #315d4a;border-width:0 3px 3px 0;transform:rotate(45deg)}
-.kv-foot-label,.kv-chain-name{font:700 clamp(12px,1.18vw,17px)/1.15 system-ui,sans-serif;letter-spacing:normal}
+.kv-foot-label,.kv-chain-name{font:800 clamp(12px,1.18vw,17px)/1.15 "Nunito",system-ui,sans-serif;letter-spacing:normal}
 .kv-foot-label{max-width:6.5ch;flex:none}
-.kv-pattern-letter{position:absolute;top:12%;left:8%;font:750 clamp(14px,1.5vw,24px)/1 system-ui,sans-serif}
-.kv-sheet-title{margin:0;font:710 clamp(18px,2.15vw,32px)/1.15 system-ui,sans-serif;letter-spacing:normal;text-transform:none}
+.kv-pattern-letter{position:absolute;top:12%;left:8%;font:750 clamp(14px,1.5vw,24px)/1 "Nunito",system-ui,sans-serif}
+.kv-sheet-title{margin:0;font:710 clamp(18px,2.15vw,32px)/1.15 "Nunito",system-ui,sans-serif;letter-spacing:normal;text-transform:none}
 .kv-sheet-head>.kv-dark{width:clamp(74px,7vw,105px)}
 .kv-sheet .kv-chain-actions .kv-captioned,.kv-sheet .kv-piece-bank .kv-play{width:clamp(95px,11vw,149px)}
 .kv-bottom{justify-content:space-between;align-items:stretch}
 .kv-patterns{gap:clamp(5px,.55vw,11px);flex:1.1;min-width:280px}
-.kv-pattern{flex:1;width:auto;border-radius:12px;background:color-mix(in srgb,var(--piece) 21%,#fff2d5)}
+.kv-pattern{flex:1;width:auto;border-radius:12px;background:color-mix(in srgb,var(--piece) 40%,white)}
 .kv-pattern>svg{width:45%;height:60%;position:absolute;top:11%}
 .kv-pattern[aria-pressed=true]{background:var(--piece);border-color:var(--kid-selected);box-shadow:inset 0 -4px var(--kid-selected),0 2px #455154}
 .kv-pattern.sounding{border-color:#856230}.kv-pattern-print{position:absolute;left:20%;right:20%;bottom:10%;height:19%;display:flex;align-items:flex-end;gap:2px;justify-content:center}
 .kv-pattern-print i{width:13%;max-width:9px;height:calc(2px + var(--count,0)*20%);border-radius:2px;background:var(--kid-ink);opacity:.68}
 .kv-clip-tools{margin-left:-2px;border-left:1px solid #75817360;padding-left:clamp(6px,.65vw,11px)}
 .kv-song-strip{flex:1.2;min-width:240px;border-left:1px solid #75817360;padding-left:clamp(10px,1.2vw,20px)}
-.kv-arrange{--preview-size:min(clamp(38px,6.5vh,60px),calc(var(--kv-key) - 16px));min-width:0;flex:1;display:flex;align-items:center;gap:4px;padding-right:6px;border:var(--kv-rim) solid var(--kid-ink);border-radius:13px;background:#ead8b6;box-shadow:0 3px #4c514c;cursor:pointer}
+.kv-arrange{--preview-size:min(clamp(38px,6.5vh,60px),calc(var(--kv-key) - 16px));min-width:0;flex:1;display:flex;align-items:center;gap:4px;padding-right:6px;border:var(--kv-rim) solid var(--kid-ink);border-radius:13px;background:#f5ebd4;box-shadow:inset 0 3px #eadabd,0 2px #52616b;cursor:pointer}
 .kv-arrange-open,.kv-chain-add{background:transparent;border:0;box-shadow:none;padding:3px}
 .kv-arrange-open{width:clamp(65px,6.3vw,98px);padding-inline:5px}
 .kv-sequence{display:flex;align-items:center;min-width:0;flex:1}
@@ -260,7 +268,7 @@ html.face-kids.unloaded body:has(>#kids-root[hidden])::before,html.unloaded #kid
 .kv-chain-print:empty{display:none}
 .kv-chain-print i{display:block;width:100%;aspect-ratio:1;border-radius:5px}
 .kv-chain-print i{display:grid;grid-template-columns:40% 60%;align-items:center;background:var(--piece);border:1px solid #807d69;container-type:inline-size}
-.kv-chain-print i>b{pointer-events:none;text-align:center;font:800 clamp(10px,36cqw,19px)/1 system-ui,sans-serif}
+.kv-chain-print i>b{pointer-events:none;text-align:center;font:800 clamp(10px,36cqw,19px)/1 "Nunito",system-ui,sans-serif}
 .kv-chain-print i>svg{width:100%;height:auto;padding-right:1px}
 .kv-chain-add{width:64px;height:var(--kv-key);color:#655c48}
 .kv-chain-add>svg{width:min(90%,var(--preview-size));height:auto;max-height:54px;aspect-ratio:1;border:2px dashed #897b5e;border-radius:7px;padding:7px;background:#f9edd3}
@@ -270,7 +278,7 @@ html.face-kids.unloaded body:has(>#kids-root[hidden])::before,html.unloaded #kid
 .kv-hold circle{stroke:#ffc456;stroke-width:3;stroke-dasharray:100 100;stroke-dashoffset:100;transform:rotate(-90deg);transform-origin:center;filter:drop-shadow(0 0 1px #26323c)}
 .kv-button.holding .kv-hold{visibility:visible}.kv-button.holding .kv-hold circle{animation:kv-fill var(--hold-time) linear forwards}
 @keyframes kv-fill{to{stroke-dashoffset:0}}
-.kv-flash{position:absolute;bottom:17%;left:50%;transform:translate(-50%,12px);display:flex;align-items:center;gap:9px;width:max-content;max-width:80%;padding:9px 14px;border:2px solid var(--kid-ink);border-radius:14px;background:#ffe08c;box-shadow:0 3px 0 var(--kid-ink);opacity:0;pointer-events:none;z-index:3;font:650 15px/1.15 system-ui,sans-serif}
+.kv-flash{position:absolute;bottom:17%;left:50%;transform:translate(-50%,12px);display:flex;align-items:center;gap:9px;width:max-content;max-width:80%;padding:9px 14px;border:2px solid var(--kid-ink);border-radius:14px;background:#ffe08c;box-shadow:0 3px 0 var(--kid-ink);opacity:0;pointer-events:none;z-index:3;font:750 15px/1.15 "Nunito",system-ui,sans-serif}
 .kv-flash>svg{width:24px;height:24px}
 .kv-flash.visible{animation:kv-flash 1s ease both}.kv-flash.bad{background:#fa927a}
 @keyframes kv-flash{0%{opacity:0;transform:translate(-50%,12px) scale(.85)}18%,78%{opacity:1;transform:translate(-50%,0)}100%{opacity:0;transform:translate(-50%,-8px)}}
@@ -293,7 +301,7 @@ html.face-kids.unloaded body:has(>#kids-root[hidden])::before,html.unloaded #kid
 .kv-costume[aria-pressed=true],.kv-piece[aria-pressed=true]{border-color:var(--kid-selected);box-shadow:inset 0 -5px var(--kid-selected),0 2px #4c514c}
 .kv-sheet-shelf .kv-sheet-body,.kv-sheet-replace .kv-sheet-body{align-items:stretch;justify-content:flex-start;gap:clamp(8px,1.5vh,18px)}
 .kv-song-actions{display:flex;align-items:center;gap:var(--kv-gap)}
-.kv-song-action{display:flex;align-items:center;justify-content:center;gap:8px;width:auto;height:64px;padding:6px 14px;font:700 clamp(14px,1.12vw,18px)/1.15 system-ui,sans-serif}
+.kv-song-action{display:flex;align-items:center;justify-content:center;gap:8px;width:auto;height:64px;padding:6px 14px;font:800 clamp(14px,1.12vw,18px)/1.15 "Nunito",system-ui,sans-serif}
 .kv-song-action>svg{flex:0 0 auto;width:30px;height:30px}
 .kv-restore-song{margin-left:auto;background:#c2e0cd}
 .kv-saved-count{display:inline-block;margin-inline-start:12px;font-size:13px;font-weight:600;color:#52625a;white-space:nowrap}
@@ -352,12 +360,15 @@ html.face-kids.unloaded body:has(>#kids-root[hidden])::before,html.unloaded #kid
 .ks-body{min-height:0;display:grid;grid-template-columns:minmax(0,3.4fr) minmax(155px,1fr);gap:clamp(12px,1.8vw,28px)}
 .ks-instrument {--ks-token:clamp(52px,7.8vh,88px);--ks-inset:calc(var(--ks-token)/2 + 3px);--ks-edge:3px;
   min-height:0;padding:clamp(8px,1vw,17px);background:#f8edd3;border:var(--kv-rim) solid #344452;border-radius:clamp(20px,3vh,40px);box-shadow:inset 0 4px #ffffff55,0 4px #647075}
-.ks-pad{position:relative;width:100%;height:100%;grid-area:pad;border:var(--ks-edge) solid #384c58;border-radius:clamp(12px,2vh,26px);overflow:hidden;touch-action:none;user-select:none;cursor:grab;isolation:isolate;background:#d0e6da;box-shadow:inset 0 4px #6b9d98}
+.ks-pad{position:relative;width:100%;height:100%;grid-area:pad;border:var(--ks-edge) solid #384c58;border-radius:clamp(12px,2vh,26px);overflow:hidden;touch-action:none;user-select:none;cursor:grab;isolation:isolate;background:#c6eee9;box-shadow:inset 0 4px #6b9d98}
 .ks-pad.held{cursor:grabbing}
 .ks-pad[data-room=colour]{background:#f8dbc0}.ks-pad[data-room=motion]{background:#e1d7ed}
 .ks-scene,.ks-scene>svg,.ks-trail>svg{position:absolute;inset:0;width:100%;height:100%;border-radius:inherit;pointer-events:none}
-.ks-scene>.kv-effect-picture{inset:auto 2% 4% auto;width:min(58%,38vh);height:auto;aspect-ratio:2;border-radius:0;opacity:.59}
+.ks-scene>.kv-effect-picture{inset:auto 2% 4% auto;width:min(58%,38vh);height:auto;aspect-ratio:2;border-radius:0;opacity:.88}
 .ks-trail{position:absolute;inset:var(--ks-inset);pointer-events:none}
+.ks-trail::before,.ks-trail::after{content:"";position:absolute;opacity:.68;z-index:-1}
+.ks-trail::before{left:var(--ks-x);inset-block:0;border-left:1.5px dashed #385965}
+.ks-trail::after{top:var(--ks-y);inset-inline:0;border-top:1.5px dashed #385965}
 .ks-puck{position:absolute;left:0;top:100%;width:var(--ks-token);aspect-ratio:1;transform:translate(-50%,-50%);border:3px solid #2a3b46;border-radius:50% 50% 43% 45%;background:#fff0cd;box-shadow:0 3px #384a5394,inset 2px 3px #fffcdf;display:grid;place-items:center}
 .ks-puck svg{width:94%;height:94%}
 .ks-pad.held .ks-puck{background:#ffad74;box-shadow:0 0 0 10px #fff5dc77,0 0 0 20px #fff5dc33}
@@ -374,16 +385,16 @@ html.face-kids.unloaded body:has(>#kids-root[hidden])::before,html.unloaded #kid
 /* On the score the child can touch the sound and its rhythm at the same time. */
 .ks-inline {min-width:0;min-height:0;height:100%;--room:#83d9cb}
 .ks-inline .ks-shell {width:100%;height:100%;min-height:0;padding:clamp(4px,.64vw,11px);gap:clamp(4px,.7vh,9px);
-  grid-template-rows:auto minmax(74px,1fr) auto;border-radius:19px;background:#fbedd0;
-  border:2px solid #62594a;box-shadow:0 3px #9e8566}
+  grid-template-rows:auto minmax(74px,1fr) auto;border-radius:19px;background:color-mix(in srgb,var(--room) 14%,#fffdf7);
+  border:2px solid #42596a;box-shadow:inset 0 2px white,0 3px #536579}
 .ks-inline .ks-modes {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;align-items:center;
   justify-items:stretch;padding:0 0 3px;background:none;border-radius:0;box-shadow:none}
 .ks-inline .ks-key {width:100%;height:clamp(64px,7vh,77px);min-width:64px;min-height:64px;padding:10px;
   border-width:2px;border-radius:14px}
 .ks-inline .ks-key[aria-pressed=true]{box-shadow:inset 0 -4px var(--kid-selected),0 1px #344551;transform:translateY(1px)}
-.ks-inline:focus-within .ks-shell{background:color-mix(in srgb,var(--room) 32%,#fff0cf)}
-.ks-inline .ks-key[data-mode][aria-pressed=false]{background:#f5ead1}
-.ks-inline .ks-key[data-mode][aria-pressed=false] svg{opacity:.74}
+.ks-inline:focus-within .ks-shell{background:color-mix(in srgb,var(--room) 30%,#fffdf7)}
+.ks-inline .ks-key[data-mode][aria-pressed=false]{background:var(--kid-white);border-color:#89999d;box-shadow:0 2px #73858a}
+.ks-inline .ks-key[data-mode][aria-pressed=false] svg{opacity:.9}
 .ks-inline .ks-instrument {--ks-token:clamp(44px,4.2vw,68px);--ks-edge:2px;height:100%;padding:0;border:0;border-radius:0;box-shadow:none;background:transparent}
 .ks-inline .ks-pad {border-width:2px;border-radius:14px;box-shadow:none}
 .ks-inline .ks-puck {border-width:2px}
@@ -412,7 +423,7 @@ html.face-kids.unloaded body:has(>#kids-root[hidden])::before,html.unloaded #kid
 /* The section name identifies the affected sound group. The landscape is the
    playable control; its two directions and the recorder sit beside it. */
 .ks-key{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:4px;
-  width:clamp(82px,8vw,144px);padding:4px 6px;color:#293b40;font:650 clamp(12px,1.35vh,16px)/1.08 system-ui,sans-serif}
+  width:clamp(82px,8vw,144px);padding:4px 6px;color:#293b40;font:750 clamp(12px,1.35vh,16px)/1.08 "Nunito",system-ui,sans-serif}
 /* A name that takes two lines takes the room from the picture, never from the frame. */
 .ks-key>svg{width:clamp(23px,3.8vh,42px);height:clamp(23px,3.8vh,42px);flex-shrink:1;min-height:18px}
 .ks-key-name{display:block;pointer-events:none;text-align:center}
@@ -426,8 +437,8 @@ html.face-kids.unloaded body:has(>#kids-root[hidden])::before,html.unloaded #kid
 .ks-heading{padding-inline:3px}
 .ks-heading .ks-family{width:clamp(32px,3vw,49px);height:clamp(29px,4.2vh,44px)}
 .ks-target{flex-wrap:wrap}
-.ks-target>span{font:600 clamp(11px,1.35vh,16px)/1.1 system-ui,sans-serif;color:#575444}
-.ks-target-name{font:750 clamp(14px,1.9vh,21px)/1 system-ui,sans-serif}
+.ks-target>span{font:600 clamp(11px,1.35vh,16px)/1.1 "Nunito",system-ui,sans-serif;color:#575444}
+.ks-target-name{font:750 clamp(14px,1.9vh,21px)/1 "Nunito",system-ui,sans-serif}
 .ks-inline .ks-key{padding:4px 2px;gap:3px}
 .ks-key[data-mode]>svg{width:clamp(43px,6.5vh,66px);height:clamp(30px,4.5vh,46px)}
 .ks-inline-tools{display:flex;justify-content:space-between;gap:4px}
@@ -436,7 +447,7 @@ html.face-kids.unloaded body:has(>#kids-root[hidden])::before,html.unloaded #kid
 .ks-instrument{display:grid;grid-template:"y pad" minmax(0,1fr) ". x" auto / clamp(59px,6.1vw,92px) minmax(0,1fr);gap:4px}
 .ks-inline .ks-instrument{grid-template-columns:clamp(53px,4.9vw,72px) minmax(0,1fr)}
 .ks-axis{position:relative;display:flex;justify-content:space-between;user-select:none;color:#344c50;pointer-events:none;
-  font:650 clamp(12px,1.55vh,18px)/1.08 system-ui,sans-serif}
+  font:750 clamp(12px,1.55vh,18px)/1.08 "Nunito",system-ui,sans-serif}
 .ks-axis-y{grid-area:y;flex-direction:column;align-items:center;min-width:0;padding:2px 8px 2px 0}
 .ks-axis-x{grid-area:x;align-items:center;padding:8px 2px 0}
 .ks-end{display:flex;align-items:center;justify-content:center;gap:3px;text-align:center}
@@ -458,13 +469,13 @@ html.face-kids.unloaded body:has(>#kids-root[hidden])::before,html.unloaded #kid
 .ks-axis-x .ks-ruler>i{top:0;left:var(--ks-x,0%)}
 .ks-cue{position:absolute;z-index:1;left:50%;top:clamp(4px,1.2vh,14px);transform:translateX(-50%);
   display:flex;align-items:center;gap:4px;max-width:99%;width:max-content;border-radius:12px;
-  padding:4px 8px;color:#334746;background:#fff7e2ed;font:650 clamp(12px,1.75vh,19px)/1 system-ui,sans-serif;pointer-events:none}
+  padding:4px 8px;color:#334746;background:#fff7e2ed;font:750 clamp(12px,1.75vh,19px)/1 "Nunito",system-ui,sans-serif;pointer-events:none}
 .ks-cue svg{display:none;width:1.3em;height:1.3em}
 .ks-cue.ks-gesture-cue svg{display:block}
 .ks-inline .ks-cue{font-size:clamp(11px,1.4vh,15px);padding:3px 6px}
 .ks-trail{z-index:2}
 .ks-screen{position:relative;display:grid;grid-template-rows:auto minmax(0,1fr);gap:4px}
-.ks-screen>span{padding-inline:6px;color:#f5ebd2;font:650 clamp(12px,1.45vh,17px)/1.1 system-ui,sans-serif}
+.ks-screen>span{padding-inline:6px;color:#f5ebd2;font:750 clamp(12px,1.45vh,17px)/1.1 "Nunito",system-ui,sans-serif}
 .ks-room .ks-echo-controls .ks-key{padding-bottom:11px}
 .ks-room .ks-echo-controls .ks-key::after{bottom:2px;width:4px;height:4px}
 
@@ -498,7 +509,7 @@ html.face-kids.unloaded body:has(>#kids-root[hidden])::before,html.unloaded #kid
 .ks-scope{position:relative;min-width:0;z-index:4}
 .ks-scope summary,.ks-scope-list .kv-button{
   width:100%;height:64px;min-height:64px;display:flex;align-items:center;gap:7px;padding:4px 8px;
-  font:650 clamp(12px,1.4vh,16px)/1.15 system-ui,sans-serif;text-align:left
+  font:750 clamp(12px,1.4vh,16px)/1.15 "Nunito",system-ui,sans-serif;text-align:left
 }
 .ks-scope summary{list-style:none;border-color:#9e8a69;border-radius:12px;background:#f4e3bf;box-shadow:0 2px #9c8b6e}
 .ks-scope summary::-webkit-details-marker{display:none}
@@ -554,13 +565,13 @@ html.face-kids.unloaded body:has(>#kids-root[hidden])::before,html.unloaded #kid
 .kv-stamping-pieces [data-k=pattern],.kv-stamping-pieces [data-k=piece],.kv-stamping-pieces [data-k=addPiece],.kv-stamping-pieces .kv-chain-print i{cursor:grabbing}
 .kv-chain-print i.kv-stamp-lift svg{opacity:.4}
 .kv-piece-ghost{border-radius:12px;padding:5px}
-.kv-piece-ghost b{position:absolute;top:2px;left:4px;color:var(--kid-ink);font:750 12px/1 system-ui,sans-serif}
+.kv-piece-ghost b{position:absolute;top:2px;left:4px;color:var(--kid-ink);font:750 12px/1 "Nunito",system-ui,sans-serif}
 .kv-piece-ghost svg{width:75%;height:75%}
 .kv-stamp-ghost.kv-pull-out{border-color:#833e34;background:#f4c2a5}
 .kv-stamp-ghost.kv-pull-out::before{content:"";position:absolute;right:-5px;top:-5px;width:20px;height:20px;
   background:linear-gradient(#fff6df,#fff6df) center / 11px 3px no-repeat,#a9473c;border:2px solid #6b372e;border-radius:50%}
 .kv-stamp-ghost.kv-pull-out::after{content:"Odebrat";position:absolute;top:100%;left:50%;transform:translate(-50%,-3px);
-  background:#833e34;color:#fff8ea;border-radius:6px;padding:3px 6px;font:700 12px/1 system-ui,sans-serif}
+  background:#833e34;color:#fff8ea;border-radius:6px;padding:3px 6px;font:800 12px/1 "Nunito",system-ui,sans-serif}
 .kv-piece-zone{outline:3px dashed #96662c;outline-offset:-3px}
 .kv-piece-zone:has(.kv-stamp-target),.kv-piece-zone.kv-stamp-target{outline:3px solid #976323;background-color:#f8df9e}
 .kv-chain-print i,.kv-vacant{position:relative}
@@ -574,7 +585,7 @@ html.face-kids.unloaded body:has(>#kids-root[hidden])::before,html.unloaded #kid
 /* The band on stage. KAPELA in the header swaps the sources, notes and effects for a stage where everyone with notes in
    what PLAY plays stands together and hops on each of their notes. In a song, those with nothing in the piece now
    playing sit back until their piece comes. */
-.kv-bottom .kv-stage-toggle{flex:0 0 auto;align-self:stretch;height:auto;width:clamp(86px,8vw,132px);background:#f6d6a9}
+.kv-bottom .kv-stage-toggle{flex:0 0 auto;align-self:stretch;height:auto;width:clamp(86px,8vw,132px);background:#ffc58c}
 .kv-bottom .kv-stage-toggle>svg{width:clamp(30px,5vh,52px);max-height:52px}
 .kv-stage-toggle[data-goal=notes]{background:#bfe0c6}
 .kv-main.kv-show-stage{grid-template-columns:minmax(0,1fr)}
@@ -591,10 +602,10 @@ html.face-kids.unloaded body:has(>#kids-root[hidden])::before,html.unloaded #kid
 .kv-stage-valance{position:absolute;z-index:3;inset:0 0 auto;height:clamp(22px,4vh,40px);pointer-events:none;border-bottom:var(--kv-rim) solid var(--kid-ink);
   background:radial-gradient(circle at 50% 0,#d9614e 62%,transparent 64%) 0 100%/clamp(34px,4vw,58px) clamp(14px,2.2vh,24px) repeat-x,#d9614e;
   background:#d9614e;-webkit-mask:radial-gradient(circle at 50% 0,#000 70%,transparent 71%) 0 100%/clamp(34px,4vw,58px) 46% repeat-x,linear-gradient(#000 0 0) top/100% 56% no-repeat;mask:radial-gradient(circle at 50% 0,#000 70%,transparent 71%) 0 100%/clamp(34px,4vw,58px) 46% repeat-x,linear-gradient(#000 0 0) top/100% 56% no-repeat}
-.kv-stage-scope{position:absolute;z-index:4;left:50%;top:clamp(4px,.8vh,10px);transform:translateX(-50%);padding:3px 12px;border:2px solid var(--kid-ink);border-radius:20px;background:#fff1c9;font:750 clamp(12px,1.5vh,17px)/1 system-ui,sans-serif;white-space:nowrap}
+.kv-stage-scope{position:absolute;z-index:4;left:50%;top:clamp(4px,.8vh,10px);transform:translateX(-50%);padding:3px 12px;border:2px solid var(--kid-ink);border-radius:20px;background:#fff1c9;font:750 clamp(12px,1.5vh,17px)/1 "Nunito",system-ui,sans-serif;white-space:nowrap}
 .kv-stage-floor{position:relative;z-index:1;min-height:0}
 .kv-stage.empty .kv-stage-floor{display:none}
-.kv-stage-empty{display:none;z-index:1;align-self:center;justify-self:center;flex-direction:column;align-items:center;gap:clamp(8px,1.4vh,16px);color:#fff1d0;font:750 clamp(15px,2.1vh,24px)/1.1 system-ui,sans-serif}
+.kv-stage-empty{display:none;z-index:1;align-self:center;justify-self:center;flex-direction:column;align-items:center;gap:clamp(8px,1.4vh,16px);color:#fff1d0;font:750 clamp(15px,2.1vh,24px)/1.1 "Nunito",system-ui,sans-serif}
 .kv-stage.empty .kv-stage-empty{display:flex}
 .kv-stage-chairs{width:clamp(150px,18vw,260px);height:auto;aspect-ratio:102/44;color:#f6dfb1;opacity:.75}
 .kv-stage-empty .kv-button{width:clamp(76px,7vw,96px);background:#bfe0c6}
@@ -614,7 +625,7 @@ html.face-kids.unloaded body:has(>#kids-root[hidden])::before,html.unloaded #kid
 .kv-member-figure>svg{width:100%;height:100%;transform-origin:50% 100%;animation:kv-sway 2.8s ease-in-out var(--delay,0s) infinite alternate}
 @keyframes kv-sway{from{transform:rotate(-2deg) translateY(0)}to{transform:rotate(2deg) translateY(-1.5%)}}
 .kv-member-name{position:absolute;z-index:2;left:50%;top:0;transform:translate(-50%,-100%);padding:3px 10px;border:1.5px solid var(--kid-ink);border-radius:10px;
-  background:color-mix(in srgb,var(--part) 70%,#fff6df);font:750 clamp(12px,1.75vh,19px)/1.05 system-ui,sans-serif;white-space:nowrap;opacity:0;transition:opacity .15s;pointer-events:none}
+  background:color-mix(in srgb,var(--part) 70%,#fff6df);font:750 clamp(12px,1.75vh,19px)/1.05 "Nunito",system-ui,sans-serif;white-space:nowrap;opacity:0;transition:opacity .15s;pointer-events:none}
 .kv-member:focus-visible .kv-member-name{opacity:1}
 @media(hover:hover){.kv-member:hover{z-index:800!important}.kv-member:hover .kv-member-name{opacity:1}.kv-member:hover .kv-member-figure{filter:brightness(1.07)}.kids-surface .kv-member:not(:disabled):hover{filter:none}}
 .kv-member.resting .kv-member-figure{opacity:.42;filter:saturate(.35);transform:translateY(4%) scale(.9)}
@@ -637,12 +648,12 @@ html.face-kids.unloaded body:has(>#kids-root[hidden])::before,html.unloaded #kid
 @media(prefers-reduced-motion:reduce){.kv-member-figure{transition:none}.kv-member-figure>svg{animation:none}}
 
 /* A control that cannot be used now is faded as a whole, caption and colour too, not only its picture. */
-.kids-surface .kv-button:disabled{background:#efe6d2;border-color:#8b8c80;box-shadow:0 2px #9a998d;color:#6d746e}
+.kids-surface .kv-button:disabled{background:#efede4;border-color:#a4a69e;box-shadow:0 2px #9a9e97;color:#566567}
 .kids-surface .kv-button:disabled .kv-caption,.kids-surface .kv-button:disabled>:not(svg){opacity:.55}
 .kv-flash.long{animation-duration:3.2s}
 
 /* Master volume: five steps on the same slider as the speed. The narrow header keeps one signal screen. */
-.kv-volume .kv-tempo-thumb{left:calc(18% + var(--tempo,4)*16%)}
+.kv-volume .kv-tempo-thumb{background:#a2e3eb;left:calc(18% + var(--tempo,4)*16%)}
 .kv-volume .kv-tempo-thumb svg{width:86%;height:86%}
 @media(max-width:1400px){.kv-header .kv-monitor-bands{display:none}}
 @media(max-width:1200px){.kv-header .kv-output{min-width:76px}}
@@ -688,7 +699,7 @@ html.face-kids.unloaded body:has(>#kids-root[hidden])::before,html.unloaded #kid
 
 /* Rename, download and share the open song. The name is typed into a field as large as a button. */
 .kv-rename-row{display:flex;align-items:center;gap:clamp(6px,.8vw,12px);margin:0 0 clamp(6px,1vh,12px)}
-.kv-rename-field,.kv-share-link{flex:1;min-width:0;min-height:64px;padding:0 16px;border:var(--kv-rim) solid var(--kid-ink);border-radius:14px;background:#fffaf0;color:var(--kid-ink);font:700 clamp(18px,2.4vh,26px)/1 system-ui,sans-serif}
+.kv-rename-field,.kv-share-link{flex:1;min-width:0;min-height:64px;padding:0 16px;border:var(--kv-rim) solid var(--kid-ink);border-radius:14px;background:#fffaf0;color:var(--kid-ink);font:800 clamp(18px,2.4vh,26px)/1 "Nunito",system-ui,sans-serif}
 .kv-share-link{font-size:13px;margin-top:6px;width:100%}
 .kv-rename-field:focus-visible,.kv-share-link:focus-visible{outline:3px dashed var(--kid-focus);outline-offset:2px}
 .kv-share-song{background:#cfe9dc}.kv-download-song{background:#e3dcf3}.kv-rename-song{background:#fbe6b3}
@@ -712,20 +723,20 @@ html.face-kids.unloaded body:has(>#kids-root[hidden])::before,html.unloaded #kid
 .kv-away[hidden]{display:none}
 .kv-away-band{display:flex;justify-content:center;gap:clamp(6px,1.2vw,18px)}
 .kv-away-band>span{display:block;width:clamp(80px,18vh,170px);height:clamp(80px,18vh,170px)}
-.kv-away h1{margin:0;font:750 clamp(22px,3.8vh,42px)/1.15 system-ui,sans-serif}
-.kv-away-main p{margin:0;font:600 clamp(15px,2.2vh,22px)/1.3 system-ui,sans-serif;color:#41564c}
-.kv-away .kv-away-here{display:flex;gap:12px;width:auto;height:auto;min-height:clamp(72px,11vh,110px);padding:0 clamp(26px,3vw,46px);border-radius:24px;background:#9dc7aa;font:750 clamp(20px,3.2vh,32px)/1 system-ui,sans-serif}
+.kv-away h1{margin:0;font:750 clamp(22px,3.8vh,42px)/1.15 "Nunito",system-ui,sans-serif}
+.kv-away-main p{margin:0;font:600 clamp(15px,2.2vh,22px)/1.3 "Nunito",system-ui,sans-serif;color:#41564c}
+.kv-away .kv-away-here{display:flex;gap:12px;width:auto;height:auto;min-height:clamp(72px,11vh,110px);padding:0 clamp(26px,3vw,46px);border-radius:24px;background:#9dc7aa;font:750 clamp(20px,3.2vh,32px)/1 "Nunito",system-ui,sans-serif}
 .kv-away .kv-away-here>svg{width:clamp(30px,5vh,48px);height:clamp(30px,5vh,48px)}
 /* Zpátky do studia, for parents: held for two seconds as Rodiče is on the desk, and dressed as Rodiče is. */
-.kv-away .kv-away-back{width:auto;height:auto;min-height:72px;padding:6px 18px 7px;border-width:1px;background:#e7dec8;color:#4f5b56;box-shadow:0 2px #8d917e;font-size:15px}
+.kv-away .kv-away-back{width:auto;height:auto;min-height:72px;padding:6px 18px 7px;border-width:1px;background:#edece6;color:#415562;box-shadow:0 2px #7f918f;font-size:15px}
 .kv-away .kv-away-back>svg{width:32px;height:32px}
 .kv-away-main{display:flex;flex-direction:column;align-items:center;gap:clamp(12px,2.4vh,28px)}
 /* Záloha, the shelf's parents' button, in the corner of the sheet's head. */
 .kv-sheet-head>.kv-backup-song{margin-left:auto;width:clamp(74px,7vw,105px);background:#e3e0d6}
 /* A collection whose sounds did not come: a warning badge on its card, in place of the waiting dots. */
 .kv-musician.missing::after{content:"!";position:absolute;right:5px;top:5px;width:22px;height:22px;border-radius:50%;background:#d9553d;color:#fff6df;
-  font:800 15px/22px system-ui,sans-serif;text-align:center;box-shadow:0 0 0 2px #fff6df;pointer-events:none}
-.kv-backup-note{margin:0;text-align:center;font:600 clamp(15px,2.2vh,20px)/1.3 system-ui,sans-serif;color:#41564c}
+  font:800 15px/22px "Nunito",system-ui,sans-serif;text-align:center;box-shadow:0 0 0 2px #fff6df;pointer-events:none}
+.kv-backup-note{margin:0;text-align:center;font:600 clamp(15px,2.2vh,20px)/1.3 "Nunito",system-ui,sans-serif;color:#41564c}
 
 /* The sound up close. The header's screens are one button: a tap swaps the notes for eight screens in the same grey
    frame, each named under its glass, and the screens stay pressed while they are open. Noty in the footer, Escape or
@@ -742,7 +753,7 @@ html.face-kids.unloaded body:has(>#kids-root[hidden])::before,html.unloaded #kid
 .kv-scopes[hidden]{display:none}
 .kv-scope{margin:0;min-width:0;min-height:0;display:flex;flex-direction:column;gap:clamp(3px,.5vh,6px)}
 .kv-scope .kv-glass{flex:1;min-height:0;border-radius:clamp(8px,1.2vh,14px);border-color:#1d2c3d}
-.kv-scope figcaption{color:#f2f0df;font:750 clamp(12px,1.7vh,18px)/1.1 system-ui,sans-serif;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kv-scope figcaption{color:#f2f0df;font:750 clamp(12px,1.7vh,18px)/1.1 "Nunito",system-ui,sans-serif;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 /* Who plays: a bar for each musician and set with notes, as loud as its own strip sounds, its picture lifted while it does. */
 .kv-band-meter{position:absolute;inset:0;display:grid;grid-template-columns:repeat(var(--count,4),minmax(0,1fr));gap:clamp(2px,.5vw,8px);padding:9% 5% 4%}
 .kv-band-voice{min-width:0;min-height:0;display:flex;flex-direction:column;align-items:center;gap:5%}
@@ -776,7 +787,7 @@ html.face-kids.unloaded body:has(>#kids-root[hidden])::before,html.unloaded #kid
 .kv-source-title,.kv-pad-name{font-size:clamp(13px,1.5vh,16px)}
 /* At 13px the longest single words (Chrastítko, Papoušek) need the whole pad: they are set a little closer, and the
    chosen row's name is a band across its pad instead of a pill wider than the word. */
-.kv-pad-name{letter-spacing:-.02em;font-weight:650}
+.kv-pad-name{letter-spacing:-.02em;font-weight:750}
 .kv-row-pad[aria-current=true] .kv-pad-name{justify-self:stretch;padding:2px 0;border-radius:8px}
 .kv-beats i,.kv-beats i.major{font-size:clamp(13px,1.35vh,15px)}
 .kv-board-name{font-size:clamp(13px,1.5vh,17px)}
@@ -861,7 +872,7 @@ html.face-kids body::after,body.band-open::after{content:none}
 .kv-arrange{position:relative;padding-top:9px}
 .kv-chain-name>.kv-open-song{position:absolute;z-index:1;left:clamp(10px,1vw,18px);top:0;transform:translateY(-50%);
   max-width:calc(100% - 2 * clamp(10px,1vw,18px));display:block;padding:1px 9px;border:1.5px solid var(--kid-ink);border-radius:10px;
-  background:#fff1c9;font:750 13px/15px system-ui,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  background:#fff1c9;font:750 13px/15px "Nunito",system-ui,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
   -webkit-line-clamp:none;overflow-wrap:normal;hyphens:manual;-webkit-hyphens:manual;pointer-events:none}
 /* A song from the shelf with changes its cover does not show yet: a dot after its name, and the same dot on Uložit změny. */
 .kv-chain-name>.kv-open-song.kv-changed{padding-right:22px}
@@ -907,8 +918,8 @@ html.face-kids body::after,body.band-open::after{content:none}
 .kv-turn-picture svg{display:block;width:100%;height:100%}
 .kv-turn-tablet{transform-box:view-box;transform-origin:52px 55px;animation:kv-turn 3.4s ease-in-out infinite}
 @keyframes kv-turn{0%,22%{transform:rotate(0)}48%,78%{transform:rotate(90deg)}100%{transform:rotate(0)}}
-.kv-turn-title{font:800 clamp(28px,6vw,48px)/1.1 system-ui,sans-serif}
-.kv-turn-note{display:flex;flex-direction:column;gap:4px;font:600 clamp(14px,2.2vw,18px)/1.3 system-ui,sans-serif;opacity:.85}
+.kv-turn-title{font:800 clamp(28px,6vw,48px)/1.1 "Nunito",system-ui,sans-serif}
+.kv-turn-note{display:flex;flex-direction:column;gap:4px;font:600 clamp(14px,2.2vw,18px)/1.3 "Nunito",system-ui,sans-serif;opacity:.85}
 @media(prefers-reduced-motion:reduce){.kv-turn-tablet{animation:none}}
 .kv-turn-small{display:none}
 @media(orientation:landscape){.kv-turn-upright{display:none}.kv-turn-small{display:block}.kv-turn-tablet{animation:none;transform:rotate(90deg)}.kv-turn-arrow{display:none}}
@@ -1018,7 +1029,7 @@ html.face-kids body::after,body.band-open::after{content:none}
 @media(max-height:379px){
   .kv-phone .kv-board.kv-counting .kv-cell.beat{background:#f7a07c;box-shadow:inset 3px 0 #a9533b}
   .kv-phone .kv-board.kv-live-input.kv-cue::after{content:"← Ťukej sem";position:absolute;z-index:3;left:calc(var(--pad-col) + 12px);top:50%;transform:translateY(-50%);
-    padding:9px 13px;border:2px solid #9a4634;border-radius:12px;background:#ffd9b9;color:#5c3028;font:800 16px/1 system-ui,sans-serif;white-space:nowrap;
+    padding:9px 13px;border:2px solid #9a4634;border-radius:12px;background:#ffd9b9;color:#5c3028;font:800 16px/1 "Nunito",system-ui,sans-serif;white-space:nowrap;
     box-shadow:0 3px #423b32;pointer-events:none}
 }
 /* The right rail: A–D two by two, then Pořadí, Efekty and Kapela, each as wide as the rail. */
@@ -1031,7 +1042,7 @@ html.face-kids body::after,body.band-open::after{content:none}
 .kv-phone .kv-bottom :is(.kv-rail-key,.kv-stage-toggle)>svg{flex:none;width:clamp(24px,6.4vh,32px);height:clamp(24px,6.4vh,32px);max-height:none}
 .kv-phone .kv-bottom :is(.kv-rail-key,.kv-stage-toggle)>.kv-caption{align-self:center;text-align:left}
 .kv-phone .kv-bottom [data-k="orderOpen"]{margin-top:4px}
-.kv-phone .kv-rail-key{background:#f9edcd}
+.kv-phone .kv-rail-key{background:var(--kid-white)}
 .kv-phone .kv-rail-key[aria-pressed=true]{background:#f4c977;border-color:#78592e}
 /* A drawer over the beats, the sources and the pads beside it. */
 .kv-phone .kv-drawer:not([hidden]){grid-area:2/1/3/2;z-index:6;margin-left:calc(var(--rail-l) + var(--ph-gap) + var(--pad-col) + 6px);
@@ -1041,7 +1052,7 @@ html.face-kids body::after,body.band-open::after{content:none}
 @media(prefers-reduced-motion:reduce){.kv-phone .kv-drawer:not([hidden]){animation:none}}
 .kv-drawer-head{display:flex;align-items:center;gap:8px;flex:none}
 .kv-drawer-sign{width:24px;height:24px;flex:none;opacity:.8}
-.kv-drawer-title{flex:1;min-width:0;margin:0;font:750 16px/1.15 system-ui,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kv-drawer-title{flex:1;min-width:0;margin:0;font:750 16px/1.15 "Nunito",system-ui,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .kv-phone .kv-drawer-close{width:calc(var(--ph-key)*1.25);height:48px;background:#f2e3c2}
 .kv-drawer-body{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;gap:5px}
 /* Více: the volume, the voice, the shelf and the parents' lock; playing pictures in and a rhythm by chance; the eraser. */
@@ -1053,7 +1064,7 @@ html.face-kids body::after,body.band-open::after{content:none}
 /* Nahrát hlas, Písničky and Rodiče keep in Více the pictures they have in the header, growing with a taller screen. */
 .kv-phone .kv-more-keys .kv-captioned>svg{width:clamp(22px,6.4vh,34px);max-height:clamp(22px,6.4vh,34px)}
 .kv-more-erase{grid-area:erase;display:grid;grid-template-rows:auto repeat(4,minmax(48px,1fr));gap:4px;min-width:0;min-height:0}
-.kv-more-label{display:flex;align-items:center;gap:6px;font:750 13px/1.1 system-ui,sans-serif;color:#835040}
+.kv-more-label{display:flex;align-items:center;gap:6px;font:750 13px/1.1 "Nunito",system-ui,sans-serif;color:#835040}
 .kv-more-label>svg{width:20px;height:20px}
 .kv-phone .kv-more-erase>.kv-button{width:auto;height:auto}
 .kv-phone .kv-drawer-more .kv-arm .kv-caption small{display:none}

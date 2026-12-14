@@ -2178,11 +2178,26 @@ module.exports = async function regressions(page) {
     assert.ok(Math.abs(s9.x - s9.mark) < 1.5 && Math.abs(s9.db + 6.02) < 1, "a 1 kHz sine at -6 dBFS peaks on the 1K mark at -6: " + JSON.stringify(s9));
     assert.ok(l9.figures === "L -6.0 R -6.0" && l9.rms.every(v => Math.abs(v + 9.03) < 0.6), "reads -6.0 peak with its RMS at -9: " + JSON.stringify(l9));
     assert.match(await hover9(), /SIGNAL HERE -[567] DB/, "the hover reads what the curve shows under the pointer");
+    // At laptop width 1 kHz falls in the right half of a pixel. Rounding up read its quieter neighbour,
+    // and enlarging a held plot used the enlarged width to sample the original bins.
+    const size9 = page.viewportSize(), hold9 = page.locator("#sg button", { hasText: "HOLD" });
+    await page.setViewportSize({ width: 1100, height: 620 });
+    assert.match(await hover9(), /SIGNAL HERE -[567] DB/, "the spectrum reads the pixel under the pointer at laptop width");
+    await hold9.click();
+    const held9 = await hover9();
+    await page.locator("#sg .view-toggle").click();
+    assert.match(held9, /SIGNAL HERE -[567] DB/, "HOLD keeps the measured peak");
+    assert.equal((await hover9()).split("SIGNAL HERE ")[1], held9.split("SIGNAL HERE ")[1], "the same frequency reads the same held level when enlarged");
+    await page.keyboard.press("Escape");
+    await hold9.click();
+    await page.setViewportSize(size9);
     await state(() => { const n = window.num9; n.level.disconnect(); n.level.connect(n.wide, 0, 0); n.level.connect(n.flip).connect(n.wide, 0, 1); n.wide.connect(App.E.tap); });
     await page.waitForTimeout(300);
     assert.equal(await phase9(), "-1.00", "an inverted copy on the right correlates -1");
     await state(() => { const n = window.num9; n.wide.disconnect(); n.level.disconnect(); n.flip.disconnect(); });
-    await page.waitForTimeout(1500);
+    // The test tone went straight to SIGNAL, bypassing OUT. Let its 2.5 s peak expire before comparing both meters
+    // on the quieter master output below. That comparison freezes performance.now while the meters settle.
+    await page.waitForTimeout(2800);
     assert.equal(await phase9(), "--", "silence has no correlation to show");
     const quiet9 = await hover9();
     assert.ok(/SIGNAL HERE (-INF|UNDER -96 DB)/.test(quiet9) && !/-200|NAN|INFINITY/i.test(quiet9.replace("-INF", "")), "silence reads as silence under the pointer: " + quiet9);

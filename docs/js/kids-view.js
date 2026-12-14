@@ -109,6 +109,39 @@
   function clearSuggestion(){
     clearTimeout(suggestionTimer);suggestedBeat?.classList.remove("kv-suggested-beat");suggestedBeat=null;
   }
+  // The preview, its picture and the number over it move together. Only a moving mouse or hovering pen points:
+  // a touch can leave :hover behind, and a drop can put an empty cell under a pointer that hasn't moved.
+  let aimedCell=null,keyboardAim=false;
+  function aim(cell){
+    if(aimedCell===cell)return;
+    if(cell && suggestedBeat)clearSuggestion();
+    for(const beat of [aimedCell,cell]){
+      if(!beat)continue;
+      const {row,col}=beat.dataset;
+      for(const node of [beat,pads[row],lights[col]])node.classList.toggle("kv-aim",beat===cell);
+    }
+    aimedCell=cell;
+  }
+  function pointAtBeat(e){
+    if(e.buttons || (e.pointerType!=="mouse" && e.pointerType!=="pen"))return;
+    keyboardAim=false;
+    aim(e.target.closest(".kv-cell"));
+  }
+  // The pad is the leftmost key of each row. Moving through the score never sounds or writes a note.
+  function moveOnScore(e){
+    if(e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.defaultPrevented)return;
+    let row=Number(e.target.dataset.row),col=Number(e.target.dataset.col??-1);
+    switch(e.key){
+      case "ArrowUp":row--;break;
+      case "ArrowDown":row++;break;
+      case "ArrowLeft":col--;break;
+      case "ArrowRight":col++;break;
+      default:return;
+    }
+    e.preventDefault();
+    const next=col===-1?pads[row]:cells[row]?.[col];
+    next?.focus({preventScroll:true});
+  }
   // What follows each card's sound on every frame: its lamp and, on a musician, the mouth (frame). The level is set on
   // them alone, so a frame restyles a few small shapes and not every picture on the desk.
   let followers=[],amplitudes=[];
@@ -266,11 +299,14 @@
   function openDrawer(name){
     if(!phoneOn || !drawers[name] || !model)return;
     closeDrawer();showView("");drawerOpen=name;drawers[name].el.hidden=false;pressed(mainButtons[openers[name]],true);
+    // A keyboard can still play the pictures beside a drawer, never edit the beats hidden behind it.
+    for(const keys of board.querySelectorAll(".kv-step-keys"))keys.inert=true;
     if(name==="order")stripLayout();
   }
   function closeDrawer(focus=false){
     if(!drawerOpen)return;
     const name=drawerOpen;drawerOpen="";drawers[name].el.hidden=true;pressed(mainButtons[openers[name]],false);
+    for(const keys of board.querySelectorAll(".kv-step-keys"))keys.inert=false;
     if(name==="effects")App.KidsSound?.release();
     if(focus)mainButtons[openers[name]]?.focus({preventScroll:true});
   }
@@ -369,7 +405,7 @@
     if(!stageOn)for(const part of parts)bop(partButtons[part]?.querySelector(".kv-character-wrap"),7);
     else if(together.size>1)App.KidsStage.beat(stage,stageMembers,together); // some meetings make a little scene
   }
-  const stops=()=>{for(const cancel of [...lockJobs])cancel();};
+  const stops=()=>{aim(null);keyboardAim=false;for(const cancel of [...lockJobs])cancel();};
   const call=(action,...args)=>send?.(action,...args);
   function button(parent,label,key,html,act,cls=""){
     const b=element("button","kv-button "+cls,parent);b.type="button";b.dataset.k=key;b.setAttribute("aria-label",label);b.innerHTML=html;
@@ -816,6 +852,7 @@
   // A tap outside an open menu only closes it: it puts no note on the beat it lands on and presses nothing under it.
   // Another menu's button opens that menu at once.
   function dismissTools(e){
+    keyboardAim=false;aim(null);
     const open=deck?.querySelector(".kv-header-menu[open]");
     if(!open || open.contains(e.target))return;
     open.open=false;
@@ -943,6 +980,7 @@
       if(i<4)sizes.observe(b.querySelector(".kv-character-wrap"));
     }
     board=element("div","kv-board",main);board.setAttribute("role","group");
+    board.setAttribute("aria-description","Šipkami se posouváš mezi zvuky a políčky. Enter přehraje zvuk nebo přidá či odebere notu.");
     const headerRow=element("div","kv-score-head",board);headerRow.setAttribute("aria-hidden","true");
     const sourceTag=element("div","kv-board-title",headerRow);
     element("span","kv-board-cover",sourceTag);
@@ -950,6 +988,11 @@
     const beats=element("div","kv-beats",headerRow);lights=[];
     for(let c=0;c<8;c++){const tick=element("i",c%2?"":"major",beats);tick.textContent=c+1;lights.push(tick);}
     const score=element("div","kv-score",board);cells=[];pads=[];
+    score.addEventListener("pointermove",pointAtBeat);
+    score.addEventListener("pointerleave",()=>aim(null));
+    score.addEventListener("focusin",e=>{if(keyboardAim)aim(e.target.closest(".kv-cell"));});
+    score.addEventListener("focusout",()=>aim(null));
+    score.addEventListener("keydown",e=>{keyboardAim=true;moveOnScore(e);});
     for(let row=0;row<App.KidsMusic.rows;row++){
       const lane=element("div","kv-lane",score);
       const pad=button(lane,"Přehrát zvuk "+(row+1),"pad",'<span class="kv-row-picture"></span><span class="kv-pad-name"></span><i class="kv-pad-lamp"></i>',null,"kv-row-pad");
@@ -960,7 +1003,8 @@
         pad.classList.remove("hit");
         void pad.offsetWidth;
         pad.classList.add("hit");
-        if(!model.playing && !model.patternMotifs[model.pattern].some(Boolean)){
+        clearSuggestion();
+        if(!model.playing && !model.missing?.[model.track] && !model.patternMotifs[model.pattern].some(Boolean)){
           suggestedBeat=cells[row][0];
           suggestedBeat.classList.add("kv-suggested-beat");
           suggestionTimer=setTimeout(clearSuggestion,2500);
@@ -1061,6 +1105,7 @@
     if(!e.repeat && !pageKind)call(key==="y"||e.shiftKey?"redo":"undo");
   }
   function keys(e){
+    if(e.key==="Tab")keyboardAim=true;
     // Escape ends playing pictures in with the focus where it was: on the rhythm menu (back does the rest, historyKey).
     if(!host?.contains(e.target) || e.key!=="Escape" || pageKind || stageOn || scopesOn || drawerOpen || !model?.armed || deck.querySelector(".kv-header-menu[open]"))return;
     e.preventDefault();e.stopPropagation();call("disarm");(phoneOn?mainButtons.more:mainButtons.rhythm).focus({preventScroll:true});
@@ -1211,6 +1256,7 @@
         const b=cells[r][c],v=state.grid?.[r]?.[c],expression=state.expression?.[r]?.[c]??(v?Number(v)-1:0);
         const stamp=frameTrack+":"+v;
         if(b.dataset.mark!==stamp){
+          if(aimedCell===b)aim(null);
           b.dataset.mark=stamp;pressed(b,!!v);b.dataset.expression=String(expression);
           label(b,name+", políčko "+(c+1)+(expression===1?", důraz":expression===2?", prodloužený zvuk":"")+(v?", odebrat":", přidat"));
           b.setAttribute("aria-description",v?"Tažením notu přesuneš. Přetažením k obrázkům zvuků nebo pravým kliknutím ji odebereš.":"Tažením po řádku namaluješ noty na všechna prázdná políčka, přes která přejedeš.");

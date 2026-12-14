@@ -31,6 +31,38 @@ module.exports = async function consoleKit(page) {
   await page.locator("dialog[open] .confirm-action").click();
   await page.waitForFunction(() => App.P.name === "UNTITLED" && !document.querySelector("dialog[open]"));
   await state(() => { App.P.tracks[0].clips[0] = [{ s: 0, n: 36, l: 1, v: 1, p: 1 }, { s: 4, n: 38, l: 1, v: 0.8, p: 1 }]; App.select(0, 0); App.commit(); App.refresh(); });
+  // On a free beat, Shift changes the pen to a selection box without moving the mouse. Neither writes a note.
+  const penPoint = await state(() => App.Ed.cellAt(8, 0));
+  await page.mouse.move(penPoint.x, penPoint.y);
+  const beatPixel = () => state(() => {
+    App.Ed.draw();
+    const cv = document.querySelector(".ed-b canvas"), r = cv.getBoundingClientRect(), pt = App.Ed.cellAt(8, 0);
+    return [...cv.getContext("2d").getImageData((pt.x - r.left) * cv.width / r.width, (pt.y - r.top) * cv.height / r.height, 1, 1).data];
+  });
+  const preview = await beatPixel();
+  await page.keyboard.down("Shift");
+  assert.notDeepEqual(await beatPixel(), preview, "Shift clears the pen preview");
+  await page.keyboard.up("Shift");
+  assert.deepEqual(await beatPixel(), preview, "releasing Shift brings the preview back");
+  assert.equal(await state(() => App.P.tracks[0].clips[0].length), 2);
+  // Pointing at another clip shows both coordinates but leaves the selected clip in the editor.
+  await page.locator(".mx-g .cl").nth(19).hover();
+  assert.deepEqual(await state(() => [
+    document.querySelector(".mx-n.aim i").textContent, document.querySelector(".mx-p.aim b").textContent,
+    App.P.sel.t, App.P.sel.p
+  ]), ["03", "D", 0, 0]);
+  // Each panel stays reachable from an expanded view, even after the device rebuilds its header.
+  await page.locator("#mx .view-toggle").press("Enter");
+  for (const id of ["ed", "sg", "fx", "dv"]) {
+    await page.locator('#views [aria-controls="' + id + '"]').click();
+    assert.equal(await page.locator("#app").getAttribute("data-focus"), id);
+    assert.equal(await page.locator("#views [aria-pressed=true]").getAttribute("aria-controls"), id);
+  }
+  await state(() => App.Dv.build());
+  await page.locator("#views button").first().press("Enter");
+  assert.ok(await page.locator("#dv .view-toggle").evaluate(el => el === document.activeElement));
+  assert.equal(await page.locator("#views").isVisible(), false);
+  assert.deepEqual(await state(() => [App.P.sel.t, App.P.sel.p]), [0, 0]);
 
   /* ── every object answers a right-click with what can be done to it ── */
   const cell = (t, p) => page.locator("#mx .cl").nth(t * 8 + p);

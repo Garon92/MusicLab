@@ -177,10 +177,18 @@
       cv.addEventListener("pointerup", up);
       cv.addEventListener("pointercancel", cancelPointer);
       cv.addEventListener("lostpointercapture", cancelPointer);
-      window.addEventListener("blur", () => { if (act) cancelGesture(); });
+      // Shift turns an empty step into a box selection, even before the mouse moves.
+      const shift = (e) => {
+        if (e.key === "Shift" && hov && !act && hov.shiftKey !== e.shiftKey) {
+          hov.shiftKey = e.shiftKey; later();
+        }
+      };
+      addEventListener("keydown", shift);
+      addEventListener("keyup", shift);
       // A finger leaves the grid as it lifts: what it touched stays said, as under a mouse at rest, until it presses
       // somewhere else.
       const leave = () => { hov = null; rd.textContent = ""; UI.hint(null); later(); };
+      window.addEventListener("blur", () => { if (act) cancelGesture(); if (hov) leave(); });
       let kept = false;
       cv.addEventListener("pointerleave", (e) => { if (act) return; if (e.pointerType === "touch") kept = true; else leave(); });
       addEventListener("pointerdown", (e) => { if (kept && e.target !== cv) { kept = false; leave(); } }, true);
@@ -315,13 +323,20 @@
       const X = (s) => G.gx + Math.round((s - start) * cw), Y = (r) => G.ry + Math.round(r * rh);
       cx.fillStyle = C.pn; cx.fillRect(0, 0, W, H);
 
-      // row bands: scale membership is the only thing shading encodes
+      // A light wash every other beat leaves the scale shading legible underneath.
       for (let r = 0; r < nr; r++) {
         const o = R[r];
         cx.fillStyle = keys ? (o.root ? C.r3 : o.out ? C.r0 : o.black ? C.r1 : C.r2) : r % 2 ? C.r1 : C.r2;
         cx.fillRect(G.gx, Y(r), G.gw, Y(r + 1) - Y(r));
       }
-      if (hov && (hov.zone === "grid" || hov.zone === "lane")) {
+      cx.fillStyle = C.t2; cx.globalAlpha = 0.045;
+      for (let s = start; s < end; s += BS) {
+        if (s % SPB % (2 * BS) === 0) cx.fillRect(X(s), G.ry, X(Math.min(s + BS, end)) - X(s), H - G.ry);
+      }
+      cx.globalAlpha = 1;
+      if (hov && (hov.row >= nr || hov.step >= end || hov.step < start)) hov = null;
+      const onStep = hov && (hov.zone === "grid" || hov.zone === "lane");
+      if (onStep) {
         cx.fillStyle = C.hv;
         cx.fillRect(X(hov.step), G.ry, X(hov.step + 1) - X(hov.step), H - G.ry);
         if (hov.zone === "grid") cx.fillRect(G.gx, Y(hov.row), G.gw, Y(hov.row + 1) - Y(hov.row));
@@ -335,47 +350,74 @@
         cx.fillRect(Math.min(W - L, X(s)), G.ry, L, H - G.ry);
       }
 
-      // ruler
+      // Read the same bar.beat as the transport. Minor ticks are always sixteenths.
+      cx.fillStyle = C.r3; cx.fillRect(0, 0, W, G.ry);
       cx.textBaseline = "middle"; cx.textAlign = "left";
       cx.font = `500 ${Math.round(rem)}px ${App.FONT}`;
-      for (let s = start; s < end; s += BS) {
-        const beat = (s % SPB) / BS;
-        cx.fillStyle = beat ? C.t3 : C.t1;
-        cx.fillText(beat ? "." + (beat + 1) : String(Math.floor(s / SPB) + 1), X(s) + 0.45 * rem, G.ry / 2 + L);
+      App.lettering(cx, draw);
+      cx.fillStyle = C.t3;
+      cx.fillText("BAR.BEAT", 0.7 * rem, G.ry / 2);
+      for (let s = start; s < end; s++) {
+        const x = X(s), major = s % BS === 0, bar = s % SPB === 0, here = onStep && hov.step === s;
+        const tick = major ? G.ry : Math.round(G.ry * 0.32);
+        cx.fillStyle = here ? C.am : bar ? C.ln3 : C.ln2;
+        cx.fillRect(x, G.ry - tick, L, tick);
+        if (!major) continue;
+        const beat = (s % SPB) / BS, room = Math.min(cw * BS, W - x);
+        const number = String(Math.floor(s / SPB) + 1);
+        const label = room >= 3.2 * rem ? number + "." + (beat + 1) : beat ? "." + (beat + 1) : number;
+        cx.fillStyle = bar ? C.t1 : C.t3;
+        if (room >= 1.65 * rem) cx.fillText(label, x + 0.5 * rem, G.ry / 2, room - 0.7 * rem);
       }
 
       // gutter
-      const fs = Math.round(Math.min(1.05 * rem, rh * 0.86)), every = rh >= 0.9 * rem, mark = Math.max(2 * L, Math.round(0.4 * rem));
+      const fs = Math.round(Math.min(1.1 * rem, rh * 0.9)), every = rh >= 0.9 * rem, mark = Math.max(2 * L, Math.round(0.4 * rem));
       cx.font = `500 ${fs}px ${App.FONT}`;
       for (let r = 0; r < nr; r++) {
         const o = R[r], y = Y(r), hh = Y(r + 1) - y, pick = o.pad != null && o.pad === P.sel.pad, hot = hov && hov.row === r && hov.zone !== "lane";
         const on = lit.has(o.n) || live.has(o.n);
-        if (pick || (keys && !o.black)) { cx.fillStyle = C.r3; cx.fillRect(0, y + L, G.gx - L, hh - L); }
+        cx.fillStyle = pick || hot ? C.r3 : keys && o.black ? C.r0 : C.r2;
+        cx.fillRect(0, y + L, G.gx - L, hh - L);
+        if (keys) {
+          cx.fillStyle = o.root ? C.t2 : o.black ? C.ln2 : C.ln3;
+          cx.fillRect(0, y + L, Math.round((o.black ? 1 : 1.8) * rem), hh - L);
+        } else if (o.pad != null) {
+          cx.fillStyle = pick ? C.am : C.t3;
+          cx.fillText(pad2(o.pad + 1), 0.65 * rem, y + hh / 2);
+        }
         if (pick) { cx.fillStyle = C.am; cx.fillRect(0, y + L, mark, hh - L); } // selected pad: same amber edge as the selected track
         if (on) { cx.fillStyle = C.am; cx.fillRect(G.gx - L - mark, y + L, mark, hh - L); } // lamp: this row is sounding now
         if (!keys || every || on || o.root || App.pc(o.n) === 0) {
-          cx.fillStyle = on || hot ? C.am : pick || o.root ? C.t1 : o.out ? C.ln3 : C.t2;
-          cx.fillText(o.label, (keys ? 0.7 : 1.1) * rem, y + hh / 2 + L);
+          cx.fillStyle = on || hot ? C.am : pick || o.root ? C.t1 : o.out ? C.t3 : C.t2;
+          const inset = (o.slice ? 0.7 : 2.45) * rem;
+          cx.fillText(o.label, inset, y + hh / 2, G.gx - inset - mark - 2 * L);
         }
       }
       cx.fillStyle = C.ln2;
       cx.fillRect(G.gx - L, 0, L, H); cx.fillRect(0, G.ry - L, W, L); cx.fillRect(0, G.ly, W, L);
+      if (onStep) { cx.fillStyle = C.am; cx.fillRect(X(hov.step), G.ry - 2 * L, X(hov.step + 1) - X(hov.step), 2 * L); }
 
       // notes
       const idx = new Map(R.map((o, r) => [o.n, r])), top = R[0].n, edge = Math.max(2, Math.round(2 * D));
+      const hit = hov?.zone === "grid" && find(clip, R[hov.row].n, hov.step);
+      const resizing = hit && !hov.shiftKey && atTail(hit, hov);
       const laneV = new Map();
-      for (const nt of clip) {
-        if (nt.s >= end || nt.s + nt.l <= start) continue;
-        const val = laneValue(nt);
-        if (nt.s >= start && (!selection.size || selection.has(nt)) && !(laneV.get(nt.s) >= val)) laneV.set(nt.s, val);
+      function drawNote(nt, preview) {
         const r = idx.get(nt.n), x = X(Math.max(start, nt.s)) + L + (nt.s >= start ? Math.round((nt.off || 0) * cw) : 0), w = Math.max(edge + L, X(Math.min(end, nt.s + nt.l)) - X(Math.max(start, nt.s)) - L);
         if (r == null) { // outside the visible rows: a tick on the edge it lies beyond
+          if (preview) return;
           cx.fillStyle = C.am;
           cx.fillRect(x, (keys ? nt.n > top : nt.n < top) ? G.ry + L : G.ly - 3 * L, w, 2 * L);
-          continue;
+          return;
         }
         const rowH = Y(r + 1) - Y(r) - L, hh = keys ? rowH : Math.min(rowH, Math.round(1.7 * rem)); // pad rows are tall, a hit is not
         const y = Y(r) + L + Math.round((rowH - hh) / 2), moving = selection.has(nt);
+        if (preview) {
+          cx.fillStyle = C.fill; cx.fillRect(x, y, w, hh);
+          cx.lineWidth = L; cx.strokeStyle = C.t2;
+          cx.strokeRect(x + L / 2, y + L / 2, w - L, hh - L);
+          return;
+        }
         cx.globalAlpha = moving ? 0.95 : (0.3 + 0.7 * nt.v) * (nt.p < 1 ? 0.45 : 1);
         cx.fillStyle = moving ? C.am : C.t2;
         cx.fillRect(x, y, w, hh);
@@ -383,21 +425,41 @@
         cx.fillStyle = moving ? C.pn : C.t1;
         if(nt.when){cx.fillStyle=C.am;cx.fillRect(x,y,w,Math.min(2*D,hh));cx.fillStyle=moving?C.pn:C.t1;}
         if (nt.s >= start) cx.fillRect(x, y, edge, hh); // bright leading edge marks where the note starts
+        if (nt === hit && resizing) cx.fillRect(x + w - edge, y, edge, hh);
         if (nt.p < 1) { cx.fillRect(x, y, w, L); cx.fillRect(x, y + hh - L, w, L); }
+      }
+      for (const nt of clip) {
+        if (nt.s >= end || nt.s + nt.l <= start) continue;
+        const val = laneValue(nt);
+        if (nt.s >= start && (!selection.size || selection.has(nt)) && !(laneV.get(nt.s) >= val)) laneV.set(nt.s, val);
+        drawNote(nt, false);
+      }
+      // Only a hovering mouse shows the pen's length and chord. A tap or an erase leaves the grid clear.
+      if (!act && !hit && tool === "draw" && hov?.zone === "grid" && hov.mouse && !hov.shiftKey) {
+        for (const nt of penNotes(P, T, hov)) drawNote(nt, true);
+      }
+      if (!act) {
+        let cursor = "";
+        if (hov?.zone === "gut") cursor = "pointer";
+        else if (hov?.zone === "lane" && laneV.has(hov.step)) cursor = "ns-resize";
+        else if (hit && !hov.shiftKey) cursor = resizing ? "ew-resize" : "move";
+        cv.style.cursor = cursor;
       }
 
       // lane
-      cx.fillStyle = C.t3;
+      cx.fillStyle = C.r3; cx.fillRect(0, G.ly + L, G.gx - L, G.lh - L);
+      cx.fillStyle = C.t2;
       cx.font = `500 ${Math.round(rem)}px ${App.FONT}`;
-      cx.fillText(laneTitle(), 0.7 * rem, G.ly + G.lh / 2);
+      cx.fillText(laneTitle(), 0.7 * rem, G.ly + G.lh / 2, G.gx - 1.1 * rem);
       // A bar at its default is dim and one that was changed is bright, like every value on the console.
-      const span = G.lh - 4 * L, base = lane === "r" ? 1 / 8 : NOTE[lane].def, room = cw >= 2.4 * rem;
+      const span = G.lh - 4 * L, base = lane === "r" ? 1 / 8 : NOTE[lane].def;
       cx.textAlign = "left"; cx.textBaseline = "alphabetic";
       for (const [s, val] of laneV) {
         const x = X(s) + L, w = Math.max(2 * L, Math.min(X(s + 1) - X(s) - L, Math.round(1.6 * rem))), hh = Math.max(L, Math.round(span * val)), moved = Math.abs(val - base) > 1e-6;
         cx.globalAlpha = moved ? 0.5 : 0.22; cx.fillStyle = C.t2; cx.fillRect(x, H - hh, w, hh);
         cx.globalAlpha = 1; cx.fillStyle = moved ? C.t1 : C.t2; cx.fillRect(x, H - hh, w, 2 * L);
-        if (room) cx.fillText(lane === "r" ? String(Math.round(val * 8)) : String(Math.round(val * 100)), x + w + 0.3 * rem, Math.max(G.ly + 1.1 * rem, Math.min(H - 0.35 * rem, H - hh + 0.9 * rem)));
+        const label = String(Math.round(val * (lane === "r" ? 8 : 100)));
+        if (cw - w - L >= (label.length * 0.6 + 0.5) * rem) cx.fillText(label, x + w + 0.3 * rem, Math.max(G.ly + 1.1 * rem, Math.min(H - 0.35 * rem, H - hh + 0.9 * rem)));
       }
       cx.textBaseline = "middle";
       if (act?.mode === "box") {
@@ -462,7 +524,7 @@
     const at = (e) => {
       const r = cv.getBoundingClientRect(), x = ((e.clientX - r.left) / r.width) * W, y = ((e.clientY - r.top) / r.height) * H;
       return {
-        x, y,
+        x, y, mouse: e.type === "pointermove" && e.pointerType === "mouse" && !e.buttons, shiftKey: e.shiftKey,
         step: clamp(G.start + Math.floor((x - G.gx) / G.cw), G.start, G.end - 1),
         row: clamp(Math.floor((y - G.ry) / G.rh), 0, R.length - 1),
         zone: y >= G.ly ? (x >= G.gx ? "lane" : "") : y < G.ry ? "" : x < G.gx ? "gut" : "grid",
@@ -475,6 +537,14 @@
       for (const nt of clip) if (nt.n === n && nt.s <= s && s < nt.s + nt.l && (!hit || hit.s <= nt.s)) hit = nt;
       return hit;
     };
+    const atTail = (nt, m) => {
+      const grab = Math.min(G.cw * 0.34, 0.8 * G.rem);
+      const tail = Math.min(nt.s + nt.l, G.steps); // a note that runs past the clip is grabbed at its end
+      return tail <= G.end && m.x >= G.gx + (tail - G.start) * G.cw - grab;
+    };
+    const penNotes = (P, T, m) => App.chordNotes(P, R[m.row].n, isKeys(T) ? chordSize() : 1)
+      .filter(n => n <= 127)
+      .map(n => ({ s: m.step, n, l: Math.min(pen.l, G.steps - m.step), v: pen.v, p: pen.p, r: pen.r }));
     function carve(clip, placed) {
       const protectedNotes = new Set(placed);
       const ranges = new Map();
@@ -836,16 +906,13 @@
       }
       pickPad(o);
       if (hit) {
-        const grab = Math.min(G.cw * 0.34, 0.8 * G.rem);
-        const tail = Math.min(hit.s + hit.l, G.steps); // a note that runs past the clip is grabbed where the clip ends
-        const resize = tail <= G.end && m.x >= G.gx + (tail - G.start) * G.cw - grab;
+        const resize = atTail(hit, m);
         const group = selection.has(hit) ? [...selection] : [hit];
         begin(e, resize ? "size" : "move", { note: hit, grp: group, old: originals(group), st0: m.step, r0: m.row, flip: tool === "select" && e.pointerType === "touch" });
         selection = new Set(group); pen.l = hit.l; pen.v = hit.v;
         hear(hit.n, hit.v);
       } else {
-        const group = App.chordNotes(P, o.n, isKeys(T) ? chordSize() : 1).filter(n => n <= 127)
-          .map(n => ({ s: m.step, n, l: Math.min(pen.l, G.steps - m.step), v: pen.v, p: pen.p, r: pen.r }));
+        const group = penNotes(P, T, m);
         begin(e, "size", { note: group[0], grp: group, old: originals(group), st0: m.step, created: true, ch: true, x0: m.x, y0: m.y, swipe: e.pointerType === "touch" && isKeys(T) });
         selection.clear();
         for (const nt of group) { clip.push(nt); hear(nt.n, nt.v); }

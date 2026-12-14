@@ -22,7 +22,7 @@
     const s = getComputedStyle(document.documentElement), v = (n) => s.getPropertyValue(n).trim();
     App.C = {
       pn: v("--pn"), ln: v("--ln"), ln2: v("--ln2"), ln3: v("--ln3"), t1: v("--t1"), t2: v("--t2"), t3: v("--t3"), am: v("--am"), rd: v("--rd"),
-      r0: v("--r0"), r1: v("--r1"), r2: v("--r2"), r3: v("--r3"), hv: "rgba(255,180,0,0.075)", fill: "rgba(70,196,111,0.26)", fade: "rgba(6,11,8,0.3)",
+      r0: v("--r0"), r1: v("--r1"), r2: v("--r2"), r3: v("--r3"), hv: "rgba(255,180,0,0.075)", fill: "rgba(100,217,158,0.26)", fade: "rgba(13,23,24,0.3)",
     };
     App.FONT = '"IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace';
     App.rem = parseFloat(s.fontSize) || 10;

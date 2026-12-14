@@ -8,7 +8,7 @@ dialog.console-dialog, .pop {
   --F: clamp(9.5px, 1.15rem, 14px);   /* text and values, the console's --fm */
   --L: calc(var(--F) * 0.87);          /* labels and buttons, the console's --fs */
   --H: calc(var(--F) * 1.9);           /* every field and button is this tall */
-  --hd: #83ba95;                       /* panel and section names */
+  --hd: var(--title);                 /* panel and section names */
 }
 
 /* ── the frame: name on the left, the way out on the right, the strip below ── */
@@ -19,7 +19,7 @@ dialog.console-dialog {
 }
 dialog.console-dialog[open] { display: flex; flex-direction: column; }
 dialog.console-dialog:focus-visible { outline: 0; }
-dialog.console-dialog::backdrop { background: #010503cc; }
+dialog.console-dialog::backdrop { background: #02080bcc; }
 dialog.console-dialog > * { flex: 0 1 auto; min-height: 0; min-width: 0; }
 .dlg-hd { flex: none !important; display: flex; align-items: center; gap: 1em; height: calc(var(--F) * 2.3); padding-left: 0.9em; border-bottom: 1px solid var(--ln2); background: var(--pn2); white-space: nowrap; }
 .dlg-hd .tg { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--hd); font-size: var(--L); font-weight: 600; letter-spacing: 0.14em; }
@@ -351,12 +351,12 @@ dialog.console-dialog .find-input { flex: 1; height: calc(var(--F) * 2.3); line-
 .find-map > .find-more { grid-column: 1 / -1; }
 .find-group { margin: 0 0 0.8em; }
 .find-col > .find-group:last-child { margin-bottom: 0; }
-dialog.console-dialog .find-group h3 { margin: 0 0 0.2em; padding-bottom: 0.3em; border-bottom: 1px solid var(--ln2); }
+dialog.console-dialog .find-group h3 { margin: 0 0 0.2em; padding: 0.15em .5em; border-bottom: 1px solid var(--ln2); background:var(--head); box-shadow:inset 2px 0 var(--t2); }
 .find-option { display: flex; align-items: center; justify-content: space-between; gap: 1em; height: calc(var(--F) * 1.6); padding: 0 0.45em; white-space: nowrap; cursor: pointer; }
-.find-option strong { min-width: 0; overflow: hidden; color: var(--t1); text-overflow: ellipsis; }
+dialog.console-dialog .find-option strong { min-width: 0; overflow: hidden; color: var(--title); text-overflow: ellipsis; }
 dialog.console-dialog .find-option small { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; letter-spacing: 0.06em; }
 .find-option[aria-selected=true] { background: var(--am2); box-shadow: inset 2px 0 var(--am); }
-.find-option[aria-selected=true] strong { color: var(--am); }
+dialog.console-dialog .find-option[aria-selected=true] :is(strong,small) { color: var(--am); }
 .find-option.info { cursor: default; }
 .find-option.info strong { color: var(--t2); }
 dialog.console-dialog .find-option.info small { color: var(--t2); }

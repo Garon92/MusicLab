@@ -289,6 +289,20 @@
       el.innerHTML = "";
       heads.length = rows.length = cells.length = slots.length = 0;
       grid = h("div.mx-g");
+      // Follow both coordinates of the clip under the pointer without changing the editable clip.
+      let aimed = [];
+      function aim(cell) {
+        if (cell === aimed[0]) return;
+        for (const el of aimed) el.classList.remove("aim");
+        const index = cells.indexOf(cell);
+        aimed = index < 0 ? [] : [cell, rows[Math.floor(index / 8)].nm, heads[index % 8]];
+        for (const el of aimed) el.classList.add("aim");
+      }
+      grid.onpointerover = e => aim(e.pointerType === "touch" ? null : e.target.closest(".cl"));
+      grid.onpointerleave = () => aim(null);
+      grid.onpointercancel = () => aim(null);
+      grid.onfocusin = e => { if (e.target.matches(":focus-visible")) aim(e.target.closest(".cl")); };
+      grid.onfocusout = () => aim(null);
       for (const [t, tip] of [
         ["TRACK", "TRACK · CLICK = SELECT · DOUBLE-CLICK = RENAME · DROP AUDIO = LOAD"], ["TYPE", "INSTRUMENT TYPE · CLICK ONE = CHOOSE · ALSO IN DEVICE"],
         ["M", "MUTE"], ["S", "SOLO"], ["LEVEL", "TRACK LEVEL · BAR BEHIND = LIVE SIGNAL"], ["PAN", "TRACK PAN"],
@@ -510,7 +524,11 @@
         r.sB.setAttribute("aria-label", "Solo " + T.name); r.sB.setAttribute("aria-pressed", String(!!T.solo));
         r.mB.classList.toggle("on", !!T.mute); r.sB.classList.toggle("on", !!T.solo);
         r.vol.paint(); r.pan.paint();
-        r.cl.forEach((c, k) => { c.classList.toggle("sel", on && k === s.p); c.classList.toggle("dg", T.clips[k].length > 0 || Object.keys(T.automation[k]).length > 0); });
+        r.cl.forEach((c, k) => {
+          c.classList.toggle("in-track", on);
+          c.classList.toggle("in-pattern", k === s.p);
+          c.classList.toggle("sel", on && k === s.p);
+        });
       });
       // Lit only while the transport really follows the song; launched clips or the replay have taken it over otherwise.
       const src = p.performance.source, arranged = src === "arrangement", other = src === "take" ? "THE REPLAY OF LAUNCHES RECORDED IN LIVE…" : "CLIPS LAUNCHED IN LIVE…";
@@ -541,6 +559,8 @@
     // Clip thumbnails: one canvas laid over the 8×8 cell block.
     function draw() {
       if (!cv || cells.length < 64) return;
+      // Recording can redraw just the thumbnails. Update the empty marks and grips before measuring the grid.
+      cells.forEach((c, i) => c.classList.toggle("dg", App.filled(Math.floor(i / 8), i % 8)));
       const a = cells[0], b = cells[63], left = a.offsetLeft, top = a.offsetTop;
       if (!a.offsetWidth) return;
       cv.style.left = left + "px"; cv.style.top = top + "px";

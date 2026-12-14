@@ -76,6 +76,7 @@
     note("Studio","Delete a saved song","HOLD SMAZAT","kids shelf remove song písnička smazat podržet");
     note("Studio","Name, download or share the open song","PÍSNIČKY","kids rename download wav share link url přejmenovat stáhnout sdílet odkaz");
     note("Studio","Six rows in each of 12 sets","PICTURE","kids pads farm animals jungle silly burp fart toy space Czech legrace krknutí prdík vesmír hračky džungle");
+    if (!App.UI.touch) note("Studio","Move in the grid and toggle a note","ARROWS / ENTER","kids beat keyboard picture preview move šipky políčko náhled");
     note("Studio","Play pictures into a piece · a bar of ticks counts in first","RYTMUS / ESC","kids live record sound row hrát na obrázky hotovo count in metronome tick");
     note("Studio","Erase a row, set or piece","GUMA","kids erase smazat guma current letter dílek all pieces A–D instrument sound");
     note("Studio","Vary this rhythm","RYTMUS","kids random vylosovat rytmus");
@@ -182,7 +183,7 @@
     add("Project tuning","File","scala scl microtonal ratios cents temperament ladění",()=>App.InstrumentLab.tuning());
 
     for(const [id,name] of [["mx","Clip matrix"],["ed","Note editor"],["dv","Device"],["sg","Signal analysis"],["fx","Master"]])
-      add("Expand "+name.toLowerCase(),"View","expand focus full view zoom scope spectrum tuner osciloskop zvětšit",()=>App.Workspace.focus(id));
+      add("Expand "+name.toLowerCase(),"View","expand focus full view zoom switch panels scope spectrum tuner osciloskop zvětšit přepnout panel",()=>App.Workspace.focus(id));
     add("Full console","View","all panels back overview zpět",()=>App.Workspace.focus(""),"ESC");
 
     note("Keys","Play notes","A–; · W E T Y U O P","keyboard piano notes hrát klávesy pads 9–16 Q W E R T Y U I");
