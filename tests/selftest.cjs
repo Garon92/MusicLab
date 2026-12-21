@@ -1,7 +1,12 @@
 /* Browser regression checks. Install the test-only dependencies with npm ci, then
    npx playwright install chromium and npm test. Set MUSICLAB_BROWSERS to a comma-
    separated list (chromium,firefox,webkit). Override a browser binary with
-   MUSICLAB_CHROMIUM_PATH, MUSICLAB_FIREFOX_PATH, or MUSICLAB_WEBKIT_PATH. */
+   MUSICLAB_CHROMIUM_PATH, MUSICLAB_FIREFOX_PATH, or MUSICLAB_WEBKIT_PATH.
+   npm test -- kids regressions runs only those suites. Every suite has a page of its own, so several run at once, each
+   in its own browser: MUSICLAB_JOBS says how many (2 unless set; 1 on a machine that is busy). With four on a ten-core
+   Mac the checks that follow the clock missed their moments, though each passed alone. A suite that fails does
+   not stop the others, and the run ends with a list of what failed. MUSICLAB_TRIES=2 gives a failed suite one more go
+   and says so: for a shared machine whose clock stalls, never to pass over a failure at home. */
 "use strict";
 
 const assert = require("node:assert/strict");
@@ -152,7 +157,12 @@ async function checkLayout(page) {
   await page.evaluate(() => App.select(0, 0));
 }
 
-async function run(browserName, url) {
+// The suites, the longest first so that the last ones to end are short. "base" is this file's own.
+const SUITES = ["regressions", "console-rules", "kids", "mobile-console", "kids-stamp", "kids-sound", "mobile-kids", "kids-storage", "kids-stage", "console-kit",
+  "sampler-lab", "rack-laboratory", "instrument-lab", "kids-world", "kids-music", "kids-share", "kids-scopes", "signal-workshop", "composition-lab", "audio-studio",
+  "base", "workstation", "operations", "phrases", "automation", "performance", "mix-rack", "material-midi", "capture-rules-finder", "conductor", "scenes-eq", "android"];
+
+async function open(browserName) {
   const executablePath = process.env["MUSICLAB_" + browserName.toUpperCase() + "_PATH"];
   const browser = await browsers[browserName].launch({ headless: true, ...(executablePath && { executablePath }) });
   // Every page the suites open plays through the test's own output device (device.js: 48 kHz, heard 10 ms late), so the
@@ -164,8 +174,13 @@ async function run(browserName, url) {
     browser.newContext = async (options) => { const context = await make(options); await context.addInitScript(device); if (mute) await context.addInitScript(mute); return context; };
     browser.newPage = async (options) => { const context = await browser.newContext(options), page = await context.newPage(); page.once("close", () => context.close().catch(() => {})); return page; };
   }
+  return browser;
+}
+
+async function suite(browser, name, url) {
+  const context = await browser.newContext({ viewport: { width: 1600, height: 900 }, acceptDownloads: true });
   try {
-    const page = await browser.newPage({ viewport: { width: 1600, height: 900 }, acceptDownloads: true });
+    const page = await context.newPage();
     page.setDefaultTimeout(8000);
     const errors = [];
     page.on("pageerror", error => errors.push(error.message));
@@ -174,7 +189,12 @@ async function run(browserName, url) {
     await page.goto(url);
     await page.waitForSelector("#ed canvas");
     await page.evaluate(() => document.fonts.ready);
+    if (name === "base") await base(page, errors); else await require("./" + name + ".cjs")(page);
+    assert.deepEqual(errors, []);
+  } finally { await context.close().catch(() => {}); }
+}
 
+async function base(page, errors) {
     // A genuine canvas gesture and one UI undo, on an initially empty drum clip.
     const grid = page.locator("#ed canvas");
     const bounds = await grid.boundingBox();
@@ -250,12 +270,7 @@ async function run(browserName, url) {
     await confirmIfAsked(page, name);
     assert.deepEqual(await project(page), original);
     assert.deepEqual(errors, []);
-    for (const suite of ["workstation", "operations", "phrases", "automation", "performance", "audio-studio", "mix-rack", "material-midi", "capture-rules-finder", "conductor", "sampler-lab", "scenes-eq", "composition-lab", "rack-laboratory", "signal-workshop", "instrument-lab", "console-rules", "console-kit", "regressions", "kids-storage", "kids-world", "kids-music", "kids", "kids-stage", "kids-scopes", "kids-share", "kids-stamp", "kids-sound", "mobile-kids", "mobile-console", "android"]) {
-      await require("./" + suite + ".cjs")(page);
-    }
-    assert.deepEqual(errors, []);
-    console.log(browserName + " " + browser.version() + " — passed 6 viewports, input/undo, transport, tape, WAV/MIDI, JSON, recovery, batch operations, phrases, automation, patches, arrangement, live performance, audio studio, stems, library, MIDI devices, capture, conductor, granular and multisampling, transcription, scenes, EQ, command search, cycle capture, song curves, modular and wavetable synthesis, Scala, spectral editing, resampling, convolution, branched racks and signal measurement, console rules in every dialog, one control language for the console and its dialogs, regressions from review, band studio, shelf, microphone, sound painting and signal screens");
-  } finally { await browser.close(); }
+    console.log("Base · 6 viewports, input and undo, transport, tape, WAV and MIDI, project files and recovery");
 }
 
 (async () => {
@@ -263,11 +278,32 @@ async function run(browserName, url) {
   assert.deepEqual(old, [], "index.html serves stale versions of " + old.join(", ") + " · run npm run stamp");
   const requested = (process.env.MUSICLAB_BROWSERS || "chromium").split(",").map(s => s.trim());
   if (requested.some(s => !Object.hasOwn(browsers, s))) throw Error("Use chromium, firefox or webkit in MUSICLAB_BROWSERS");
-  const server = await serve();
-  try {
-    for (const name of requested) await run(name, "http://127.0.0.1:" + server.address().port + "/");
-  } finally {
+  const only = process.argv.slice(2), unknown = only.filter(s => !SUITES.includes(s));
+  if (unknown.length) throw Error("No suite named " + unknown.join(", ") + " · there is " + SUITES.join(", "));
+  const queue = requested.flatMap(browser => SUITES.filter(s => !only.length || only.includes(s)).map(name => ({ browser, name })));
+  const total = queue.length, jobs = Math.min(total, Math.max(1, +process.env.MUSICLAB_JOBS || 2)), tries = Math.max(1, +process.env.MUSICLAB_TRIES || 1);
+  const failed = [], again = [], server = await serve(), url = "http://127.0.0.1:" + server.address().port + "/", began = Date.now(), versions = new Set();
+  const work = async () => {
+    let browser = null, kind = "";
+    try {
+      for (let job; (job = queue.shift());) {
+        for (let go = 1; go <= tries; go++) {
+          // a browser is kept from one suite to the next, and a failed one starts over in a new browser
+          if (kind !== job.browser || go > 1) { await browser?.close().catch(() => {}); browser = await open(kind = job.browser); versions.add(kind + " " + browser.version()); }
+          const start = Date.now(), label = job.browser + " " + job.name;
+          try { await suite(browser, job.name, url); console.log("  ok " + label + " · " + Math.round((Date.now() - start) / 1000) + " s"); if (go > 1) again.push(label); break; }
+          catch (error) { console.error("FAILED " + label + (tries > 1 ? " · try " + go : "")); console.error(error); if (go === tries) { failed.push(label); await browser.close().catch(() => {}); kind = ""; } }
+        }
+      }
+    } finally { await browser?.close().catch(() => {}); }
+  };
+  try { await Promise.all(Array.from({ length: jobs }, work)); }
+  finally {
     server.closeAllConnections();
     await new Promise(resolve => server.close(resolve));
   }
+  if (again.length) console.log("Passed only on another try: " + again.join(", "));
+  const spent = " · " + jobs + " at once, " + Math.round((Date.now() - began) / 1000) + " s";
+  if (failed.length) { console.error(failed.length + " of " + total + " suites failed in " + [...versions].join(", ") + ": " + failed.join(", ") + spent); process.exitCode = 1; }
+  else console.log([...versions].join(", ") + " — passed " + total + " suites" + spent);
 })().catch(error => { console.error(error); process.exitCode = 1; });
