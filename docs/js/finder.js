@@ -180,6 +180,7 @@
       if(cmd!=="restore" || App.hasRecovery())add(label,"File",aliases,()=>App.file(cmd),key);
     }
     add("Material library","File","library save phrase audition break knihovna",()=>App.Library.open());
+    if(App.version)add("Newest version","File","update download apk version nová verze aktualizace stáhnout",()=>App.getNewest(),App.version);
     add("Project tuning","File","scala scl microtonal ratios cents temperament ladění",()=>App.InstrumentLab.tuning());
 
     for(const [id,name] of [["mx","Clip matrix"],["ed","Note editor"],["dv","Device"],["sg","Signal analysis"],["fx","Master"]])
@@ -191,7 +192,7 @@
     note("Keys","Select track","1–8 · UP DOWN","stopa");
     note("Keys","Select all notes","CTRL/CMD A","select all vybrat vše menu hold");
     note("Keys","Move selected notes","ARROWS","nudge shift posun not transpose octave beat clip shift up down transponovat");
-    note("Keys","Copy / paste notes","CTRL/CMD C · V","copy paste clipboard duplicate another clip track pattern kopírovat vložit menu hold select");
+    note("Keys","Copy/paste notes","CTRL/CMD C · V","copy paste clipboard duplicate another clip track pattern kopírovat vložit menu hold select");
     note("Keys","Duplicate notes","CTRL/CMD D","copy duplikovat");
     note("Keys","Delete notes","DELETE","remove smazat");
     note("Keys","Select pattern","LEFT RIGHT","pattern");

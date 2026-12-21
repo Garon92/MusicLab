@@ -1,7 +1,7 @@
 /* MusicLab for Android (android/) lends the page window.MusicLabAndroid before it loads; docs/js/native.js is the
    page's side of it. Here a stand-in takes the app's place: files leave in pieces, a share and a song link carry the
    public address, the back gesture asks the face on screen, the music stops and the screen sleeps when the app leaves,
-   and the app hears the face and when it is ready. In a browser without the bridge, native.js changes nothing. */
+   the version shows beside the way to the newest one, and the app hears the face and when it is ready. In a browser without the bridge, native.js changes nothing. */
 "use strict";
 const assert = require("node:assert/strict");
 
@@ -19,6 +19,7 @@ function standIn() {
     keepAwake(on) { calls.push(["keepAwake", on]); },
     ready() { calls.push(["ready"]); },
     corner() { return 12; },
+    version() { return "1.65"; },
   };
   window.androidStandIn = { calls, files, refuseShares() { shares = false; } };
 }
@@ -86,6 +87,17 @@ module.exports = async function android(reference) {
     assert.equal(await page.evaluate(own => { window.androidStandIn.refuseShares(); App.share = async d => "copied " + d.url; return App.share({ url: own }); }, own),
       "copied https://garon92.github.io/MusicLab/#sBabc");
 
+    // The app cannot see that a newer version is out: FILE says which one this is and leads to the page of the newest.
+    const opened = [];
+    await page.route("https://github.com/**", route => { opened.push(route.request().url()); return route.fulfill({ status: 204 }); }); // 204: the page stays, as in the app
+    const NEWEST = "https://github.com/Garon92/MusicLab/releases/latest";
+    await page.locator("#top .bt").filter({ hasText: /^FILE$/ }).click();
+    const newest = page.getByRole("menuitem", { name: /^Newest version/i });
+    assert.match(await newest.innerText(), /THIS IS 1\.65/i);
+    await newest.click();
+    for (let i = 0; i < 40 && !opened.length; i++) await page.waitForTimeout(50);
+    assert.deepEqual(opened.splice(0), [NEWEST]);
+
     // The band: the app hears the face, and a song link it shares points at the site.
     await page.keyboard.press("Escape");
     await page.evaluate(() => App.Kids.enter());
@@ -97,6 +109,16 @@ module.exports = async function android(reference) {
     await page.evaluate(() => App.Kids.dispatch("note", 0, 0));
     const link = await page.evaluate(async () => { navigator.clipboard.writeText = async () => {}; return (await App.Kids.dispatch("share")).link; });
     assert.match(link, /^https:\/\/garon92\.github\.io\/MusicLab\/#sB[\w-]+$/);
+
+    // The band's version stands on the parents' page, behind the hold of Záloha.
+    await page.locator('#kids-root [data-k="shelf"]').filter({ visible: true }).click();
+    const lock = await page.locator('#kids-root [data-k="backup"]').filter({ visible: true }).boundingBox();
+    await page.mouse.move(lock.x + lock.width / 2, lock.y + lock.height / 2); await page.mouse.down(); await page.waitForTimeout(2300); await page.mouse.up();
+    assert.match(await page.locator("#kids-root .kv-version").innerText(), /verzi 1\.65\./);
+    await page.locator('#kids-root [data-k="newest"]').click();
+    for (let i = 0; i < 40 && !opened.length; i++) await page.waitForTimeout(50);
+    assert.deepEqual(opened, [NEWEST]);
+    while (await page.evaluate(() => App.Kids.back()));
 
     // Back: true only when the face on screen closed something; with nothing open the app steps back.
     assert.deepEqual(await page.evaluate(() => {

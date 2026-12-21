@@ -748,6 +748,12 @@
     songAction(actions,"Obnovit ze zálohy","restoreBackup","undo",()=>App.pickFile(".json,application/json",files=>{
       say("Čtu zálohu…");Promise.resolve(call("restoreBackup",files[0])).then(text=>{if(text)said(text);});
     },false),"kv-restore-song");
+    // The Android app cannot see that a newer one is out: it says its own number here, on the parents' page, beside the
+    // way to the newest one.
+    if(!App.version)return;
+    const row=element("div","kv-version",inner);
+    element("p","kv-backup-note",row).textContent="Tahle aplikace má verzi "+App.version+". Novou nainstaluj přes ni, písničky zůstanou.";
+    button(row,"Otevřít v prohlížeči stránku s nejnovější verzí","newest","<span>Nejnovější verze</span>",()=>App.getNewest());
   }
   // What a finished shelf action says, on the shelf where its songs now stand.
   function said(text){

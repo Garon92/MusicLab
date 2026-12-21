@@ -39,6 +39,10 @@ class Bridge(private val app: MainActivity, private val saves: Saves) {
     @JavascriptInterface
     fun ready() = app.pageReady()
 
+    /** The installed version as its release is called (1.64): the page shows it beside the way to the newest one. */
+    @JavascriptInterface
+    fun version(): String = app.versionName()
+
     /** The radius of the screen's rounded corners in CSS pixels (0 where they are square or unknown). */
     @JavascriptInterface
     fun corner(): Int = app.cornerCss()

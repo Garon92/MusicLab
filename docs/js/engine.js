@@ -816,6 +816,7 @@
       if (E.input) return Promise.resolve(E.input);
       if (opening) return opening;
       const version = inputVersion;
+      App.session("play-and-record");
       opening = navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } })
         .then(stream => {
           if (version !== inputVersion) {
@@ -827,11 +828,11 @@
           inputNode.connect(E.input); E.input.connect(rack.mic); mon = G(0);
           E.input.connect(mon).connect(dry);
           return E.input;
-        }).finally(() => { if (version === inputVersion) opening = null; });
+        }).finally(() => { if (version === inputVersion) { opening = null; if (!E.input) App.session("playback"); } });
       return opening;
     };
     E.closeInput = () => {
-      inputVersion++; opening = null;
+      inputVersion++; opening = null; App.session("playback");
       if (srcNode && srcNode === E.input) E.source("out");
       if (inputStream) inputStream.getTracks().forEach(t => t.stop());
       for (const node of [inputNode, E.input, mon]) if (node) node.disconnect();

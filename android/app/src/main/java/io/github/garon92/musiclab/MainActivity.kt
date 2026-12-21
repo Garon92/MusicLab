@@ -434,6 +434,9 @@ class MainActivity : Activity() {
 
     private fun faceColour() = if (mode == KIDS) getColor(R.color.paper) else getColor(R.color.console)
 
+    /** The installed version's name: the number of its release on GitHub. */
+    fun versionName(): String = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull().orEmpty()
+
     /** The rounded corners' radius in CSS pixels: the page reads it as var(--corner) (native.js). */
     fun cornerCss(): Int = (corner / resources.displayMetrics.density).roundToInt()
 

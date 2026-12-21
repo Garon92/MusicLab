@@ -96,7 +96,14 @@ jobs:
           case "$current" in
             apk-1.*) if [ "${current#apk-1.}" -gt "$code" ] 2>/dev/null; then latest=false; fi ;;
           esac
-          git log -1 --format=%s "$GITHUB_SHA" > notes.md
+          # The app's own way to the newest version opens this page: the file and what to do with it come first.
+          {
+            echo "**[MusicLab.apk](https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/MusicLab.apk)**"
+            echo
+            echo "Stáhni a nainstaluj přes starou verzi, písničky zůstanou. / Download it and install it over the old version, the songs stay."
+            echo
+            git log -1 --format=%s "$GITHUB_SHA"
+          } > notes.md
           # GitHub's API sometimes answers 5xx, and a failed attempt may leave a draft behind.
           for attempt in 1 2 3; do
             if [ "$(gh release view "$tag" --json isDraft -q .isDraft 2>/dev/null)" = "true" ]; then

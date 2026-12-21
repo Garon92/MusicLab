@@ -4,8 +4,8 @@
    In the app: a saved file goes to Downloads in pieces (App.download, and every link with a download attribute), a
    share opens Android's share sheet (App.share), a shared link carries the public address (App.siteAddress) instead of
    the app's private one, the back gesture closes what is open (MusicLabBack), the music stops when the app leaves the
-   screen (MusicLabPause), the screen stays on while it plays, and the app hears which face is shown (setMode) and when
-   it is ready to replace the splash. */
+   screen (MusicLabPause), the screen stays on while it plays, the page can say which version it is (App.version), and
+   the app hears which face is shown (setMode) and when it is ready to replace the splash. */
 (() => {
   "use strict";
   const bridge = window.MusicLabAndroid;
@@ -79,6 +79,11 @@
     Object.defineProperty(App, key, { configurable: true, enumerable: true, get: () => value, set: (f) => { pageOwn[key] = f; } });
   }
 
+  /* ── The version. The app has no internet permission, so it cannot see that a newer one is out: it says its own
+     number and opens the page of the newest one in the browser, where the two can be compared. ── */
+  try { App.version = String(bridge.version() || ""); } catch {}
+  App.getNewest = () => { location.href = "https://github.com/Garon92/MusicLab/releases/latest"; };
+
   /* ── The face: Android colours the window around the page for it, and the splash goes once it is on screen. ── */
   const kids = () => html.classList.contains("face-kids") || document.body.classList.contains("band-open");
   let mode = "";
@@ -99,32 +104,11 @@
     try { return (kids() ? App.Kids?.back?.() : App.back?.()) === true; } catch { return false; }
   };
 
-  /* ── Leaving the screen: the transport stops as its own button stops it, and the audio clock rests until the app
-     comes back (MusicLabResume), so a silent page costs no battery in the background. ── */
-  let rested = false;
-  window.MusicLabPause = () => {
-    try {
-      if (App.Seq?.playing) {
-        if (App.Kids?.active) App.Kids.play();
-        else if (App.playToggle) App.playToggle();
-        else App.Seq.stop();
-      }
-    } catch {}
-    try { const ctx = App.E?.ctx; if (ctx?.state === "running") { rested = true; ctx.suspend().catch(() => {}); } } catch {}
-    return true;
-  };
-  window.MusicLabResume = () => {
-    if (!rested) return;
-    rested = false;
-    try { App.E?.ctx?.resume().catch(() => {}); } catch {}
-  };
-
-  // The screen stays on while the transport plays or the tape rolls.
-  let awake = false;
-  setInterval(() => {
-    const on = !!(App.Seq?.playing || App.taping);
-    if (on !== awake) { awake = on; try { bridge.keepAwake(on); } catch {} }
-  }, 250);
+  /* ── Leaving the screen and coming back (phone.js): the transport stops and the audio clock rests. The screen stays on
+     through the app's own window. ── */
+  window.MusicLabPause = App.rest;
+  window.MusicLabResume = App.wake;
+  App.screenOn = (on) => { try { bridge.keepAwake(on); } catch {} };
 
   // The screen's rounded corners: var(--corner) is their radius, for whatever sits right in a corner of the page.
   try { html.style.setProperty("--corner", (Number(bridge.corner()) || 0) + "px"); } catch {}

@@ -33,6 +33,7 @@
     if (App.E) { if (App.E.ctx.state !== "running") App.E.ctx.resume().catch(() => UI.msg("AUDIO SUSPENDED · CLICK PLAY TO RESUME")); return App.E; }
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) { UI.msg("THIS BROWSER HAS NO WEB AUDIO"); return null; }
+    App.session("playback");
     try { App.E = App.Engine(new AC({ latencyHint: "interactive" }), () => App.P); } catch (e) { UI.msg("AUDIO OUTPUT FAILED TO START"); return null; }
     if(App.Kids?.active){App.KidsMusic.sync();App.E.source("out");}
     else {App.E.syncAll();App.Sg.source();}
