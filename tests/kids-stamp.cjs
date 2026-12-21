@@ -86,7 +86,8 @@ module.exports=async function kidsStamp(reference){
       await touch("touchStart",start);await touch("touchMove",target);await ghost.waitFor();await touch("touchEnd");
       await page.waitForFunction(()=>App.P.tracks[App.P.sel.t].clips[App.P.sel.p].length===1);
       assert.deepEqual((await notes()).map(n=>[n.n,n.s]),[[39,10]]);
-      await control("undo").tap();assert.deepEqual(await notes(),[]);await cdp.detach();
+      // the browser makes the tap's click in its own time, after the touch has been handed over
+      await control("undo").tap();await page.waitForFunction(()=>!App.P.tracks[App.P.sel.t].clips[App.P.sel.p].length);await cdp.detach();
     }
     // A second tap on the same picture takes it out without sounding it again.
     await page.evaluate(()=>{const original=App.KidsMusic.audition;window.testStampAuditions=0;
