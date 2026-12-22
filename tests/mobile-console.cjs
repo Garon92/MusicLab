@@ -333,7 +333,7 @@ module.exports = async function mobileConsole(reference) {
         await finger.press(page.locator(".mn .mn-i", { hasText: item }));
         return got;
       };
-      const saved = await file("Save project");
+      const saved = await file("Save file");
       assert.match(saved.suggestedFilename(), /\.json$/, "the project is saved" + at);
       if (size === PHONES[0]) {
         const wav = await file("Export audio"), bytes = require("node:fs").readFileSync(await wav.path());

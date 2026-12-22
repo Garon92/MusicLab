@@ -57,9 +57,9 @@ module.exports=async function instrumentLab(reference) {
     for(const r of measure)assert.ok(Number.isFinite(r.peak)&&r.peak<1 && r.rms>.005,JSON.stringify(measure));
     assert.ok(measure[0].a>.03 && measure[1].a>measure[1].b*3 && measure[3].b>measure[3].a*3,JSON.stringify(measure));
     assert.ok(measure[2].a>.02 && measure[2].b>.02,JSON.stringify(measure));
-    const saved=p.waitForEvent("download");await file("Save project");const bytes=await fs.readFile(await(await saved).path());
+    const saved=p.waitForEvent("download");await file("Save file");const bytes=await fs.readFile(await(await saved).path());
     await p.evaluate(()=>{App.P=App.newProject();App.refresh();});
-    const read=p.waitForEvent("filechooser");await file("Open project");await(await read).setFiles({name:"Instrument.musiclab.json",mimeType:"application/json",buffer:bytes});
+    const read=p.waitForEvent("filechooser");await file("Open file");await(await read).setFiles({name:"Instrument.musiclab.json",mimeType:"application/json",buffer:bytes});
     await btn("Open project").click();await p.waitForFunction(()=>App.P.tracks[3].syn.frames.length===3);
     assert.deepEqual(await p.evaluate(()=>[App.P.tracks[3].syn.graph.nodes.length,App.P.tracks[3].syn.design,App.P.tuning.hz]),[2,2,260]);
     await p.evaluate(()=>App.select(3,0));await btn("PATCH…").click();await p.getByLabel("Instrument patch",{exact:true}).selectOption({label:"Wire test"});await btn("Load patch").click();
@@ -84,14 +84,14 @@ module.exports=async function instrumentLab(reference) {
     await p.keyboard.down("a");
     await p.waitForFunction(()=>{const an=App.E.tracks[7].an,a=new Float32Array(an.fftSize);an.getFloatTimeDomainData(a);return a.some(v=>Math.abs(v)>.001);});
     await p.keyboard.up("a");
-    const exportFlow=p.waitForEvent("download");await file("Save project");
+    const exportFlow=p.waitForEvent("download");await file("Save file");
     const portable=await fs.readFile(await(await exportFlow).path());
     const restored=await browser.newPage();let captured;
     try{
       restored.on("pageerror",e=>errors.push(e.message));await restored.goto(reference.url());
       const importFlow=restored.waitForEvent("filechooser");
       await restored.getByRole("button",{name:"File",exact:true}).click();
-      await restored.getByRole("menuitem",{name:/Open project/}).click();
+      await restored.getByRole("menuitem",{name:/Open file/}).click();
       await(await importFlow).setFiles({name:"Graph to spectrum.json",mimeType:"application/json",buffer:portable});
       await restored.getByRole("button",{name:"Open project",exact:true}).click();
       await restored.waitForFunction(()=>App.P.tracks[7].smp.id && App.samples.has(App.P.tracks[7].smp.id));

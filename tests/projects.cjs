@@ -189,7 +189,7 @@ module.exports = async function projects(page) {
     return facts.at(-1);
   };
   const count = async () => (await shelf()).length;
-  assert.equal(await bring(/^Open project/, "again.musiclab.json", bytes), "Stays in Projects: SIDE B");
+  assert.equal(await bring(/^Open file/, "again.musiclab.json", bytes), "Stays in Projects: SIDE B");
   const first = await inPlace("a file");
   assert.equal(first.name, "GLASS HARBOUR");
   assert.equal(first.content, B.content);
@@ -201,7 +201,7 @@ module.exports = async function projects(page) {
   C.content = (await inPlace("an edit after undoing a file")).content;
   assert.deepEqual([(await now()).id, (await place(first.id)).content, (await place(B.id)).content], [C.id, B.content, B.content]);
   // The same file again, this time with the id of a project kept here in it, as a file written by hand could have.
-  await bring(/^Open project/, "again.musiclab.json", Buffer.from(JSON.stringify({ ...raw, id: B.id })));
+  await bring(/^Open file/, "again.musiclab.json", Buffer.from(JSON.stringify({ ...raw, id: B.id })));
   const second = await inPlace("the same file again");
   assert.equal(await count(), 5, "the same file twice is two projects");
   assert.equal(new Set([first.id, second.id, B.id]).size, 3);
@@ -442,7 +442,7 @@ module.exports = async function projects(page) {
     } else {
       await shut(p);
       const chooser = p.waitForEvent("filechooser");
-      await file(/^Open project/, p);
+      await file(/^Open file/, p);
       await (await chooser).setFiles({ name: "x.musiclab.json", mimeType: "application/json", buffer: bytes });
       await p.locator("dialog[open] .confirm-action").waitFor();
       assert.match(await p.locator("dialog[open] dl").textContent(), /ReplacesGOES ON · Undo available$/, "refused: a file replaces the open project, as it always did, and says so");

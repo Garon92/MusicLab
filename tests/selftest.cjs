@@ -230,7 +230,7 @@ async function base(page, errors) {
 
     await page.evaluate(() => App.select(2, 1));
     const original = await project(page);
-    const saved = await download(page, () => menu(page, /Save project/i));
+    const saved = await download(page, () => menu(page, /Save file/i));
     assert.equal(JSON.parse(saved.bytes).name, name);
     const wave = await download(page, () => menu(page, /Export audio/i));
     const render = inspectWav(wave.bytes);
@@ -250,7 +250,7 @@ async function base(page, errors) {
 
     // Open the downloaded project through the normal file picker.
     await page.evaluate(() => { App.P.name = "TEMP"; App.P.tracks[0].clips[0] = []; App.commit(); App.refresh(); });
-    const [picker] = await Promise.all([page.waitForEvent("filechooser"), menu(page, /Open project/i)]);
+    const [picker] = await Promise.all([page.waitForEvent("filechooser"), menu(page, /Open file/i)]);
     await picker.setFiles({ name: saved.name, mimeType: "application/json", buffer: saved.bytes });
     await confirmIfAsked(page, name);
     assert.deepEqual(await project(page), original);

@@ -243,7 +243,7 @@ module.exports=async function kidsWorld(reference){
     assert.ok(summary.wavs,"the band's sounds from a project saved with WAV files are the ones this version has");
 
     const file=async(p,name)=>{await p.getByRole("button",{name:"File",exact:true}).click();await p.getByRole("menuitem",{name}).click();};
-    const [exported]=await Promise.all([page.waitForEvent("download"),file(page,/Save project/i)]);
+    const [exported]=await Promise.all([page.waitForEvent("download"),file(page,/Save file/i)]);
     const copy=await fs.readFile(await exported.path()), fresh=await browser.newContext();
     try {
       const receiver=await fresh.newPage();receiver.on("pageerror",e=>errors.push(e.message));
@@ -251,7 +251,7 @@ module.exports=async function kidsWorld(reference){
       // can open the exported project using its embedded audio.
       await receiver.route("**/audio/kids/*.flac",route=>route.abort());
       await receiver.goto(reference.url());
-      const [picker]=await Promise.all([receiver.waitForEvent("filechooser"),file(receiver,/Open project/i)]);
+      const [picker]=await Promise.all([receiver.waitForEvent("filechooser"),file(receiver,/Open file/i)]);
       await picker.setFiles({name:"Band.musiclab.json",mimeType:"application/json",buffer:copy});
       await receiver.locator("dialog[open] .confirm-action").click();
       await receiver.waitForFunction(()=>App.P.name==="POCKET BAND" && [...App.sampleIds(App.P)].every(id=>App.samples.has(id)));

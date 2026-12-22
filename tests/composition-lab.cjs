@@ -54,10 +54,10 @@ module.exports=async function compositionLab(reference){
     });
     assert.ok(measured.peak>.005 && measured.rms>.001);assert.ok(measured.midiNotes>=generated.length && measured.cc);
     const file=async(label)=>{await button("File").click();await page.getByRole("menuitem",{name:label}).click();};
-    const [save]=await Promise.all([page.waitForEvent("download"),file(/Save project/i)]);
+    const [save]=await Promise.all([page.waitForEvent("download"),file(/Save file/i)]);
     const packed=await fs.readFile(await save.path());const before=JSON.parse(packed);
     await page.evaluate(()=>{App.P.name="TEMP";App.P.cycles[1].pitch.values=[];App.P.songCurves[1]={};App.commit();});
-    const [picker]=await Promise.all([page.waitForEvent("filechooser"),file(/Open project/i)]);
+    const [picker]=await Promise.all([page.waitForEvent("filechooser"),file(/Open file/i)]);
     await picker.setFiles({name:"Lab.json",mimeType:"application/json",buffer:packed});
     await page.locator("dialog[open] .confirm-action").click();
     await page.waitForFunction(()=>App.P.name==="CYCLE LAB");

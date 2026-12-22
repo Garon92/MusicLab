@@ -198,10 +198,18 @@ module.exports = async function consoleKit(page) {
   await threshold().hover();
   await page.waitForFunction(() => /DRAG \/ WHEEL \/ ARROWS = ADJUST/.test(document.querySelector("dialog[open]").dataset.st));
   assert.match(await dialog.getAttribute("data-st"), /^Sidechain threshold {2}-?\d/, "the strip names the field and its value");
-  await wheel(threshold(), 3);
-  const wheeled = +(await threshold().inputValue());
-  assert.ok(wheeled > start, "wheel up raises the value: " + start + " to " + wheeled);
-  await page.waitForFunction(v => App.P.rack.strips[1].threshold === v, wheeled);
+  // Notches less than 350 ms apart are one turn of the wheel. A busy machine can spread them further: turned again then.
+  await state(() => { window.notches = []; addEventListener("wheel", () => window.notches.push(performance.now()), true); });
+  let wheeled;
+  for (let turn = 0; turn < 8; turn++) {
+    await state(() => { window.notches.length = 0; });
+    await wheel(threshold(), 3);
+    wheeled = +(await threshold().inputValue());
+    assert.ok(wheeled > start, "wheel up raises the value: " + start + " to " + wheeled);
+    await page.waitForFunction(v => App.P.rack.strips[1].threshold === v, wheeled);
+    if (await state(() => window.notches.slice(1).every((t, i) => t - window.notches[i] < 300))) break;
+    await page.evaluate(v => { while (App.P.rack.strips[1].threshold !== v) App.doUndo(-1); App.Rack.mixer(1); }, start);
+  }
   await state(() => App.doUndo(-1));
   assert.equal(await state(() => App.P.rack.strips[1].threshold), start, "three notches of the wheel are one undo step");
   await state(() => App.doUndo(1));
@@ -455,7 +463,7 @@ module.exports = async function consoleKit(page) {
     await state(() => App.doUndo(-1));
     await focusOn('#top [aria-label="File"]');
     await page.keyboard.press("Enter"); await page.keyboard.press("ArrowDown");
-    assert.equal(await focused(), "MENU Open project…CTRL/CMD O");
+    assert.equal(await focused(), "MENU Open file…CTRL/CMD O");
     await page.keyboard.press("Escape");
     assert.deepEqual([await focused(), await state(() => !!document.querySelector(".mn"))], ["File", false]);
     // SHIFT F10 opens a button's menu: what ALT-click does on M is reached without the mouse.

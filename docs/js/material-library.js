@@ -131,7 +131,7 @@
     if(project!==App.P)return;
     try {
       const {dest,durable}=await insert(meta,withSounds,target);
-      App.UI.msg(meta.name+" › "+App.P.tracks[dest.tracks[0]].name+" / "+App.PATS[dest.p]+(durable?"":" · SAVE PROJECT TO KEEP AUDIO"));
+      App.UI.msg(meta.name+" › "+App.P.tracks[dest.tracks[0]].name+" / "+App.PATS[dest.p]+(durable?"":" · SAVE A FILE TO KEEP AUDIO"));
     } catch(e){App.UI.msg(e.message);}
   }
   function open() {

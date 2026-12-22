@@ -121,11 +121,11 @@ module.exports=async function checkPerformance(reference){
     const file=async pattern=>{
       await page.getByRole("button",{name:"File",exact:true}).click();await page.getByRole("menuitem",{name:pattern}).click();
     };
-    const [saved]=await Promise.all([page.waitForEvent("download"),file(/Save project/i)]);
+    const [saved]=await Promise.all([page.waitForEvent("download"),file(/Save file/i)]);
     const bytes=await fs.readFile(await saved.path()),stored=JSON.parse(bytes);
     assert.deepEqual(stored.performance.take.events,result.events);assert.equal(stored.harmony.follow[2],"chord");
     await page.evaluate(()=>{App.P.name="REPLACED";App.P.performance.take.events=[];App.commit();});
-    const [picker]=await Promise.all([page.waitForEvent("filechooser"),file(/Open project/i)]);
+    const [picker]=await Promise.all([page.waitForEvent("filechooser"),file(/Open file/i)]);
     await picker.setFiles({name:saved.suggestedFilename(),mimeType:"application/json",buffer:bytes});
     await page.waitForFunction(name=>App.P.name===name || !!document.querySelector("dialog[open] .confirm-action"),stored.name);
     if(await page.locator("dialog[open] .confirm-action").count())await page.locator("dialog[open] .confirm-action").click();

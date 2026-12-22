@@ -74,7 +74,7 @@ module.exports = async function android(reference) {
         whole: back.length === bytes.length && back.every((v, i) => v === bytes[i]) };
     });
     assert.deepEqual(sent, { ok: true, mime: "audio/wav", pieces: 3, longest: 524288, done: true, whole: true });
-    // Every save of the console goes the same way, its own link with a download attribute included: File → Save project.
+    // Every save of the console goes the same way, its own link with a download attribute included: File → Save file.
     await page.evaluate(() => { App.P.name = "ANDROID"; return App.file("save"); });
     await page.waitForFunction(() => Object.values(window.androidStandIn.files).some(f => f.name === "ANDROID.musiclab.json" && f.done));
     assert.equal(await page.evaluate(() => JSON.parse(decodeURIComponent(escape(Object.values(window.androidStandIn.files).find(f => f.name === "ANDROID.musiclab.json").pieces.map(atob).join("")))).app), "MUSICLAB");
