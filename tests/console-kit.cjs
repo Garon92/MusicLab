@@ -487,6 +487,21 @@ module.exports = async function consoleKit(page) {
     assert.equal(await focused(), "BATCH EDIT…", "closing gives the focus back");
     await page.keyboard.press(TAB);
     assert.deepEqual([await focused(), await state(() => document.querySelector(".st-h").textContent)], ["PHRASE…", await state(() => [...document.querySelectorAll("#mx button")].find((b) => /PHRASE/.test(b.textContent)).dataset.tip)], "the status line follows the keyboard's focus");
+    // Once a dialog has closed, a browser says again what lies under the pointer at rest: the line stays with the keyboard's
+    // control (it went back to its idle hint), and follows the pointer when that moves.
+    const rest = await page.locator("#mx .mx-p").nth(0).boundingBox();
+    await state(() => addEventListener("pointermove", (e) => (window.rests = { bubbles: true, screenX: e.screenX, screenY: e.screenY, clientX: e.clientX, clientY: e.clientY }), true));
+    await page.mouse.move(rest.x + 20, rest.y + 10);
+    await page.keyboard.press("Shift+" + TAB); await page.keyboard.press(TAB);
+    const hinted = () => state(() => [document.activeElement.textContent, document.querySelector(".st-h").textContent]), keys = await hinted();
+    await state(() => document.elementFromPoint(window.rests.clientX, window.rests.clientY).dispatchEvent(new PointerEvent("pointerover", window.rests)));
+    assert.deepEqual([keys[0], await hinted()], ["PHRASE…", keys], "a pointer at rest takes no hint from the keyboard");
+    await state(() => { const under = document.elementFromPoint(window.rests.clientX, window.rests.clientY); under.dispatchEvent(new WheelEvent("wheel", { bubbles: true })); under.dispatchEvent(new PointerEvent("pointerover", window.rests)); });
+    assert.notEqual((await hinted())[1], keys[1], "what the wheel brings under it says what it is");
+    await page.keyboard.press("Shift+" + TAB); await page.keyboard.press(TAB);
+    assert.deepEqual(await hinted(), keys);
+    await page.mouse.move(rest.x + 24, rest.y + 12); await page.mouse.move(rest.x + rest.width + 200, rest.y + 200); await page.mouse.move(rest.x + 20, rest.y + 10);
+    assert.notEqual((await hinted())[1], keys[1], "a pointer that moves does");
     // The map of keys is true: the keys it lists play, and the keyboard's own keys are on it.
     const map = await state(async () => { App.Finder.open(); await new Promise((r) => setTimeout(r, 50));
       const rows = Object.fromEntries([...document.querySelectorAll(".find-map .find-option")].map((o) => [o.querySelector("strong").textContent, o.querySelector("small").textContent]));

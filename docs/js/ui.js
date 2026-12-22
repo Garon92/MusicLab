@@ -149,16 +149,25 @@
     msgT = setTimeout(() => (msgEl.textContent = ""), 6000);
   };
   UI.sys = (t) => { if (UI.touch) t = t.replace("FIRST CLICK OR KEY", "FIRST TAP"); if (sysEl && sysEl.textContent !== t) sysEl.textContent = t; };
+  let keyed = false; // the last input was a key: after a finger's tap an engine may still show a focus as the keyboard's
+  let spot = ""; // where the pointer was last
+  const spotOf = (e) => e.screenX + " " + e.screenY;
+  addEventListener("pointermove", (e) => (spot = spotOf(e)), { capture: true, passive: true });
   document.addEventListener("pointerover", (e) => {
+    // A browser also says what has come to lie under a pointer at rest, once a dialog has closed: nobody pointed at it,
+    // so the line stays with the control the keyboard went to.
+    const rests = spotOf(e) === spot;
+    spot = spotOf(e);
+    if (keyed && rests) return;
     const el = tipTarget(e.target);
     if (el === UI.tipEl) return;
     UI.tipEl = el;
     UI.tip();
   });
   // The keyboard reaches controls the pointer is not on: the status line, and a dialog's strip, follow the focus it moves.
-  let keyed = false; // the last input was a key: after a finger's tap an engine may still show a focus as the keyboard's
   addEventListener("keydown", () => (keyed = true), true);
   addEventListener("pointerdown", () => (keyed = false), true);
+  addEventListener("wheel", () => (keyed = false), { capture: true, passive: true }); // it brings something else under a pointer at rest
   document.addEventListener("focusin", (e) => {
     // Only focus the keyboard moved: the focus a dialog takes when it opens says nothing about intent.
     const el = keyed ? tipTarget(e.target) : null; // WebKit marks a focus :focus-visible only after its focusin
