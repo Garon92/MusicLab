@@ -1351,7 +1351,7 @@ module.exports = async function regressions(page) {
     await p.evaluate(() => { const d = App.Kids.dispatch; for (let i = 0; i < 8; i++) { d("new", "discard"); d("track", 4 + i % 8); d("stamp", i % 6, i); d("rename", i === 2 ? "Písnička pro babičku a dědu" : "Píseň " + (i + 1)); d("save"); } });
     await key("shelf").click();
     assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll(".kv-sheet:not([hidden]) *")].filter(e => e.getClientRects().length && [...e.childNodes].some(n => n.nodeType === 3 && n.data.trim()) &&
-      !getComputedStyle(e).fontFamily.startsWith("Nunito")).map(e => e.textContent)), [], "every word on the shelf is in the band's own font");
+      !/^"?Nunito/.test(getComputedStyle(e).fontFamily)).map(e => e.textContent)), [], "every word on the shelf is in the band's own font");
     const smazat = await key("removeSlot", '[data-index="4"]').boundingBox();
     await p.mouse.move(smazat.x + smazat.width / 2, smazat.y + smazat.height / 2); await p.mouse.down(); await held(p); await p.mouse.up();
     for (const [width, height] of [[1100, 620], [1280, 720], [1366, 768], [1600, 900], [1920, 1080], [2560, 1080]]) {
