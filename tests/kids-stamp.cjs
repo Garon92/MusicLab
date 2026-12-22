@@ -300,10 +300,12 @@ async function copyAndPaint(page,root,key,center,note){
   // An empty piece is not copied over one with notes: its letter shakes, the toast says it is empty, nothing changes.
   assert.equal((await piece(3)).flat().length,0);
   const d=await center(letter(3));
+  // The shake is short: it is noted as it starts, not looked for after the questions below.
+  await letter(3).evaluate(b=>{window.shook=0;b.animate=function(...a){window.shook++;return Element.prototype.animate.apply(this,a);};});
   await page.mouse.move(d.x,d.y);await page.mouse.down();await page.mouse.move(to.x,to.y,{steps:6});await page.mouse.up();
   assert.deepEqual(await piece(2),a,"C keeps its notes");assert.equal(await page.evaluate(()=>App.KidsStore.canRedo()),steps,"and no step is made");
   assert.equal(await root.locator(".kv-flash").innerText(),"Dílek D je prázdný");
-  assert.ok(await letter(3).evaluate(b=>b.getAnimations().length>0),"the empty letter shakes");
+  assert.equal(await letter(3).evaluate(b=>{delete b.animate;return window.shook;}),1,"the empty letter shakes, once");
   // A swipe from an empty beat along its row: every empty beat it crosses gets a note that sounds; one step back.
   await letter(3).tap();await page.evaluate(()=>App.Kids.dispatch("note",2,4));
   const row=()=>page.evaluate(()=>App.KidsMusic.grid(App.P,App.KidsMusic.part(App.P),App.P.sel.p)[2].join(""));

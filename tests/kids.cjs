@@ -1,8 +1,15 @@
 "use strict";
 
-const assert = require("node:assert/strict");
+const assert = require("node:assert/strict"), {isDeepStrictEqual} = require("node:util");
 const held = require("./held.cjs"), loud = require("./loud.cjs");
 const sizes = [[1100,620],[1280,720],[1366,768],[1600,900],[1920,1080],[2560,1080]];
+
+// What the page comes to show: waited for as long as a slow machine may take, then judged as it stands.
+async function comes(page,read,want,message) {
+  let shown=await page.evaluate(read);
+  for(const end=Date.now()+10000;!isDeepStrictEqual(shown,want) && Date.now()<end;shown=await page.evaluate(read))await page.waitForTimeout(40);
+  assert.deepEqual(shown,want,message);
+}
 
 async function checkPanel(page, label, controlScope="") {
   const issues = await page.evaluate(async (controlScope) => {
@@ -324,13 +331,15 @@ async function checkSongName(page) {
 // hop when the sounds are in.
 async function checkArriving(page,item) {
   await page.evaluate(()=>{const real=window.realLoaded=App.KidsWorld.loaded;App.KidsWorld.loaded=g=>g!==5 && real(g);});
-  await item("track",9).tap();await page.waitForTimeout(450);
-  assert.deepEqual(await page.evaluate(()=>[document.querySelector(".kv-board").classList.contains("kv-arriving"),+getComputedStyle(document.querySelector(".kv-row-pad")).opacity,
-    +getComputedStyle(document.querySelector(".kv-step-keys")).opacity]),[true,.38,.38],"a board whose sounds are on their way waits faded");
-  await page.evaluate(()=>{App.KidsWorld.loaded=window.realLoaded;App.Kids.dispatch("pattern",App.P.sel.p);});
-  await page.waitForTimeout(100); // the first pad's hop starts on the next task and lasts at least 140 ms
-  assert.deepEqual(await page.evaluate(()=>[document.querySelector(".kv-board").classList.contains("kv-arriving"),
-    [...document.querySelectorAll(".kv-row-picture")].slice(0,1).every(p=>p.getAnimations().some(a=>a.id==="kv-bop"))]),[false,true],"and comes alive when they are in");
+  await item("track",9).tap();
+  await comes(page,()=>[document.querySelector(".kv-board").classList.contains("kv-arriving"),+getComputedStyle(document.querySelector(".kv-row-pad")).opacity,
+    +getComputedStyle(document.querySelector(".kv-step-keys")).opacity],[true,.38,.38],"a board whose sounds are on their way waits faded");
+  // A hop is over in a blink: it is noted as it starts, not looked for after a pause a slow machine stretches.
+  await page.evaluate(()=>{const {animate}=Element.prototype,hopped=window.hopped=new Set();window.noHops=()=>{Element.prototype.animate=animate;};
+    Element.prototype.animate=function(...a){const x=animate.apply(this,a);queueMicrotask(()=>{if(x.id==="kv-bop")hopped.add(this);});return x;};
+    App.KidsWorld.loaded=window.realLoaded;App.Kids.dispatch("pattern",App.P.sel.p);});
+  await comes(page,()=>[document.querySelector(".kv-board").classList.contains("kv-arriving"),window.hopped.has(document.querySelector(".kv-row-picture"))],[false,true],"and comes alive when they are in");
+  await page.evaluate(()=>window.noHops());
   await item("track",4).tap();
 }
 
@@ -396,7 +405,7 @@ async function checkTabletWalk(browser,href) {
   const page=await context.newPage(),errors=[];
   page.on("pageerror",e=>errors.push(e.message));
   page.on("console",m=>{if(m.type()==="error")errors.push(m.text());});
-  page.setDefaultTimeout(7000);
+  page.setDefaultTimeout(15000);
   const key=(k,attrs="")=>page.locator('#kids-root [data-k="'+k+'"]'+attrs).filter({visible:true});
   const cell=(row,col)=>key("note",'[data-row="'+row+'"][data-col="'+col+'"]');
   const grid=()=>page.evaluate(()=>App.KidsMusic.grid(App.P,App.KidsMusic.part(App.P),App.P.sel.p).map(r=>r.map(v=>v?1:0).join("")).join("|"));
@@ -524,7 +533,7 @@ async function checkWords(browser,href) {
   const context=await browser.newContext({hasTouch:true,viewport:{width:1100,height:620}});
   const page=await context.newPage(),errors=[];
   page.on("pageerror",e=>errors.push(e.message));
-  page.setDefaultTimeout(7000);
+  page.setDefaultTimeout(15000);
   const key=(k,attrs="")=>page.locator('#kids-root [data-k="'+k+'"]'+attrs).filter({visible:true});
   const words=async loc=>(await loc.innerText()).replace(/\s+/g," ").trim();
   const status=()=>words(page.locator("#kids-root .kv-song-status"));
@@ -651,7 +660,7 @@ module.exports = async function kidsUI(reference) {
   const page=await context.newPage(),errors=[];
   page.on("pageerror",e=>errors.push(e.message));
   page.on("console",m=>{if(m.type()==="error")errors.push(m.text());});
-  page.setDefaultTimeout(7000);
+  page.setDefaultTimeout(15000);
   const url=new URL(reference.url());url.search="";
   const base=page.locator("#kids-root");
   const key=(k,attrs="")=>base.locator('[data-k="'+k+'"]'+attrs).filter({visible:true});
@@ -818,9 +827,8 @@ module.exports = async function kidsUI(reference) {
     for(let t=0;t<4;t++){
       await item("track",t).tap();
       await page.evaluate(i=>Object.assign(window.bandMeter,{part:i,audio:0,mouth:0}),t);
-      await cell(3,2*t).tap();
+      await loud(page,t,.005,again=>again?page.evaluate(t=>App.KidsMusic.audition(t,3),t):cell(3,2*t).tap(),([,level])=>bandMeter.audio>level && bandMeter.mouth>level);
       assert.equal(await cell(3,2*t).getAttribute("aria-pressed"),"true");
-      await page.waitForFunction(()=>bandMeter.audio>.005 && bandMeter.mouth>.005);
     }
     assert.equal(await page.evaluate(()=>window.kidMicProbe.requests),1);
     // A held note changes articulation. A held player opens the sound wardrobe.
@@ -975,7 +983,7 @@ module.exports = async function kidsUI(reference) {
       const browser=reference.context().browser(),href=new URL("?kids",reference.url()).href;
       const open=async init=>{
         const ctx=await browser.newContext({viewport:{width:1366,height:768}});if(init)await ctx.addInitScript(init);
-        const p=await ctx.newPage(),errs=[];p.on("pageerror",e=>errs.push(e.message));p.setDefaultTimeout(7000);
+        const p=await ctx.newPage(),errs=[];p.on("pageerror",e=>errs.push(e.message));p.setDefaultTimeout(15000);
         await p.goto(href);await p.waitForFunction(()=>App.Kids?.active && document.querySelector("#kids-root .kv-cell"),null,{timeout:30000});
         return {ctx,p,errs,k:(s,attrs="")=>p.locator('#kids-root [data-k="'+s+'"]'+attrs).filter({visible:true})};
       };
@@ -1067,10 +1075,11 @@ module.exports = async function kidsUI(reference) {
         const counted=await p.evaluate(async X=>{
           const C=App.Conductor,P=App.P,eighth=(C.time(P,C.position(P,0).barSteps)-C.time(P,0))/8,T=X+.1+2.3*eighth;
           const looks=[await look(T,0),await look(T,.2),await look(T-.2,0)];unlook();
-          while(App.E.ctx.currentTime<X+.1+8*eighth+1.2)await new Promise(r=>setTimeout(r,50)); // the loop plays a second
           return [...looks,Math.floor(2.3-.2/eighth)+" counting"];
         },X);
         assert.deepEqual(counted.slice(0,3),["2 counting",counted[3],counted[3]],"the count-in as heard: "+counted);
+        // The loop plays a second: told by the steps it has played, as a slow page learns of them after its clock does.
+        await p.waitForFunction(()=>App.Seq.frame()?.t-App.Seq.frame(0)?.t>=1);
         const beat=await p.evaluate(async()=>{
           let c=App.Seq.frame();if(c.step%2)c=App.Seq.frame(c.t-1e-4); // a frame that begins a beat
           const T=c.t+.3*c.sd;return {m:c.step/2,T,T2:c.t-.6*c.sd,lit:[await look(T,0),await look(T,.2),await look(T-.2,0)]};
@@ -1123,7 +1132,7 @@ module.exports = async function kidsUI(reference) {
     {
       const browser=reference.context().browser();
       const ctx=await browser.newContext({viewport:{width:1366,height:768}});
-      const p=await ctx.newPage(),errs=[];p.on("pageerror",e=>errs.push(e.message));p.setDefaultTimeout(7000);
+      const p=await ctx.newPage(),errs=[];p.on("pageerror",e=>errs.push(e.message));p.setDefaultTimeout(15000);
       try{
         await p.goto(new URL("?kids",reference.url()).href);
         await p.waitForFunction(()=>App.Kids?.active && document.querySelector("#kids-root .kv-cell"),null,{timeout:30000});
@@ -1161,14 +1170,14 @@ module.exports = async function kidsUI(reference) {
           return {colours:[...colours],fades:a?.effect.pseudoElement==="::after" && a.effect.getKeyframes().every(f=>Object.keys(f).filter(k=>!["offset","computedOffset","easing","composite"].includes(k)).join()==="opacity")};
         });
         assert.deepEqual(ring,{colours:["rgb(240, 165, 58)"],fades:true},"the ring of the piece that plays fades over itself");
-        await p.setViewportSize({width:1600,height:900});await frames();await p.waitForTimeout(300);
-        assert.ok(await p.evaluate(()=>window.spectra)>0,"the header's filter bank reads the spectrum at 1600 px");
+        await p.setViewportSize({width:1600,height:900});await frames();
+        await comes(p,()=>window.spectra>0,true,"the header's filter bank reads the spectrum at 1600 px");
         await p.setViewportSize({width:1366,height:768});await frames();
         // The screens up close while the melody plays: the waterfall warms and the flower has its petal on 1.
         await k("scopes").click();
-        await p.waitForFunction(()=>+document.querySelector('#kids-root [data-kid-screen="waterfall"]').dataset.heat>.3 && +document.querySelector('#kids-root [data-kid-screen="rhythm"]').dataset.beats.split(",")[0]>.5,null,{timeout:9000});
+        await p.waitForFunction(()=>+document.querySelector('#kids-root [data-kid-screen="waterfall"]').dataset.heat>.3 && +document.querySelector('#kids-root [data-kid-screen="rhythm"]').dataset.beats.split(",")[0]>.5);
         await k("scopes").click();await k("play").click();await p.waitForFunction(()=>!App.Seq.playing);
-        await p.waitForFunction(()=>+document.querySelector('#kids-root .kv-header [data-kid-screen="wave"]').dataset.level<5e-4,null,{timeout:12000}); // the echoes have rung out
+        await p.waitForFunction(()=>+document.querySelector('#kids-root .kv-header [data-kid-screen="wave"]').dataset.level<5e-4); // the echoes have rung out
         const before=await p.evaluate(()=>{const n=window.spectra;for(const c of document.querySelectorAll("#kids-root .kv-scopes canvas"))delete c.dataset.level;return n;});
         await p.waitForTimeout(300);
         assert.equal(await p.evaluate(()=>window.spectra),before,"no spectrum while the screens are away");
@@ -1180,8 +1189,9 @@ module.exports = async function kidsUI(reference) {
         });
         assert.ok(again.heat<.1 && /^(0\.00,){7}0\.00$/.test(again.beats) && again.smoothing===.55,"screens shown again start from now: "+JSON.stringify(again));
         // A member pressed on stage sinks where it stands, with no key's edge under it.
-        await k("scopes").click();await k("stage").click();await p.waitForTimeout(300);
-        const member=k("member").first(),r=await member.boundingBox();
+        await k("scopes").click();await k("stage").click();
+        const member=k("member").first();await member.click({trial:true}); // no click: waits until it stands still
+        const r=await member.boundingBox();
         await p.mouse.move(r.x+r.width/2,r.y+r.height/2);await p.mouse.down();
         const pressed=await member.evaluate(m=>({box:m.getBoundingClientRect().toJSON(),shadow:getComputedStyle(m).boxShadow}));
         await p.mouse.up();
