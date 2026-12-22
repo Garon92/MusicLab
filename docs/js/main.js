@@ -648,7 +648,7 @@
       let dest = id;
       try {
         const blob = item.base64 instanceof Blob ? await fromBase64(item.base64,item.type) : unb64(item.data,item.type);
-        if (existing && await sameBytes(existing,blob)) continue;
+        if (existing && (await sameBytes(existing,blob) || await App.sameAudio(id,blob))) continue;
         if (existing) dest = App.uid();
         if (!await App.importSample(dest,String(item.name || "SAMPLE").slice(0,40),blob)) stored = false;
       } catch {

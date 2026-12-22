@@ -726,6 +726,18 @@
     }
     return (await idb.get(id))?.blob || null;
   };
+  // Whether audio brought in under a kept sample's ID is that very sound in another kind of file: the band's sounds were
+  // WAV once and are FLAC now, and a project saved before carries them as they were. A copy of its own would only take room.
+  App.sameAudio = async (id, blob) => {
+    await App.restoreSample(id);
+    const a = App.samples.get(id)?.buffer, b = await decode(await blob.arrayBuffer());
+    if (!a || a.length !== b.length || a.numberOfChannels !== b.numberOfChannels) return false;
+    for (let c = 0; c < a.numberOfChannels; c++) {
+      const x = a.getChannelData(c), y = b.getChannelData(c);
+      for (let i = 0; i < x.length; i++) if (Math.abs(x[i] - y[i]) > 1e-4) return false;
+    }
+    return true;
+  };
   App.importSample = async (id, name, blob) => {
     register(id, name, await decode(await blob.arrayBuffer()), blob);
     try { await idb.put({ id, name, blob }); return true; } catch { return false; }

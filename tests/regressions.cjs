@@ -375,7 +375,7 @@ module.exports = async function regressions(page) {
   await state(() => { App.P.tracks[0].kit=App.newKit(16);App.P.sel.pad=14;App.commit();App.refresh(); });
   await page.locator('#dv .pd[data-note="50"]').click({button:"right"});
   const [padFiles]=await Promise.all([page.waitForEvent("filechooser"),page.getByRole("menuitem",{name:"Load audio…"}).click()]);
-  await padFiles.setFiles(["cow","pig","sheep"].map(name=>require.resolve("../docs/audio/kids/"+name+".wav")));
+  await padFiles.setFiles(["cow","pig","sheep"].map(name=>require.resolve("../docs/audio/kids/"+name+".flac")));
   await page.waitForFunction(()=>App.P.tracks[0].kit.pads[15].name==="PIG");
   assert.deepEqual(await state(()=>App.P.tracks[0].kit.pads.filter(p=>p.id).map(p=>p.name)),["COW","PIG"]);
   await page.getByRole("button",{name:"UNDO",exact:true}).click();
@@ -1081,7 +1081,7 @@ module.exports = async function regressions(page) {
         r.onsuccess = () => { const t = r.result.transaction("smp", "readwrite"); t.objectStore("smp").put({ id, name: "Cow", blob: App.wav(old, 0) }); t.oncomplete = ok; t.onerror = no; }; r.onerror = no; });
       App.samples.delete(id);
     }, id);
-    await soundPage.route("**/audio/kids/cow.wav*", r => r.abort("internetdisconnected")); // the file cannot be fetched
+    await soundPage.route("**/audio/kids/cow.flac*", r => r.abort("internetdisconnected")); // the file cannot be fetched
     assert.equal(await soundPage.evaluate(async (id) => { await App.restoreSample(id); return +App.samples.get(id)?.buffer.duration.toFixed(2); }, id), 0.1, "offline, the kept copy plays");
     }
   } finally { await sounds.close(); }
@@ -1143,7 +1143,7 @@ module.exports = async function regressions(page) {
     const p = await firstVisit.newPage(), held = [];
     let released = false; // the space sounds wait until released; any asked for after that go straight through
     // fallback, not continue: a request held here goes on to whatever serves the page (a test runner may route it).
-    await p.route(/audio\/kids\/(laser|ufo|robot|rocket|star|radar)\.wav/, r => released ? r.fallback() : held.push(r));
+    await p.route(/audio\/kids\/(laser|ufo|robot|rocket|star|radar)\.flac/, r => released ? r.fallback() : held.push(r));
     const at = new URL(page.url()); at.search = "?kids";
     await p.goto(at.href);
     await p.waitForFunction(() => App.Kids.active && document.querySelector("#kids-root .kv-cell"));
@@ -1676,7 +1676,7 @@ module.exports = async function regressions(page) {
   const lost = await page.context().browser().newContext({ viewport: { width: 1100, height: 620 } });
   try {
     let blocked = true;
-    await lost.route(/\/audio\/kids\/(laser|ufo|robot|rocket|star|radar)\.wav/, r => blocked ? r.abort("internetdisconnected") : r.fallback());
+    await lost.route(/\/audio\/kids\/(laser|ufo|robot|rocket|star|radar)\.flac/, r => blocked ? r.abort("internetdisconnected") : r.fallback());
     const p = await lost.newPage();
     await p.goto(bandAt()); await onDesk(p);
     await p.waitForFunction(() => document.querySelector(".kv-flash.visible.bad")?.textContent === "Zvuky sady Vesmír se nenačetly. Ťukni na ni znovu.", null, { timeout: 20000 });
@@ -1712,7 +1712,7 @@ module.exports = async function regressions(page) {
   const consistent = await page.context().browser().newContext({ viewport: { width: 1100, height: 620 } });
   try {
     let blocked = true;
-    await consistent.route(/\/audio\/kids\/(laser|ufo|robot|rocket|star|radar)\.wav/, r => blocked ? r.abort("internetdisconnected") : r.fallback());
+    await consistent.route(/\/audio\/kids\/(laser|ufo|robot|rocket|star|radar)\.flac/, r => blocked ? r.abort("internetdisconnected") : r.fallback());
     const p = await consistent.newPage();
     await p.goto(bandAt()); await onDesk(p);
     await bandKey(p, "note", '[data-row="0"][data-col="0"]').click();

@@ -1,6 +1,6 @@
 # Pocket Band sound recordings
 
-41 of the 48 one-shots are excerpts of recordings published under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) on Freesound. Each was cut to one call or hit, faded, converted to mono 24 kHz PCM, started within a few milliseconds of its first sound so it lands on the beat, and levelled to the same loudness: the loudest 200 ms (or, for sharp hits, the loudest 50 ms less 4 dB), K-weighted as in ITU-R BS.1770, at -16 LUFS, with peaks (between the samples too) under -1 dBFS. Up to 9 dB of the sharpest peaks are limited; the knock, keys, rain, rattle and pig stay 1.5–4 dB quieter rather than be squashed further. The train combines a toy whistle with two wheel strokes.
+41 of the 48 one-shots are excerpts of recordings published under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) on Freesound. Each was cut to one call or hit, faded, converted to mono 16-bit 24 kHz and stored as FLAC, which loses nothing, started within a few milliseconds of its first sound so it lands on the beat, and levelled to the same loudness: the loudest 200 ms (or, for sharp hits, the loudest 50 ms less 4 dB), K-weighted as in ITU-R BS.1770, at -16 LUFS, with peaks (between the samples too) under -1 dBFS. Up to 9 dB of the sharpest peaks are limited; the knock, keys, rain, rattle and pig stay 1.5–4 dB quieter rather than be squashed further. The train combines a toy whistle with two wheel strokes.
 
 | Sound | Recording | Recordist |
 | --- | --- | --- |

@@ -15,10 +15,10 @@
     makeGroup("toys","Toys","Hračky",[["squeak","Squeaker","Kačenka"],["spring","Spring","Pružina"],["rattle","Rattle","Chrastítko"],["whistle","Whistle","Píšťalka"],["top","Spinning top","Káča"],["musicbox","Music box","Hrací skříňka"]]),
     makeGroup("space","Space","Vesmír",[["laser","Laser","Laser"],["ufo","Flying saucer","UFO"],["robot","Robot","Robot"],["rocket","Rocket","Raketa"],["star","Star","Hvězda"],["radar","Radar","Radar"]])
   ];
-  // Raise SOUNDS whenever the audio of these files changes: a browser that kept the older copy fetches the new one
-  // once, and without a connection it keeps playing what it has.
+  // FLAC: the same samples as a WAV in half the size. Raise SOUNDS whenever the audio of these files changes: a browser
+  // that kept the older copy fetches the new one once, and without a connection it keeps playing what it has.
   const SOUNDS=2;
-  const assets=new Map(groups.flatMap(g=>g.sounds.map(s=>[s.sampleId,{name:s.name,url:"./audio/kids/"+s.id+".wav?v="+SOUNDS,version:SOUNDS}])));
+  const assets=new Map(groups.flatMap(g=>g.sounds.map(s=>[s.sampleId,{name:s.name,url:"./audio/kids/"+s.id+".flac?v="+SOUNDS,version:SOUNDS}])));
   App.extendProject({bundledSample:id=>assets.get(id)});
   const padIndex=(group,row)=>group>=4?10+row:row<4?row:4+row;
   function install(track,index,extendOnly=false){
@@ -42,7 +42,7 @@
     const ids=Array.from(App.sampleIds(P)).filter(id=>assets.has(id));
     await Promise.all(ids.map(id=>App.restoreSample(id)));
   }
-  /* On a first visit the 48 sounds are 2.5 MB, ten seconds on a slow connection. The desk opens once the collections
+  /* On a first visit the 48 sounds are 1.2 MB, six seconds on a slow connection. The desk opens once the collections
      the song plays and the one on the board are in; the others then load one after another, a collection a child
      picks goes first, and each card shows until then that its sounds are still on the way. */
   const loaded=g=>groups[g].sounds.every(s=>App.samples.has(s.sampleId));

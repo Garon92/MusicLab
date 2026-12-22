@@ -22,7 +22,7 @@ async function firstVisits(browser,reference,errors,code){
     await p.route(sounds,r=>open?r.fallback():held.push(r));
     return async()=>{open=true;for(const r of held.splice(0))await r.fallback();};
   };
-  const space=/audio\/kids\/(laser|ufo|robot|rocket|star|radar)\.wav/;
+  const space=/audio\/kids\/(laser|ufo|robot|rocket|star|radar)\.flac/;
   // A song link of the space collection: its desk waits behind the dots until those sounds are in, then opens the song.
   {
     let release;
@@ -40,7 +40,7 @@ async function firstVisits(browser,reference,errors,code){
   // the cow's pad while it is on its way sound once at most when it comes, not as one loud pile.
   {
     let release;
-    const {context,p}=await visit(base.href+"?kids",async p=>{release=await holding(p,/audio\/kids\/cow\.wav/);});
+    const {context,p}=await visit(base.href+"?kids",async p=>{release=await holding(p,/audio\/kids\/cow\.flac/);});
     try {
       await p.waitForFunction(()=>window.App?.Kids?.active);await p.waitForTimeout(3000);
       assert.equal(await shown(p),false,"a hung sound keeps the dots for a while");
@@ -215,7 +215,16 @@ module.exports=async function kidsWorld(reference){
         const changed=entries.map(e=>e.id===original?{...pig,id:original}:e);
         const different=App.sanitize(saved),remapped=await App.ProjectFiles.importSamples(different,changed);
         const reference=different.tracks[3].kit.pads[10].id;
-        return {notes,midi,generic,independent,kept:unchanged===JSON.stringify(P.tracks[M.tracks[5]].clips[0]),double,mixes,peak,rms,
+        // A project from when these sounds were WAV files carries the same recording in other bytes: its pads keep theirs.
+        const older=App.sanitize(saved),bank=[...App.sampleIds(older)],kept=App.samples.size;
+        const waves=await Promise.all(bank.map(async id=>{
+          const bytes=new Uint8Array(await App.wav(App.samples.get(id).buffer,0).arrayBuffer());let text="";
+          for(let i=0;i<bytes.length;i+=8192)text+=String.fromCharCode(...bytes.subarray(i,i+8192));
+          return {id,name:"Older",type:"audio/wav",data:btoa(text)};
+        }));
+        await App.ProjectFiles.importSamples(older,waves);
+        const wavs=JSON.stringify([...App.sampleIds(older)])===JSON.stringify(bank) && App.samples.size===kept;
+        return {wavs,notes,midi,generic,independent,kept:unchanged===JSON.stringify(P.tracks[M.tracks[5]].clips[0]),double,mixes,peak,rms,
           count,stored,remapped,conflict:reference!==original && !!App.samples.get(reference),same:[...App.sampleIds(saved)].every(id=>App.sampleIds(P).has(id))};
       } finally {App.ProjectFiles.streamFrom=threshold;}
     });
@@ -227,6 +236,7 @@ module.exports=async function kidsWorld(reference){
     for(const m of summary.mixes)assert.ok(m.peak>.012 && m.rms>.001 && Number.isFinite(m.rms),JSON.stringify(m));
     assert.ok(summary.rms>.001 && summary.peak>.015 && summary.peak<1,JSON.stringify(summary));
     assert.equal(summary.count,48);assert.ok(summary.stored && summary.remapped && summary.same && summary.conflict);
+    assert.ok(summary.wavs,"the band's sounds from a project saved with WAV files are the ones this version has");
 
     const file=async(p,name)=>{await p.getByRole("button",{name:"File",exact:true}).click();await p.getByRole("menuitem",{name}).click();};
     const [exported]=await Promise.all([page.waitForEvent("download"),file(page,/Save project/i)]);
@@ -235,7 +245,7 @@ module.exports=async function kidsWorld(reference){
       const receiver=await fresh.newPage();receiver.on("pageerror",e=>errors.push(e.message));
       // A recipient with neither a sample database nor the installed library
       // can open the exported project using its embedded audio.
-      await receiver.route("**/audio/kids/*.wav",route=>route.abort());
+      await receiver.route("**/audio/kids/*.flac",route=>route.abort());
       await receiver.goto(reference.url());
       const [picker]=await Promise.all([receiver.waitForEvent("filechooser"),file(receiver,/Open project/i)]);
       await picker.setFiles({name:"Band.musiclab.json",mimeType:"application/json",buffer:copy});
@@ -244,9 +254,9 @@ module.exports=async function kidsWorld(reference){
       const imported=await receiver.evaluate(()=>App.KidsMusic.tracks.slice(4).map((ti,i)=>App.P.tracks[ti].clips[0].filter(n=>App.KidsMusic.owns(i+4,n.n)).map(n=>[n.s,n.n])));
       assert.deepEqual(imported,summary.notes);
     } finally {await fresh.close();}
-    // A separate load sees only the disk cache, including after the local WAV
-    // route goes away. No installed sound depends on a microphone or remote URL.
-    await page.route("**/audio/kids/*.wav",route=>route.abort());
+    // A separate load sees only the disk cache, including after the local
+    // file goes away. No installed sound depends on a microphone or remote URL.
+    await page.route("**/audio/kids/*.flac",route=>route.abort());
     const local=await page.evaluate(async()=>{
       const P=App.P,M=App.KidsMusic;App.samples.clear();
       const n=await App.restoreSamples(P);

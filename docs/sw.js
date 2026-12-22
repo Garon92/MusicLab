@@ -10,7 +10,7 @@
    even where this worker never saw its sounds, so they are not fetched on install.
    Raise VERSION with every change to this file: the new worker takes over at once and drops the caches of the old. */
 "use strict";
-const VERSION = 1;
+const VERSION = 2;
 const SITE = "musiclab-site-" + VERSION, SOUNDS = "musiclab-sounds-" + VERSION;
 const ROOT = new URL("./", self.location).href, HOME = new URL(ROOT).pathname;
 const SHELL = ["manifest.webmanifest", "kids.webmanifest", "assets/mark.svg",
