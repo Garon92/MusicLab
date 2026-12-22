@@ -63,30 +63,29 @@ module.exports=async function performanceTools(main){
     assert.ok([60,61,62].every(n=>print.pitches.includes(n)));assert.equal(print.resolved,true);assert.deepEqual(print.notes,print.saved);
     assert.equal(print.length,4);assert.deepEqual(print.played,print.pitches);
     // Notes on two different transport runs retain the real gap between them.
-    async function playNote(n){
-      return page.evaluate(async n=>{
-        const time=App.E.ctx.currentTime;App.noteOn(n,.75,"probe"+n);
-        await new Promise(done=>setTimeout(done,50));App.noteOff("probe"+n);return time;
-      },n);
-    }
+    // Each is played once the transport has come to a step of its run. The page itself waits for that: at 240 BPM a
+    // step is over sooner than a slow machine answers a test, and a note that missed its step came a loop later.
+    const playNote=(step,n)=>page.evaluate(async([step,n])=>{
+      const wait=ms=>new Promise(done=>setTimeout(done,ms)),until=performance.now()+20000;
+      while(!(App.Seq.frame()?.runStep>=step) && performance.now()<until)await wait(2);
+      const time=App.E.ctx.currentTime;App.noteOn(n,.75,"probe"+n);
+      await wait(50);App.noteOff("probe"+n);return time;
+    },[step,n]);
     const prepared=tempo=>page.evaluate(tempo=>{
       App.P=App.newProject();App.P.bpm=120;App.P.arrangement.tempo=tempo;
       App.P.sel.t=1;App.Retrospective.reset();App.commit();App.refresh();App.Seq.play();
     },tempo);
     await prepared([]);
-    await page.waitForFunction(()=>App.Seq.frame()?.step===1);
-    const first=await playNote(65);
+    const first=await playNote(1,65);
     await page.evaluate(()=>App.Seq.stop());await page.waitForTimeout(275);
-    await page.evaluate(()=>App.Seq.play());await page.waitForFunction(()=>App.Seq.frame()?.step===1);
-    const second=await playNote(67);
+    await page.evaluate(()=>App.Seq.play());
+    const second=await playNote(1,67);
     await page.evaluate(()=>App.Seq.stop());await button("CAPTURE…").click();
     await dialog.getByLabel("Clip alignment").selectOption("first");await dialog.getByRole("button",{name:"Create clip"}).click();
     const capturedAt=await page.evaluate(()=>{const n=App.P.tracks[1].clips[App.P.sel.p][1];return n.s+(n.off||0);});
     assert.ok(Math.abs(capturedAt-(second-first)/.125)<.35,"Retrospective capture preserves elapsed time across a transport restart");
     await prepared([{at:0,bpm:60,ramp:false},{at:8,bpm:240,ramp:false}]);
-    for(const [step,pitch] of [[1,60],[7,62],[12,64]]){
-      await page.waitForFunction(s=>App.Seq.frame()?.step===s,step);await playNote(pitch);
-    }
+    for(const [step,pitch] of [[1,60],[7,62],[12,64]])await playNote(step,pitch);
     await page.evaluate(()=>App.Seq.stop());await button("CAPTURE…").click();
     await dialog.getByText(/3 notes ·/).waitFor();await dialog.getByLabel("Capture range").selectOption("1");
     await dialog.getByText(/3 notes ·/).waitFor();await dialog.getByRole("button",{name:"Create clip"}).click();
