@@ -116,5 +116,36 @@ module.exports = async function phone(reference) {
     assert.deepEqual(errors, [], path);
     await context.close();
   }
-  console.log("Phone · sound past the ring switch, a microphone under its own session, a screen that stays on, rest off screen");
+  // A tap right after a drag counts. Chromium on Android, Windows and Linux throws whatever a finger lets go of while it
+  // moves, and the next tap only stopped that throw: no click, for a picture thrown onto the board, a stroke on the
+  // effect pad, a value slid on the console. A Mac's Chromium throws nothing: there this only checks that taps work.
+  if (browser.browserType().name() === "chromium") for (const [query, width, height, isMobile] of [["?kids", 1180, 820, false], ["", 824, 384, true], ["", 1366, 768, false]]) {
+    const context = await browser.newContext({ viewport: { width, height }, hasTouch: true, isMobile }), page = await context.newPage(), errors = [];
+    page.setDefaultTimeout(9000); page.on("pageerror", e => errors.push(e.message));
+    await page.goto(base.href + query);
+    await page.waitForFunction(() => App.P && (App.Kids?.active ? document.querySelector("#kids-root:not([hidden]) .kv-cell") : document.querySelector("#mx .cl")));
+    const cdp = await context.newCDPSession(page), nap = ms => page.waitForTimeout(ms);
+    const touch = (type, at) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: at ? [{ x: at[0], y: at[1], id: 1, radiusX: 4, radiusY: 4 }] : [] });
+    const on = async (selector, n = 0, fx = .5, fy = .5) => { const b = await page.locator(selector).nth(n).boundingBox(); return [b.x + b.width * fx, b.y + b.height * fy]; };
+    const thrown = async (from, to) => { await touch("touchStart", from); for (let k = 1; k <= 6; k++) { await touch("touchMove", from.map((v, i) => v + (to[i] - v) * k / 6)); await nap(16); } await touch("touchEnd"); };
+    const tap = async at => { await page.evaluate(() => { window.tapped = 0; addEventListener("click", () => window.tapped++, { capture: true, once: true }); }); await nap(60); await touch("touchStart", at); await touch("touchEnd"); await page.waitForFunction(() => window.tapped, null, { timeout: 2000 }).catch(() => {}); return page.evaluate(() => window.tapped); };
+    if (query) {
+      await thrown(await on("#kids-root .kv-row-pad"), await on('#kids-root .kv-cell[data-row="0"][data-col="5"]'));
+      await page.waitForFunction(() => App.P.tracks[App.P.sel.t].clips[App.P.sel.p].length === 1);
+      assert.equal(await tap(await on('#kids-root [data-k="undo"]:visible')), 1, "Zpět right after a picture was thrown onto the board");
+      await page.waitForFunction(() => !App.P.tracks[App.P.sel.t].clips[App.P.sel.p].length);
+      await nap(500);
+      await thrown(await on("#kids-root .ks-pad:visible", 0, .2, .7), await on("#kids-root .ks-pad:visible", 0, .8, .3));
+      assert.equal(await tap(await on('#kids-root [data-k="pattern"]:visible', 1)), 1, "a piece's letter right after a stroke on the effect pad");
+      await page.waitForFunction(() => App.P.sel.p === 1);
+    } else {
+      const bpm = "#top .pm:visible", at = await on(bpm), was = await page.evaluate(() => App.P.bpm);
+      await thrown(at, [at[0] + 80, at[1] + (isMobile ? 0 : 4)]);
+      assert.notEqual(await page.evaluate(() => App.P.bpm), was, "the value follows the finger at " + width);
+      assert.equal(await tap(await on("#top .bt:visible", 0)), 1, "a button right after a value was slid at " + width);
+    }
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
+  console.log("Phone · sound past the ring switch, a microphone under its own session, a screen that stays on, taps after a drag, rest off screen");
 };

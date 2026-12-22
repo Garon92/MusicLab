@@ -1,5 +1,6 @@
 /* MUSICLAB · phone — what a phone or tablet needs from the page to be a music app: sound from an iPhone whose ring
-   switch is on silent, a screen that stays on while the music plays, and quiet once the page has left the screen.
+   switch is on silent, a screen that stays on while the music plays, taps that count after a drag, and quiet once the
+   page has left the screen.
    Where a browser has no such call nothing happens. In the Android app native.js puts the app's own way in place. */
 (() => {
   "use strict";
@@ -28,6 +29,35 @@
     const on = !!(App.Seq?.playing || App.taping) && !document.hidden;
     if (on !== awake) { awake = on; App.screenOn(on); }
   }, 250);
+
+  /* ── A finger that drags something is the page's own. Chromium (Android, Windows, Linux) throws whatever a finger lets
+     go of while it moves, also where nothing can scroll, and the next tap then only stops that throw: it makes no click.
+     After a picture thrown onto the board, or a quick stroke on the effect pad, the next tap was lost. A move the
+     browser could not have scrolled with (touch-action) is taken away from it, and nothing is thrown. A slider of the
+     browser's own follows these moves itself; WebKit throws nothing here. ── */
+  if (!("GestureEvent" in window)) {
+    const down = new Map(); // the touches on the glass: where each went down and, once it moved, whether it is the page's
+    const fixed = (e, across) => {
+      for (; e instanceof Element; e = e.parentElement) {
+        const s = getComputedStyle(e), pans = s.touchAction;
+        if (pans === "none" || pans === "pinch-zoom" || (pans.includes("pan-") && !(across ? /pan-(x|left|right)/ : /pan-(y|up|down)/).test(pans))) return true;
+        if (/auto|scroll/.test(across ? s.overflowX : s.overflowY) && (across ? e.scrollWidth > e.clientWidth : e.scrollHeight > e.clientHeight)) return false;
+      }
+      return false;
+    };
+    addEventListener("touchstart", (e) => { for (const t of e.changedTouches) down.set(t.identifier, { x: t.clientX, y: t.clientY, own: null }); }, { capture: true, passive: true });
+    addEventListener("touchmove", (e) => {
+      let own = false;
+      for (const t of e.changedTouches) {
+        const from = down.get(t.identifier), dx = t.clientX - from?.x, dy = t.clientY - from?.y;
+        if (!from || !(Math.hypot(dx, dy) >= 8)) continue;
+        if (from.own === null) from.own = !t.target.matches?.("input[type=range]") && fixed(t.target, Math.abs(dx) > Math.abs(dy));
+        if (from.own) own = true;
+      }
+      if (own && e.cancelable) e.preventDefault();
+    }, { capture: true, passive: false });
+    for (const type of ["touchend", "touchcancel"]) addEventListener(type, (e) => { for (const t of e.changedTouches) down.delete(t.identifier); }, { capture: true, passive: true });
+  }
 
   /* ── Leaving the screen of a phone: the transport stops as its own button stops it, and the audio clock rests until
      the page comes back, so a silent page costs no battery. The Android app calls these; on an iPhone or iPad "playback"
