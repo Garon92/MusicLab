@@ -321,6 +321,19 @@ dialog.console-dialog .cycle-lanes > :first-child { margin-top: 0; padding-top: 
 .cycle-cells .current { color: var(--am); box-shadow: inset 0 -2px 0 var(--am); } /* the step playing, as a playing pattern is marked */
 .cycle-dialog .arr-row { margin-top: 0.7em; }
 
+/* ── projects: one line each, columns under their labels, the open one amber ── */
+dialog.console-dialog.projects-dialog { width: min(max(980px, 90em), 96vw); }
+.projects-dialog .tool-list { max-height: 60vh; margin: 0; }
+.pj-row { display: grid; grid-template-columns: minmax(0, 1fr) calc(var(--F) * 9.7) calc(var(--F) * 3.4) calc(var(--F) * 9.7) calc(var(--F) * 3.2) calc(var(--F) * 4.2) calc(var(--F) * 31); align-items: center; gap: 0 var(--F); padding: 0.3em calc(var(--F) * 0.6); border-top: 1px solid var(--ln); white-space: nowrap; }
+.pj-row.rack-labels { border-top: 0; padding-top: 0; }
+.pj-row > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.pj-row.on { background: var(--am2); box-shadow: inset 2px 0 var(--am); }
+dialog.console-dialog .pj-row.on > :is(strong, span) { color: var(--am); }
+dialog.console-dialog .pj-row.gone > :is(strong, span) { color: var(--t3); }
+.pj-key { text-transform: none; } /* Eb, not EB */
+.pj-do { display: flex; justify-content: flex-end; gap: 0.4em; }
+.pj-more { display: none; }
+
 /* ── instrument lab: patch board, wavetable, tuning ── */
 .il-body, .il-content { display: grid; gap: 0.7em; min-width: 0; }
 .il-field input[type=range] { width: 13em; }

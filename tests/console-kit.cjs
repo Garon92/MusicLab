@@ -455,7 +455,7 @@ module.exports = async function consoleKit(page) {
     await state(() => App.doUndo(-1));
     await focusOn('#top [aria-label="File"]');
     await page.keyboard.press("Enter"); await page.keyboard.press("ArrowDown");
-    assert.equal(await focused(), "MENU Save projectCTRL/CMD S");
+    assert.equal(await focused(), "MENU Open project…CTRL/CMD O");
     await page.keyboard.press("Escape");
     assert.deepEqual([await focused(), await state(() => !!document.querySelector(".mn"))], ["File", false]);
     // SHIFT F10 opens a button's menu: what ALT-click does on M is reached without the mouse.

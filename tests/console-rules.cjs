@@ -5,7 +5,8 @@
 "use strict";
 const assert = require("node:assert/strict");
 
-// Each state is opened in the page; the optional third item is a tab inside the dialog.
+// Each state is opened in the page; the optional third item is a tab inside the dialog, the fourth what a dialog that
+// reads the browser's storage first shows once it has.
 const states = [
   ["arrange", "App.Song.open()"], ["conductor", "App.Song.open('conductor')"], ["song automation", "App.Song.open('automation')"],
   ["chords", "App.Harmony.open()"], ["audio", "App.AudioStudio.open()"], ["looper", "App.AudioStudio.open()", "Looper"],
@@ -19,8 +20,8 @@ const states = [
   ["tuning", "App.InstrumentLab.tuning()"], ["modulation", "App.Rack.modulate()"], ["mixer", "App.Rack.mixer()"],
   ["zones", "{const i=App.P.tracks.findIndex(t=>t.kind==='smp');if(i>=0){App.select(i,0);App.SamplerLab.zones(i);}}"],
   ["impulse", "App.SignalWorkshop.openImpulse()"], ["bench", "App.SignalBench.open()"], ["scenes", "App.Scenes.open()"],
-  ["track eq", "App.ParametricEQ.open(App.P.sel.t)"], ["midi", "App.MidiIO.open()"], ["library", "App.Library.open()"],
-  ["open band song", "App.Kids.confirmImport(App.P,0)"], ["stems", "App.file('stems')"], ["reset", "App.file('new')"], ["find", "App.Finder.open()"],
+  ["track eq", "App.ParametricEQ.open(App.P.sel.t)"], ["midi", "App.MidiIO.open()"], ["library", "App.Library.open()"], ["projects", "App.Projects.open()", "", ".pj-row.on"],
+  ["open band song", "App.Kids.confirmImport(App.P,0)", "", "dialog[open]"], ["stems", "App.file('stems')"], ["reset", "App.file('new')"], ["find", "App.Finder.open()"],
 ];
 
 // What breaks a rule in the dialog on top, as short sentences; an empty list is a dialog that fits the console.
@@ -132,13 +133,19 @@ module.exports = async function consoleRules(page) {
     if (!face?._tip().includes(tone.name + "  " + App.said(tone, App.P.fx.dtone) + "    ")) bad.push("the status line: " + face?._tip());
     return bad;
   }), [], "every console value is said with its unit one way");
+  // More projects than one page of the list shows.
+  await page.evaluate(async () => {
+    for (let i = 1; i <= 24; i++) { App.P = App.sanitize({ ...App.newProject(), id: App.uid(), name: "A PROJECT WITH A LONG NAME " + i, bpm: 120.5 + i, scale: i % 14 }); App.commit(true); await App.Projects.flush(); }
+    App.refresh();
+  });
   for (const [width, height] of [[1100, 620], [1600, 900], [1920, 1080]]) {
     await page.setViewportSize({ width, height });
-    for (const [label, opener, tab] of states) {
+    for (const [label, opener, tab, shows] of states) {
       await close();
       // Never wait for what the opener returns: a confirmation answers only when it closes.
       const failure = await page.evaluate(code => { try { (0, eval)(code); return null; } catch (e) { return e.message; } }, opener);
       assert.equal(failure, null, label + " opens");
+      if (shows) await page.locator(shows).first().waitFor();
       await page.waitForTimeout(60);
       if (tab) {
         await page.locator("dialog[open]").last().getByRole("button", { name: tab, exact: true }).click();
@@ -368,10 +375,11 @@ module.exports = async function consoleRules(page) {
     window.__inFont = ch => ranges.length > 0 && (ch.codePointAt(0) < 32 || ranges.some(([a, b]) => ch.codePointAt(0) >= a && ch.codePointAt(0) <= (b ?? a)));
   });
   const groove = await page.evaluate(() => JSON.stringify(App.P.groove));
-  for (const [label, opener, tab] of states) {
+  for (const [label, opener, tab, shows] of states) {
     await close();
     if (label === "groove") await page.evaluate(() => Object.assign(App.P.groove, { name: "CLIP B", slots: Array.from({ length: 16 }, (_, i) => i % 3 ? { off: (i % 5 - 2) / 10, v: 0.8 } : null) }));
     await page.evaluate(code => { try { (0, eval)(code); } catch { /* opened above */ } }, opener);
+    if (shows) await page.locator(shows).first().waitFor();
     await page.waitForTimeout(60);
     if (tab) { await page.locator("dialog[open]").last().getByRole("button", { name: tab, exact: true }).click(); await page.waitForTimeout(60); }
     const placed = await page.evaluate(() => {

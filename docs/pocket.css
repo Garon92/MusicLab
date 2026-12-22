@@ -195,3 +195,10 @@ html.pocket dialog.console-dialog::after { height: 26px; line-height: 26px; }
 html.pocket .find-map { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 1.2em; }
 html.pocket dialog.console-dialog .arr-bank > .bt { min-width: 44px; justify-content: center; } /* ARRANGE's letters: a finger wide */
 html.pocket .find-option:not(.info) { height: 40px; }
+/* PROJECTS: every row on one line with OPEN, the rest in its menu; the rows scroll and what is under them stays */
+html.pocket .projects-dialog .tool-list { max-height: none; }
+html.pocket .pj-row { grid-template-columns: minmax(0, 1fr) calc(var(--F) * 9.7) calc(var(--F) * 3.4) calc(var(--F) * 9.7) calc(var(--F) * 3.2) calc(var(--F) * 4.2) calc(var(--F) * 10.4); gap: 0 8px; }
+html.pocket .pj-do > .bt:not(.pj-open, .pj-undo, .pj-more) { display: none; }
+html.pocket .pj-more { display: inline-flex; }
+html.pocket dialog.projects-dialog > .dlg-body { padding-bottom: 0; }
+html.pocket dialog.projects-dialog .dlg-buttons { position: sticky; bottom: 0; margin: 0; padding: 6px 0; background: var(--pn); }

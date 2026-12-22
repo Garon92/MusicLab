@@ -11,11 +11,12 @@
   // Semitones from each scale's root up to its parent major key (by SCALES index); that key decides sharps or flats,
   // so C minor reads Eb Ab Bb and E major reads F# G# C# D#.
   const PARENT = [null, 0, 3, 10, 8, 7, 5, 1, 3, 3, 0, 3, 3, null];
-  const names = () => {
-    const P = App.P, o = P ? PARENT[P.scale] : null;
+  const names = (P = App.P) => {
+    const o = P ? PARENT[P.scale] : null;
     return o != null && [5, 10, 3, 8, 1, 6].includes(pc(P.key + o)) ? FLATS : NOTES;
   };
   const noteName = (m) => names()[pc(m)] + (Math.floor(m / 12) - 1);
+  const keyName = (P) => names(P)[pc(P.key)] + " " + SCALES[P.scale][0];
   const mtof = (m, P = App.P) => App.InstrumentLab ? App.InstrumentLab.frequency(m, P) : 440 * 2 ** ((m - 69) / 12);
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   const pad2 = (n) => String(n).padStart(2, "0");
@@ -469,20 +470,48 @@
     P.fx = fit(DEF.fx, src.fx);
     P.sel = { t: num(src.sel?.t, 0, 7, 0, 1), p: num(src.sel?.p, 0, 7, 0, 1), pad: 0 };
     P.sel.pad = num(src.sel?.pad,0,P.tracks[P.sel.t].kit.pads.length-1,0,1);
-    return extend(P,src);
+    extend(P,src);
+    // Which project this is among those the browser keeps (projects.js). It is part of the project, so an undo step, the
+    // autosave and the last reset all know whose they are. One saved before this has none: its first commit gives it one.
+    if (sid(src.id)) P.id = src.id;
+    return P;
   };
 
   /* ── history + local storage ──────────────────────────────────── */
   const KEY = "musiclab.v3";
   const makeHistory = (store = null) => ({ st: [], i: -1, store });
-  let hist = makeHistory();
+  const desk = makeHistory(); // the console's own history, also while the band's is in its place
+  let hist = desk;
   let saveT = 0, lastConsoleWrite;
-  const save = (s) => {
-    if (hist.store) return hist.store.write(s);
+  const save = (s) => (hist.store ? hist.store.write(s) : saveConsole(App.P, s));
+  // The open project is written to localStorage, where the next start reads it at once, and to its own place among the
+  // projects this browser keeps (projects.js).
+  const saveConsole = (P, s) => {
     // A tab returning from its songbook must not save an unchanged, parked
     // project over music somebody has since edited in another console tab.
     if (s === lastConsoleWrite) return true;
-    try { localStorage.setItem(KEY, s); lastConsoleWrite = s; return true; } catch (e) { App.UI?.msg("LOCAL SAVE FAILED · USE FILE > SAVE"); return false; }
+    let stored = true;
+    try {
+      // What another tab wrote here since goes to its own place first. The same project, edited there and only looked
+      // at here, stays as that tab left it.
+      const there = lastConsoleWrite && localStorage.getItem(KEY);
+      if (there && there !== lastConsoleWrite && App.Projects?.handOver(there) === P.id && content(P) === desk.key) return true;
+      localStorage.setItem(KEY, s); lastConsoleWrite = s;
+    } catch (e) { stored = false; App.UI?.msg("LOCAL SAVE FAILED · USE FILE > SAVE"); }
+    App.Projects?.keep(P.id, s, stored);
+    return stored;
+  };
+  const idText = (id) => '"id":"' + id + '"';
+  // Whether the project the next start opens is this one, as this tab last wrote it.
+  App.savedHere = (id) => { try { return !!lastConsoleWrite?.includes(idText(id)) && localStorage.getItem(KEY) === lastConsoleWrite; } catch (e) { return false; } };
+  // A project edited in two tabs becomes two: this tab's goes on under another id, and its undo steps go with it.
+  App.reidentify = (from, to) => {
+    const swap = (s) => s.replace(idText(from), idText(to)), P = hist === desk ? App.P : desk.project;
+    for (const entry of desk.st) entry.data = swap(entry.data);
+    if (desk.key) desk.key = swap(desk.key);
+    if (P?.id !== from) return;
+    P.id = to;
+    saveConsole(P, JSON.stringify(P));
   };
   // A workspace keeps its history and draft writer together. Finish the outgoing
   // deferred view write before exposing the new project to either writer.
@@ -490,6 +519,7 @@
   App.swapHistory = (next) => {
     if (saveT) App.flush();
     const parked = hist;
+    parked.project = App.P;
     hist = next;
     return parked;
   };
@@ -501,6 +531,7 @@
   // ("RESET", "OPEN name"), so undo and redo can name it; true is a replacement without a name. A gesture made of
   // several commits (a run of taps) passes one `run` object: while its step is the latest, a commit replaces it.
   App.commit = (projectChange = false, run = null) => {
+    if (!hist.store) App.P.id ||= uid(); // a band song has the band's shelf instead
     const s = JSON.stringify(App.P), key = content(App.P), destination = hist.store?.destination();
     clearTimeout(saveT); saveT = 0;
     const durable = save(s);
@@ -534,9 +565,9 @@
     App.historyCrossedProject=!!crossesProject;
     hist.i = i;
     App.P = project;
-    hist.key = content(App.P);
     clearTimeout(saveT); saveT = 0;
     if (!hist.store) save(JSON.stringify(App.P)); // workspace restore also restores its shelf and slot
+    hist.key = content(App.P); // after the save, which tells an edit from a look by it: a step back is an edit
     App.Top?.history?.();
     return true;
   };
@@ -726,6 +757,14 @@
     }
     return (await idb.get(id))?.blob || null;
   };
+  // A sample's name and how much it takes in this browser's store, also for a project that is not open. Nothing is
+  // decoded for them, and nothing fetched.
+  App.sampleName = async (id) => App.samples.get(id)?.name || (await idb.get(id).catch(() => null))?.name || id;
+  App.sampleSize = async (id) => {
+    const s = App.samples.get(id);
+    if (s) return s.blob ? s.blob.size : 44 + s.buffer.length * Math.min(2, s.buffer.numberOfChannels) * 3; // as wav() writes it
+    return (await idb.get(id).catch(() => null))?.blob?.size || 0;
+  };
   // Whether audio brought in under a kept sample's ID is that very sound in another kind of file: the band's sounds were
   // WAV once and are FLAC now, and a project saved before carries them as they were. A copy of its own would only take room.
   App.sameAudio = async (id, blob) => {
@@ -746,24 +785,26 @@
   /* Recordings nothing can reach any more leave the browser's store at start-up. Three things keep that safe:
      only a tab that is open alone cleans (another tab's undo history may still hold a sample), it keeps all that
      this tab has decoded or can undo to, and a build older than the one that last saved cleans nothing, because a
-     later build may keep sample ids where this one does not look. Raise REFS with every such new place. */
-  const REFS = 5, REFS_KEY = KEY + ".refs", TABS = "musiclab.tabs";
+     later build may keep sample ids where this one does not look. Raise REFS with every such new place. Without the
+     projects this browser keeps (projects.js not loaded, or its database refused) nothing is cleaned either. */
+  const REFS = 6, REFS_KEY = KEY + ".refs", TABS = "musiclab.tabs";
   App.tidySamples = async (projects) => {
     const locks = navigator.locks;
     let known = 0, removed = 0;
     try { known = +localStorage.getItem(REFS_KEY) || 0; if (known < REFS) localStorage.setItem(REFS_KEY, REFS); } catch { known = Infinity; }
     if (!locks) return 0;
-    if (projects && known <= REFS) {
+    if (projects && known <= REFS && App.Projects) {
       // A reload asks while the page it replaces still holds its place for a moment, so wait for it briefly.
       const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 2500);
       await locks.request(TABS, { signal: stop.signal }, async () => {
         clearTimeout(timer);
-        const keys = await idb.keys(), keep = new Set(App.samples.keys());
-        const states = [...projects, App.P, ...hist.st.map((entry) => JSON.parse(entry.data))];
+        const keys = await idb.keys(), keep = new Set(), hold = (P) => { if (P) for (const id of App.sampleIds(P)) keep.add(id); };
         // Shelves are additional project roots. Their recordings belong to the
-        // saved songs, independent of which project is currently exported.
-        for (const extension of extensions) if (extension.storedProjects) states.push(...extension.storedProjects());
-        for (const P of states) if (P) for (const id of App.sampleIds(P)) keep.add(id);
+        // saved songs, independent of which project is currently exported. Reading
+        // one may take a while, so what this tab holds is looked at after it.
+        for (const extension of extensions) if (extension.storedProjects) for await (const P of extension.storedProjects()) hold(P);
+        for (const P of [...projects, App.P, ...[...desk.st, ...hist.st].map((entry) => JSON.parse(entry.data))]) hold(P);
+        for (const id of App.samples.keys()) keep.add(id);
         const unused = keys.filter((id) => !keep.has(id));
         if (unused.length) { await idb.drop(unused); removed = unused.length; }
       }).catch(() => {});
@@ -774,8 +815,8 @@
   };
 
   Object.assign(App, {
-    clamp, NOTES, PATS, SCALES, SIGS, DEF, pc, noteName, mtof, uid, pad2, spb, beatSteps, maxBars, patSteps, inScale,
+    clamp, NOTES, PATS, SCALES, SIGS, DEF, pc, noteName, keyName, mtof, uid, pad2, spb, beatSteps, maxBars, patSteps, inScale,
     chordNotes, chordName, fmt, parse, toN, fromN, UNIT, said, sayHz, fHz, fTime, fDb, defs, newProject, origin, newKit, newPad, drumMap, sanitize, wav, peaks, N,
-    automationKeys, curveBase, curveValue, curveShape, MAX_STEPS, MAX_BARS, songPatterns, snap, nudge,
+    automationKeys, curveBase, curveValue, curveShape, MAX_STEPS, MAX_BARS, songPatterns, snap, nudge, content,
   });
 })();

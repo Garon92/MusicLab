@@ -445,7 +445,7 @@
 
   function rememberReset() {
     const previous = clone(App.P);
-    const blank = App.sanitize(App.newProject());
+    const blank = App.sanitize({...App.newProject(), id:previous.id});
     blank.sel = previous.sel;
     if (JSON.stringify(App.sanitize(previous)) === JSON.stringify(blank) && lastReset() && !App.take) return false;
     backup = previous; backupTake = App.take || null;
@@ -461,11 +461,12 @@
 
   async function packProject(project) {
     const out = clone(project);
+    delete out.id; // its place in this browser means nothing elsewhere
     out.samples = [];
     for (const id of App.sampleIds(out)) {
       const blob = await App.sampleBlob(id);
       if (!blob) throw Error("SAMPLE MISSING · RELOAD IT BEFORE SAVING");
-      out.samples.push({id, name:App.samples.get(id)?.name || id, type:blob.type || "audio/wav", data:await b64(blob)});
+      out.samples.push({id, name:await App.sampleName(id), type:blob.type || "audio/wav", data:await b64(blob)});
     }
     return out;
   }
@@ -476,13 +477,13 @@
   // are kept, the place keeps its reference (a browser that still has that audio plays it) and `missing` names it.
   async function projectBlob(project) {
     const out = clone(project);
-    delete out.samples;
+    delete out.samples; delete out.id;
     const parts = [JSON.stringify(out).slice(0,-1) + ',"samples":['], missing = [];
     let count = 0;
     for (const id of App.sampleIds(out)) {
       const blob = await App.sampleBlob(id).catch(() => null);
       if (!blob) { missing.push(id); continue; }
-      parts.push((count++ ? "," : "") + JSON.stringify({id, name:App.samples.get(id)?.name || id, type:blob.type || "audio/wav"}).slice(0,-1) + ',"data":"');
+      parts.push((count++ ? "," : "") + JSON.stringify({id, name:await App.sampleName(id), type:blob.type || "audio/wav"}).slice(0,-1) + ',"data":"');
       for (let at = 0; at < blob.size; at += TRIPLETS) parts.push(await b64(blob.slice(at,at + TRIPLETS)));
       parts.push('"}');
     }
@@ -501,10 +502,12 @@
     return at.slice(0, 3).join(", ") + (at.length > 3 ? " AND " + (at.length - 3) + " MORE" : "") + (at.length === 1 ? " STAYS EMPTY" : " STAY EMPTY");
   }
   const lostSamples = (P, ids, why) => ids?.length ? " · " + ids.length + (ids.length === 1 ? " SAMPLE " : " SAMPLES ") + why + ": " + emptied(P, new Set(ids)) : "";
-  async function saveProject() {
-    const P = App.P, name = P.name, {blob,count,missing} = await projectBlob(P);
+  async function saveProject(P = App.P) {
+    const name = P.name, {blob,count,missing} = await projectBlob(P);
     const file = download(blob,name + ".musiclab.json");
-    UI.msg("PROJECT SAVED · " + file + " · " + count + " SAMPLE" + (count === 1 ? "" : "S") + " INCLUDED" + lostSamples(P, missing, "MISSING IN THIS BROWSER"));
+    const said = "PROJECT SAVED · " + file + " · " + count + " SAMPLE" + (count === 1 ? "" : "S") + " INCLUDED" + lostSamples(P, missing, "MISSING IN THIS BROWSER");
+    UI.msg(said);
+    return said;
   }
   async function fromBase64(text, type) {
     const parts = [];
@@ -587,7 +590,16 @@
     resetTools(); App.Ed.reset?.();
     if (project.performance?.source === "live") project.performance.source = "arrangement"; // a launcher session ends with the transport
     App.P = project;
-    App.commit(what); App.refresh(); App.Workspace.focus("");
+    App.commit(what); App.Projects?.flush(); // this one and the one it replaces, each to its place in Projects
+    App.refresh(); App.Workspace.focus("");
+  }
+  // Another project on the console, from Projects or from the band. False when something else was asked for meanwhile.
+  async function openProject(project, what) {
+    const request = ++fileRequest;
+    await finishRecordings();
+    if (request !== fileRequest) return false;
+    App.commit(); installProject(project, App.take, what);
+    return true;
   }
 
   async function resetProject() {
@@ -607,7 +619,7 @@
     if (request !== fileRequest) return;
     App.commit();
     const changed = rememberReset();
-    installProject(App.newProject(), App.take, "RESET"); // the dialog says the tape is kept: it is, where it was
+    installProject({...App.newProject(), id:App.P.id}, App.take, "RESET"); // the same place in Projects · the dialog says the tape is kept: it is, where it was
     if (changed) persistRecovery();
     UI.msg(backupStored ? "BLANK PROJECT · UNDO OR FILE › RESTORE LAST RESET" : "BLANK PROJECT · RECOVERY AVAILABLE IN THIS TAB ONLY");
   }
@@ -615,15 +627,20 @@
   async function restoreReset() {
     const prev = lastReset();
     if (!prev) { UI.msg("NO RESET TO RESTORE"); return; }
+    const here = !!prev.id && prev.id === App.P.id; // the project that was reset is still the open one
     const choice = await App.Workspace.decide({title:"Restore last reset?",rows:[
-      ["Restore",prev.name],["Contents",projectStats(prev)],["Replaces",App.P.name],
+      ["Restore",prev.name],["Contents",projectStats(prev)],here ? ["Replaces",App.P.name] : await App.Projects.leaving(),
       ["Recovery","Undo returns to the current project"]
     ],actions:[{id:"restore",label:"Restore project",primary:true,tip:"Bring back the project from before the last reset · Undo returns to this one"}]});
     if (choice !== "restore") return;
     const request = ++fileRequest;
     await finishRecordings();
     if (request !== fileRequest) return;
-    App.commit(); installProject(clone(prev),App.take || backupTake,"RESTORE " + prev.name);
+    const project = clone(prev);
+    // It goes back to its own place in Projects, unless that holds other work since: then it gets a new one.
+    if (!here && !await App.Projects.vacant(prev.id)) project.id = App.uid();
+    if (request !== fileRequest) return;
+    App.commit(); installProject(project,App.take || backupTake,"RESTORE " + prev.name);
     UI.msg("RESTORED " + prev.name);
   }
 
@@ -663,7 +680,7 @@
     return stored;
   }
 
-  App.ProjectFiles = {pack:packProject, importSamples, blob:projectBlob, read:readProject, streamFrom:64 << 20};
+  App.ProjectFiles = {pack:packProject, importSamples, blob:projectBlob, read:readProject, streamFrom:64 << 20, save:saveProject, open:openProject};
 
   // An editor holding a draft keeps it: a save would leave the draft out, and a project opened would close it unapplied.
   function draftHeld(what, then) {
@@ -691,15 +708,17 @@
         const carried = new Set((Array.isArray(entries) ? entries : []).map(e => e?.id));
         for (const id of App.sampleIds(project)) if (!carried.has(id) && !await App.sampleBlob(id).catch(() => null)) absent.push(id);
       }
+      project.id = App.uid(); // always a project of its own: the same file twice makes two
+      const left = await App.Projects.leaving(), stays = left[0] !== "Replaces";
       if (!current()) return;
       const rows = [["File",file.name],["Project",project.name],["Contents",projectStats(project)]];
       if (summary) rows.push(["MIDI mapping",summary]);
       if (absent.length) rows.push(["Missing",absent.length + (absent.length === 1 ? " sample is" : " samples are") + " not in the file · " + emptied(project,new Set(absent))]);
       if (others.length) rows.push(["Left out",names(others) + " · audio goes onto a track, a pad or an audio lane, dropped without a project"]);
-      rows.push(["Replaces",App.P.name+" · Undo available"]);
+      rows.push(left);
       const choice = await App.Workspace.decide({title:isMidi?"Import MIDI?":"Open project?",rows,
         actions:[{id:"open",label:isMidi?"Import MIDI":"Open project",primary:true,
-          tip:(isMidi?"Replace this project with one built from the MIDI file":"Replace this project with the one in the file")+" · Undo brings this one back"}]});
+          tip:(isMidi?"Build a project from the MIDI file":"Open the project in the file")+(stays?" · This one stays in Projects":" in place of this one · Undo brings this one back")}]});
       if (!current() || choice !== "open") return;
       const report = {}, samplesStored = isMidi || await importSamples(project,entries,report);
       if (!current()) return;
@@ -726,6 +745,7 @@
     try {
       if (v === "stems") return await App.Rack.stems();
       if (v === "library") return await App.Library.open();
+      if (v === "projects") return void App.Projects.open();
       if (v === "new") return await resetProject();
       if (v === "restore") return await restoreReset();
       if (v === "open") App.pickFile(".json,application/json", f=>openFile(f[0],false),false);
@@ -1025,11 +1045,7 @@
       App.refresh();if(fresh){App.Top.history();App.Pocket.start();}
       App.Workspace.focus(parked?.focus||"");UI.msg(parked?"CONSOLE PROJECT RESTORED":"");
     },
-    async install(project){
-      const request=++fileRequest;await finishRecordings();
-      if(request!==fileRequest)return false;
-      App.commit();installProject(project,App.take,"BAND SONG " + project.name);return true;
-    }
+    install:(project)=>openProject({...project,id:App.uid()},"BAND SONG " + project.name)
   };
   // The band's scripts, and the band told of the page: `opens` when this start is the band's.
   let band = null, bandHere = false;
@@ -1071,8 +1087,8 @@
     App.tidySamples(stored ? [stored, lastReset()] : null).then((n) => { if (n) UI.msg("STORAGE · " + n + " UNUSED SAMPLE" + (n === 1 ? "" : "S") + " CLEARED"); }).catch(() => {});
     window.addEventListener("resize", relayout);
     window.addEventListener("pointerdown", () => App.audio(), true);
-    window.addEventListener("pagehide", () => App.flush());
-    document.addEventListener("visibilitychange", () => { if (document.hidden) { releaseAll(); App.flush(); } });
+    window.addEventListener("pagehide", () => { App.flush(); App.Projects?.flush(); });
+    document.addEventListener("visibilitychange", () => { if (document.hidden) { releaseAll(); App.flush(); App.Projects?.flush(); } });
     waysToBand();
     // The other face's scripts follow once this one stands, in its first quiet moment.
     const quiet = (then) => (window.requestIdleCallback || ((f) => setTimeout(f, 300)))(() => then().catch(() => {}), { timeout: 2000 });

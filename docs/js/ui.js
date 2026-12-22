@@ -297,7 +297,7 @@
     // Ctrl/Cmd S and O go on to the console's Save and Open, with what was typed committed first, as leaving the field does.
     inp.onkeydown = (e) => {
       if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && /^[so]$/i.test(e.key)) return close(true, true);
-      e.stopPropagation(); if (e.key === "Enter") close(true, true); else if (e.key === "Escape") close(false, true);
+      e.stopPropagation(); if (e.key === "Enter") close(true, true); else if (e.key === "Escape") { e.preventDefault(); close(false, true); } // the entry goes, a dialog it stands in stays
     };
     inp.onblur = () => close(true);
   };

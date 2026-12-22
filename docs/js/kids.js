@@ -487,9 +487,10 @@
     bridge.resume(parked);parked=null;entry.focus({preventScroll:true});
   }
   // The song is named as its cover names it: its own name, or the pictures it plays most.
-  function confirmImport(kid,index,title=kid.name){
+  async function confirmImport(kid,index,title=kid.name){
+    const left=await App.Projects.leaving();
     return App.Workspace.decide({title:"Open band song?",rows:[
-      ["Shelf",String(index+1)+" / 8"],["Song",title],["Replaces",App.P.name+" · Undo available"]
+      ["Shelf",String(index+1)+" / 8"],["Song",title],left
     ],actions:[{id:"open",label:"Open in console",primary:true}]});
   }
   async function toConsole(index){

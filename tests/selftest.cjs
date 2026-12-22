@@ -114,7 +114,7 @@ async function download(page, action) {
   assert.equal(await file.failure(), null);
   return { bytes: await fs.readFile(await file.path()), name: file.suggestedFilename() };
 }
-async function project(page) { return page.evaluate(() => App.sanitize(App.P)); }
+async function project(page) { return page.evaluate(() => { const { id, ...P } = App.sanitize(App.P); return P; }); } // a file opens under an id of its own
 async function waitProject(page, name) { await page.waitForFunction(name => App.P.name === name, name); }
 async function confirmIfAsked(page, targetName) {
   await page.waitForFunction(name => App.P.name === name || !!document.querySelector("dialog[open] .confirm-action"), targetName);
@@ -161,7 +161,7 @@ async function checkLayout(page) {
 // The suites, the longest first so that the last ones to end are short. "base" is this file's own.
 const SUITES = ["regressions", "console-rules", "kids", "mobile-console", "kids-stamp", "kids-sound", "mobile-kids", "kids-storage", "kids-stage", "console-kit",
   "sampler-lab", "rack-laboratory", "instrument-lab", "kids-world", "kids-music", "kids-share", "kids-scopes", "signal-workshop", "composition-lab", "audio-studio",
-  "base", "workstation", "operations", "phrases", "automation", "performance", "mix-rack", "material-midi", "capture-rules-finder", "conductor", "scenes-eq", "faces", "phone", "android"];
+  "base", "workstation", "operations", "phrases", "automation", "performance", "mix-rack", "material-midi", "capture-rules-finder", "conductor", "scenes-eq", "faces", "phone", "projects", "android"];
 
 async function open(browserName) {
   const executablePath = process.env["MUSICLAB_" + browserName.toUpperCase() + "_PATH"];
