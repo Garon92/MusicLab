@@ -333,6 +333,16 @@ module.exports = async function regressions(page) {
   await page.reload();
   await page.waitForSelector("#ed canvas");
   assert.equal(await state(() => App.P.performance.source), "arrangement", "a project never opens with the launcher holding the transport");
+  // Found by the suite on a slow machine: the scheduler takes a launch before its bar is heard, and a recording of
+  // launches stopped in that moment lost it and kept the older replay.
+  const taken = await state(() => {
+    const P = App.P; P.performance.quant = "bar"; P.performance.take = { steps: 16, origin: 0, events: [] };
+    App.Live.record(); App.Live.launch([0], 1);
+    const bar = App.Seq.nextGrid("bar").step; App.Live.frames(P, bar, true); // as the scheduler does, ahead of the sound
+    App.Live.record(); const { steps, events } = P.performance.take; App.Seq.stop(); App.Live.rest();
+    return { bar, steps, last: events.at(-1), said: App.Live.took().text };
+  });
+  assert.deepEqual([taken.last, taken.steps], [{ at: taken.bar, t: 0, p: 1, offset: 0 }, taken.bar + 16], "a launch on its way is in the replay: " + JSON.stringify(taken));
 
   // Reported from use: a list inside a popup (AUTOMATION › Shape › the shape list) closed its own popup when it opened,
   // lost the field it hangs from and jumped to the corner of the window.

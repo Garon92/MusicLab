@@ -139,7 +139,10 @@
   function finish(end) {
     if (!capture) return;
     const c=capture; capture=null;
-    const at=end ?? ((App.Seq.frame()?.absoluteStep ?? c.from)+1);
+    // The scheduler works ahead of what is heard: a launch it has taken already belongs to the replay, though the stop
+    // comes a moment before its bar.
+    const last=c.events.reduce((n,e)=>Math.max(n,e.at),0);
+    const at=end ?? Math.max(App.Seq.frame()?.absoluteStep ?? c.from,c.from+last)+1;
     // A replay ends on the launch grid, so it loops in time: the stop is rounded up to the next bar, beat or step.
     const unit=App.P.performance.quant==="bar"?App.spb(App.P):App.P.performance.quant==="beat"?App.beatSteps(App.P):1;
     const steps=int(Math.ceil((at-c.from)/unit)*unit,1,limit,1), events=c.from==null?[]:normalize(c.events.filter(e=>e.at<steps),steps);
