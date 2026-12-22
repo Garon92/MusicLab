@@ -2,6 +2,7 @@
    happen. Driven with real keys and clicks where the defect was in a gesture, measured offline where it was in the sound. */
 "use strict";
 const assert = require("node:assert/strict");
+const held = require("./held.cjs");
 
 module.exports = async function regressions(page) {
   const state = (fn, arg) => page.evaluate(fn, arg);
@@ -1326,7 +1327,7 @@ module.exports = async function regressions(page) {
     await key("shelf").click(); await key("save").click();
     const cover = await p.locator('.kv-slot[data-index="0"] .kv-song-info>strong').innerText();
     const r = await key("slot", '[data-index="0"]').boundingBox();
-    await p.mouse.move(r.x + r.width / 2, r.y + r.height / 2); await p.mouse.down(); await p.waitForTimeout(2200); await p.mouse.up();
+    await p.mouse.move(r.x + r.width / 2, r.y + r.height / 2); await p.mouse.down(); await held(p); await p.mouse.up();
     await p.waitForFunction(() => document.querySelector("dialog[open]"));
     assert.ok((await p.locator("dialog[open]").innerText()).toLowerCase().includes(cover.replace(/^1 · /, "").toLowerCase()), "the console asks about the song by its cover's name: " + cover);
     await p.keyboard.press("Escape");
@@ -1348,7 +1349,7 @@ module.exports = async function regressions(page) {
     await p.evaluate(() => { const d = App.Kids.dispatch; for (let i = 0; i < 8; i++) { d("new", "discard"); d("track", 4 + i % 8); d("stamp", i % 6, i); d("rename", i === 2 ? "Písnička pro babičku a dědu" : "Píseň " + (i + 1)); d("save"); } });
     await key("shelf").click();
     const smazat = await key("removeSlot", '[data-index="4"]').boundingBox();
-    await p.mouse.move(smazat.x + smazat.width / 2, smazat.y + smazat.height / 2); await p.mouse.down(); await p.waitForTimeout(1400); await p.mouse.up();
+    await p.mouse.move(smazat.x + smazat.width / 2, smazat.y + smazat.height / 2); await p.mouse.down(); await held(p); await p.mouse.up();
     for (const [width, height] of [[1100, 620], [1280, 720], [1366, 768], [1600, 900], [1920, 1080], [2560, 1080]]) {
       await p.setViewportSize({ width, height });
       await p.evaluate(() => new Promise(requestAnimationFrame));
@@ -2057,7 +2058,7 @@ module.exports = async function regressions(page) {
       AudioBufferSourceNode.prototype.stop = function () { if (this.buffer === tape) window.tape7.push({ stop: true, at: this.context.currentTime }); return stop.apply(this, arguments); };
       App.Seq.play();
       // PLAY ticks once itself: a first tick of the worker that comes late after it holds the reach out as any late tick does.
-      window.ticks7 = [E.ctx.currentTime]; window.clock7.worker.addEventListener("message", () => window.ticks7.push(E.ctx.currentTime));
+      window.ticks7 = [E.ctx.currentTime]; window.clock7.worker.addEventListener("message", () => window.ticks7.push(E.ctx.currentTime), true); // read before the scheduler works, as the scheduler reads it
     });
     // From the last stroke heard before: the waits between strokes that are not a stroke apart (120 BPM: a sixteenth
     // of .125 s struck twice), the strokes that began later than asked (scheduled too late, or all at once), how far

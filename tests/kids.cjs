@@ -1,6 +1,7 @@
 "use strict";
 
 const assert = require("node:assert/strict");
+const held = require("./held.cjs");
 const sizes = [[1100,620],[1280,720],[1366,768],[1600,900],[1920,1080],[2560,1080]];
 
 async function checkPanel(page, label, controlScope="") {
@@ -493,13 +494,13 @@ async function checkTabletWalk(browser,href) {
       // that the song was deleted when the next song's Smazat slides under it.
       await page.setViewportSize({width:1180,height:820});await frames();
       await page.evaluate(()=>{App.Kids.dispatch("costume",1,2);window.tabletClicks=0;document.addEventListener("click",()=>window.tabletClicks++);});
-      await finger("touchStart",await centre(key("track",'[data-index="1"]')));await page.waitForTimeout(1200);await finger("touchEnd");await page.waitForTimeout(250);
+      await finger("touchStart",await centre(key("track",'[data-index="1"]')));await held(page);await finger("touchEnd");await page.waitForTimeout(250);
       assert.deepEqual(await page.evaluate(()=>[!!document.querySelector("#kids-root .kv-sheet-wardrobe:not([hidden])"),App.KidsMusic.costumes(App.P)[1],window.tabletClicks]),[true,2,0],
         "a held musician opens its costumes, and the finger lifting there chooses none");
       await key("back").tap();
       await page.evaluate(()=>{const d=App.Kids.dispatch;d("restoreRemoval",0);d("new","discard");d("stamp",1,1);d("save");});
       await key("shelf").tap();await page.evaluate(()=>{window.tabletClicks=0;});
-      await finger("touchStart",await centre(key("removeSlot",'[data-index="0"]')));await page.waitForTimeout(1500);await finger("touchEnd");await page.waitForTimeout(250);
+      await finger("touchStart",await centre(key("removeSlot",'[data-index="0"]')));await held(page);await finger("touchEnd");await page.waitForTimeout(250);
       assert.deepEqual([await key("slot").count(),await page.locator("#kids-root .kv-song-status").textContent(),await page.evaluate(()=>window.tabletClicks)],[1,"Písnička 1 je smazaná.",0],
         "Smazat held deletes the song, and the finger lifting from the next song's Smazat says nothing over it");
       await key("back").tap();

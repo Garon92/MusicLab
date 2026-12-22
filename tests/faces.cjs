@@ -3,6 +3,7 @@
 // Those follow in the background; whoever goes over before they are here waits on this face, which says so, and scripts
 // that do not come leave this face as it was, with words, and are asked for again on the next try.
 const assert = require("node:assert/strict");
+const held = require("./held.cjs");
 const fs = require("node:fs/promises"), path = require("node:path");
 
 module.exports = async function faces(reference) {
@@ -26,7 +27,7 @@ module.exports = async function faces(reference) {
   const desk = p => p.waitForFunction(() => App.Kids?.active && !document.getElementById("kids-root").hidden && document.querySelector("#kids-root .kv-cell"));
   const hold = async (p, k) => {
     const b = await p.locator(`#kids-root [data-k="${k}"]:visible`).first().boundingBox();
-    await p.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await p.mouse.down(); await p.waitForTimeout(2200); await p.mouse.up();
+    await p.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await p.mouse.down(); await held(p); await p.mouse.up();
   };
   const says = (p, text) => p.waitForFunction(t => document.querySelector(".kv-flash.visible")?.textContent === t, text);
   const status = (p, text) => p.waitForFunction(t => document.querySelector("#st .st-m").textContent === t, text);

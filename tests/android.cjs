@@ -4,6 +4,7 @@
    the version shows beside the way to the newest one, and the app hears the face and when it is ready. In a browser without the bridge, native.js changes nothing. */
 "use strict";
 const assert = require("node:assert/strict");
+const held = require("./held.cjs");
 
 // The app's bridge as the page sees it: synchronous calls, written down, and the pieces of every file kept.
 function standIn() {
@@ -114,7 +115,7 @@ module.exports = async function android(reference) {
     // The band's version stands on the parents' page, behind the hold of Záloha.
     await page.locator('#kids-root [data-k="shelf"]').filter({ visible: true }).click();
     const lock = await page.locator('#kids-root [data-k="backup"]').filter({ visible: true }).boundingBox();
-    await page.mouse.move(lock.x + lock.width / 2, lock.y + lock.height / 2); await page.mouse.down(); await page.waitForTimeout(2300); await page.mouse.up();
+    await page.mouse.move(lock.x + lock.width / 2, lock.y + lock.height / 2); await page.mouse.down(); await held(page); await page.mouse.up();
     assert.match(await page.locator("#kids-root .kv-version").innerText(), /verzi 1\.65\./);
     await page.locator('#kids-root [data-k="newest"]').click();
     for (let i = 0; i < 40 && !opened.length; i++) await page.waitForTimeout(50);

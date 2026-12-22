@@ -1,6 +1,7 @@
 "use strict";
 
 const assert = require("node:assert/strict");
+const held = require("./held.cjs");
 
 module.exports = async function kidsStorage(reference) {
   const context = await reference.context().browser().newContext({viewport:{width:1100,height:620}});
@@ -288,7 +289,7 @@ module.exports = async function kidsStorage(reference) {
     const over=replace.getByRole("button",{name:"Přepsat písničku 1 · podržet",exact:true});
     await over.click(); // writing over a song is a hold: a tap only shakes the button
     assert.equal(await older.evaluate(()=>App.KidsStore.read(0).name),"BAND");
-    {const b=await over.boundingBox(),pg=over.page();await pg.mouse.move(b.x+b.width/2,b.y+b.height/2);await pg.mouse.down();await pg.waitForTimeout(1400);await pg.mouse.up();}
+    {const b=await over.boundingBox(),pg=over.page();await pg.mouse.move(b.x+b.width/2,b.y+b.height/2);await pg.mouse.down();await held(pg);await pg.mouse.up();}
     await older.waitForFunction(()=>App.KidsStore.read(0).name==="POCKET BAND");
     assert.equal(await older.evaluate(()=>App.KidsStore.read(0).name),"POCKET BAND");
     assert.deepEqual(await older.evaluate(()=>App.KidsStore.slots()[0].sounds),[]);
@@ -373,7 +374,7 @@ module.exports = async function kidsStorage(reference) {
         const q = await visit();
         await key(q, "shelf").click();
         const hold = await key(q, "backup").boundingBox();
-        await q.mouse.move(hold.x + hold.width / 2, hold.y + hold.height / 2); await q.mouse.down(); await q.waitForTimeout(2200); await q.mouse.up();
+        await q.mouse.move(hold.x + hold.width / 2, hold.y + hold.height / 2); await q.mouse.down(); await held(q); await q.mouse.up();
         const [chooser] = await Promise.all([q.waitForEvent("filechooser"), key(q, "restoreBackup").click()]);
         await chooser.setFiles(await file.path());
         await q.waitForFunction(() => document.querySelector(".kv-song-status")?.textContent === "Písničky ze zálohy jsou na poličce: 1 a 2.", null, {timeout:10000});
