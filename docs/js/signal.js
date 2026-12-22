@@ -375,7 +375,7 @@
         xM.textAlign = "center"; xM.textBaseline = "top"; xM.fillStyle = C.t3; xM.font = font(.9);
         xM.fillText(k ? "R" : "L", x + bw / 2, bot + 0.4 * rem);
         xM.fillStyle = hd > -0.2 ? C.rd : C.t1; xM.font = font(1.1);
-        xM.fillText(hd < -99 ? "-INF" : hd.toFixed(1), x + bw / 2, bot + 1.7 * rem);
+        xM.fillText(hd < -99 ? "-INF" : App.fixed(hd, 1), x + bw / 2, bot + 1.7 * rem);
       }
     }
 

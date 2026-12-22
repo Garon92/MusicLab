@@ -79,8 +79,10 @@
   /* ── value formatting ─────────────────────────────────────────── */
   const fHz = (v) => (v >= 10000 ? (v / 1000).toFixed(1) + "k" : v >= 1000 ? (v / 1000).toFixed(2) + "k" : v >= 100 ? v.toFixed(0) : v.toFixed(1));
   const fTime = (v) => (v >= 1 ? v.toFixed(2) + "s" : v >= 0.01 ? Math.round(v * 1000) + "ms" : (v * 1000).toFixed(1) + "ms");
-  const fDb = (g) => (g <= 0.00001 ? "-INF" : (20 * Math.log10(g)).toFixed(1));
-  const sign = (v, s) => (v > 0 ? "+" : "") + s;
+  // What rounds to nothing carries no sign: a 16-bit recording at full scale peaks at 0.0, not at -0.0.
+  const fixed = (v, dp) => v.toFixed(dp).replace(/^-(0(\.0+)?)$/, "$1");
+  const fDb = (g) => (g <= 0.00001 ? "-INF" : fixed(20 * Math.log10(g), 1));
+  const sign = (s) => (parseFloat(s) > 0 ? "+" : "") + s;
 
   const fmt = (d, v) => {
     if (d.f) return d.f(v);
@@ -91,10 +93,10 @@
       case "t": return fTime(v);
       case "pc": return Math.round(v * 100) + "%";
       case "pc1": return (v * 100).toFixed(1) + "%";
-      case "st": return sign(v, String(v));
-      case "ct": return sign(v, String(Math.round(v)));
-      case "db": return sign(v, v.toFixed(1));
-      case "oct": return sign(v, d.int ? String(v) : v.toFixed(2)); // whole octaves print whole
+      case "st": return sign(String(v));
+      case "ct": return sign(String(Math.round(v)));
+      case "db": return sign(fixed(v, 1));
+      case "oct": return sign(d.int ? String(v) : fixed(v, 2)); // whole octaves print whole
       case "gain": return fDb(v * v);
       case "pan": return Math.abs(v) < 0.005 ? "C" : (v < 0 ? "L" : "R") + Math.round(Math.abs(v) * 100);
       case "note": return noteName(v);
@@ -816,7 +818,7 @@
 
   Object.assign(App, {
     clamp, NOTES, PATS, SCALES, SIGS, DEF, pc, noteName, keyName, mtof, uid, pad2, spb, beatSteps, maxBars, patSteps, inScale,
-    chordNotes, chordName, fmt, parse, toN, fromN, UNIT, said, sayHz, fHz, fTime, fDb, defs, newProject, origin, newKit, newPad, drumMap, sanitize, wav, peaks, N,
+    chordNotes, chordName, fmt, parse, toN, fromN, UNIT, said, sayHz, fHz, fTime, fDb, fixed, defs, newProject, origin, newKit, newPad, drumMap, sanitize, wav, peaks, N,
     automationKeys, curveBase, curveValue, curveShape, MAX_STEPS, MAX_BARS, songPatterns, snap, nudge, content,
   });
 })();

@@ -171,7 +171,7 @@
       for (const f of active.bands){f.getFrequencyResponse(freq,mag,phase);for(let i=0;i<mag.length;i++)response[i]+=20*Math.log10(Math.max(.001,mag[i]));}
       cx.strokeStyle=App.C.am;cx.beginPath();response.forEach((db,i)=>i?cx.lineTo(i*w/255,yDb(db)):cx.moveTo(0,yDb(db)));cx.stroke();
       get().bands.forEach((b,i)=>{const x=xFrom(b.hz)*w,y=yDb(b.db);cx.fillStyle=!b.on?App.C.t3:i===band?App.C.am:App.C.t2;cx.fillRect(x-5,y-5,10,10);cx.fillStyle=App.C.t1;cx.fillText(String(i+1),x+7,y-5);});
-      const info=match.checked && mode.value!=="band" && m?.prePower?"Match "+(20*Math.log10(m.factor)).toFixed(1)+" dB":"";
+      const info=match.checked && mode.value!=="band" && m?.prePower?"Match "+App.fixed(20*Math.log10(m.factor),1)+" dB":"";
       if(status.textContent!==info)status.textContent=info;
       const text=App.Seq.playing?"Stop":"Play";if(play.textContent!==text)play.textContent=text;
       frame=requestAnimationFrame(draw);

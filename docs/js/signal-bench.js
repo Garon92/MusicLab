@@ -136,7 +136,7 @@
       legend.replaceChildren();
       if(s.result){
         const r=s.result, p=r.points[0], delay=r.latency===null?"—":r.latency.toFixed(2)+" ms";
-        readout.textContent="Impulse peak delay "+delay+(r.mode==="tone"?"   |   Fundamental "+p.db.toFixed(2)+" dB   |   THD (H2–H"+r.points.length+") "+(r.thd===null?"—":r.thd.toFixed(3)+"%"):"   |   Readout in dB relative to measured input");
+        readout.textContent="Impulse peak delay "+delay+(r.mode==="tone"?"   |   Fundamental "+App.fixed(p.db,2)+" dB   |   THD (H2–H"+r.points.length+") "+(r.thd===null?"—":r.thd.toFixed(3)+"%"):"   |   Readout in dB relative to measured input");
         legend.append(h("span",{text:"Current · "+format(r)}));
       } else readout.textContent="No measurement";
       if(s.reference)legend.append(h("span.ref",{text:"A · "+format(s.reference)+(compatible(s.result,s.reference)?"":" · match stimulus to overlay")}));
@@ -152,7 +152,7 @@
       const points=s.result.points, hz=19*(21000/19)**fraction;
       const tone=s.result.mode==="tone", i=tone?Math.min(points.length-1,Math.floor(fraction*points.length)):points.reduce((a,b,j)=>Math.abs(Math.log(b.hz/hz))<Math.abs(Math.log(points[a].hz/hz))?j:a,0), p=points[i];
       // The status line says a value with its unit in capitals; nothing measured is said as such, not as the floor's -140.
-      canvas.dataset.tip=(tone?"H"+(i+1)+" · ":"")+App.sayHz(p.hz)+" · "+(p.db>-139.9?p.db.toFixed(2)+" DB RELATIVE TO INPUT":"NOTHING MEASURED");App.UI.tip();
+      canvas.dataset.tip=(tone?"H"+(i+1)+" · ":"")+App.sayHz(p.hz)+" · "+(p.db>-139.9?App.fixed(p.db,2)+" DB RELATIVE TO INPUT":"NOTHING MEASURED");App.UI.tip();
     };
     const observer=new ResizeObserver(()=>plot(canvas,s.result,s.reference));observer.observe(canvas);
     dialog.addEventListener("close",()=>observer.disconnect(),{once:true});

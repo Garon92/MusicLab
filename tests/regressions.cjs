@@ -2231,6 +2231,8 @@ module.exports = async function regressions(page) {
         requestAnimationFrame(() => requestAnimationFrame(() => { n.rec = null; done({ fillText: r.fillText, fillRect: r.fillRect, lineTo: r.lineTo, W: canvas.width, H: canvas.height }); }));
       });
     });
+    // The displays settle frame by frame (the analyser smooths from one reading to the next): so long, and so many frames.
+    const settle9 = (ms) => state(async (ms) => { const from = performance.now(); for (let n = 0; n < 40 || performance.now() - from < ms; n++) await new Promise(r => requestAnimationFrame(r)); }, ms);
     const spectrum9 = () => state(async () => {
       const f = await window.num9.frame(1), line = f.lineTo.slice(-(f.W - 1)); // the stroke of the last frame
       let top = line[0];
@@ -2246,17 +2248,19 @@ module.exports = async function regressions(page) {
     const hover9 = async () => {
       const box = await page.locator("#sg canvas").nth(1).boundingBox();
       await page.mouse.move(box.x + box.width * Math.log(50) / Math.log(1000), box.y + box.height / 2);
-      await page.waitForTimeout(120);
+      await settle9(120);
       return state(() => document.querySelector(".st-h").textContent);
     };
     await state(() => { const n = window.num9; n.level.gain.value = 1; n.level.connect(App.E.tap); });
-    await page.waitForTimeout(500);
+    await settle9(500);
     let s9 = await spectrum9(), l9 = await level9();
     assert.ok(Math.abs(s9.x - s9.mark) < 1.5 && Math.abs(s9.db) < 1, "a full-scale 1 kHz sine peaks on the 1K mark at 0 dB: " + JSON.stringify(s9));
     assert.ok(l9.figures === "L 0.0 R 0.0" && l9.rms.length === 2 && l9.rms.every(v => Math.abs(v + 3.01) < 0.6), "reads 0.0 dBFS peak with its RMS at -3 dB: " + JSON.stringify(l9));
+    // A 16-bit recording at full scale peaks a hair under it and read -0.0; so did a level just short of its zero.
+    assert.deepEqual(await state(() => [App.fDb(32767 / 32768), App.fDb(0.99), App.fmt({ u: "db" }, -0.04), App.fmt({ u: "db" }, 0.04), App.fmt({ u: "db" }, 1.5)]), ["0.0", "-0.1", "0.0", "0.0", "+1.5"], "what rounds to nothing carries no sign");
     assert.equal(await phase9(), "+1.00", "the same signal on both sides correlates +1");
     await state(() => { window.num9.level.gain.value = 0.5; });
-    await page.waitForTimeout(2800); // past the 2.5 s the figure holds a peak
+    await settle9(2800); // past the 2.5 s the figure holds a peak
     s9 = await spectrum9(); l9 = await level9();
     assert.ok(Math.abs(s9.x - s9.mark) < 1.5 && Math.abs(s9.db + 6.02) < 1, "a 1 kHz sine at -6 dBFS peaks on the 1K mark at -6: " + JSON.stringify(s9));
     assert.ok(l9.figures === "L -6.0 R -6.0" && l9.rms.every(v => Math.abs(v + 9.03) < 0.6), "reads -6.0 peak with its RMS at -9: " + JSON.stringify(l9));
@@ -2275,12 +2279,12 @@ module.exports = async function regressions(page) {
     await hold9.click();
     await page.setViewportSize(size9);
     await state(() => { const n = window.num9; n.level.disconnect(); n.level.connect(n.wide, 0, 0); n.level.connect(n.flip).connect(n.wide, 0, 1); n.wide.connect(App.E.tap); });
-    await page.waitForTimeout(300);
+    await settle9(300);
     assert.equal(await phase9(), "-1.00", "an inverted copy on the right correlates -1");
     await state(() => { const n = window.num9; n.wide.disconnect(); n.level.disconnect(); n.flip.disconnect(); });
     // The test tone went straight to SIGNAL, bypassing OUT. Let its 2.5 s peak expire before comparing both meters
     // on the quieter master output below. That comparison freezes performance.now while the meters settle.
-    await page.waitForTimeout(2800);
+    await settle9(2800);
     assert.equal(await phase9(), "--", "silence has no correlation to show");
     const quiet9 = await hover9();
     assert.ok(/SIGNAL HERE (-INF|UNDER -96 DB)/.test(quiet9) && !/-200|NAN|INFINITY/i.test(quiet9.replace("-INF", "")), "silence reads as silence under the pointer: " + quiet9);
@@ -2290,12 +2294,13 @@ module.exports = async function regressions(page) {
     // the frames driven here, so its own frames change nothing.
     const fall9 = (hz) => state(async (hz) => {
       const n = window.num9, E = App.E, wait = ms => new Promise(r => setTimeout(r, ms));
-      const bar = () => +document.querySelector("#top .omb i").style.transform.match(/[\d.]+/)[0];
-      const strip = () => +[...document.querySelectorAll("#mx *")].find(e => e.meter).meter.style.transform.match(/[\d.]+/)[0];
+      const shows = (e) => +(e.style.transform.match(/[\d.]+/)?.[0] ?? 0);
+      const bar = () => shows(document.querySelector("#top .omb i")), strip = () => shows([...document.querySelectorAll("#mx *")].find(e => e.meter).meter);
       const figure = () => document.querySelector("#top .omv").textContent;
       performance.now = n.now;
       n.level.gain.value = 0.5; n.level.connect(E.out); n.level.connect(E.tracks[0].an);
       await wait(400);
+      for (let i = 0; i < 400 && !(bar() > 0.8 && strip() > 0.8); i++) await wait(25); // both show the tone
       let clock = n.now();
       performance.now = () => clock;
       n.level.disconnect();
@@ -2317,8 +2322,9 @@ module.exports = async function regressions(page) {
       assert.ok(Math.abs(r.half.bar - Math.max(0, r.start.bar + 30 * 20 * Math.log10(0.9) / 60)) < 0.03 &&
         Math.abs(r.half.strip - Math.max(0, r.start.strip + 30 * 20 * Math.log10(0.86) / 54)) < 0.03, "the bars fall by the clock: " + JSON.stringify(r));
     }
-    assert.ok(Math.abs(fast9.half.bar - slow9.half.bar) < 0.03 && Math.abs(fast9.half.strip - slow9.half.strip) < 0.03,
-      "the meters fall as far in half a second at 120 Hz as at 60 Hz: " + JSON.stringify([fast9.half, slow9.half]));
+    const fell9 = (r, k) => r.start[k] - r.half[k]; // each from where it was: a slow machine starts the two a little apart
+    assert.ok(["bar", "strip"].every(k => Math.abs(fell9(fast9, k) - fell9(slow9, k)) < 0.03),
+      "the meters fall as far in half a second at 120 Hz as at 60 Hz: " + JSON.stringify([fast9, slow9]));
     await state(() => { const n = window.num9; n.osc.stop(); n.level.disconnect(); Object.assign(CanvasRenderingContext2D.prototype, n.keep); performance.now = n.now; delete window.num9; });
     // OUT, TRACK and INPUT lit the source analysed but did not say which (aria-pressed): they say it, as every lit choice does.
     const source9 = () => state(() => [...document.querySelectorAll("#sg .grp button")].map(b => b.textContent + "=" + b.getAttribute("aria-pressed")).join(" "));
