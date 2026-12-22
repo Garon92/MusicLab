@@ -182,9 +182,10 @@ module.exports = async function android(reference) {
     await app({ state: "checking" }); assert.equal(await words(row), "Tahle aplikace má verzi 1.65. Hledám novější…");
     await app({ state: "current" }); assert.equal(await words(row), "Tahle aplikace má verzi 1.65. Novější není.");
     await app({ state: "failed", why: "offline" }); assert.equal(await words(row), "Tahle aplikace má verzi 1.65. Jestli je novější, se nepodařilo zjistit. Zkontroluj připojení k internetu. Zkusit znovu");
+    await app({ state: "failed", why: "failed" }); assert.equal(await words(row), "Tahle aplikace má verzi 1.65. Jestli je novější, se nepodařilo zjistit. Zkusit znovu");
     await app({ state: "found", ...OUT }); assert.equal(await words(row), "Je tu nová verze 1.70, tahle je 1.65. Písničky zůstanou. Aktualizovat");
     await app({ state: "loading", ...OUT, done: .5 }); assert.equal(await words(row), "Stahuji verzi 1.70 50 % Zrušit");
-    await app({ state: "failed", ...OUT, why: "failed" }); assert.equal(await words(row), "Verze 1.70 se nestáhla. Zkus to znovu. Zkusit znovu V prohlížeči");
+    await app({ state: "failed", ...OUT, why: "failed" }); assert.equal(await words(row), "Verze 1.70 se nestáhla. Zatím zůstává verze 1.65. Zkusit znovu V prohlížeči");
     assert.deepEqual([await card.isVisible(), await page.locator("#kids-root .kv-author").count()], [false, 0], "no card over the page, and no way to other sites or to the app one is in");
     await key("newest").click();
     for (let i = 0; i < 40 && !opened.length; i++) await page.waitForTimeout(50);

@@ -798,12 +798,12 @@
      things stand. Both have the one key that fetches it; Android asks before it installs anything. */
   let news=null,newsOn=false,handled=true;
   function versionSays(card){
-    const at=App.Updates?.at||{state:""},mine="Tahle aplikace má verzi "+App.version+".",online=at.why==="offline"?"Zkontroluj připojení k internetu.":"Zkus to znovu.";
+    const at=App.Updates?.at||{state:""},mine="Tahle aplikace má verzi "+App.version+".",offline=at.why==="offline"&&"Zkontroluj připojení k internetu.";
     const get=["Aktualizovat","updateGet",()=>App.Updates.get()],again=["Zkusit znovu","updateGet",()=>App.Updates.get()];
     switch(at.state){
       case "found":return {text:card?"Je tu nová verze "+at.version:"Je tu nová verze "+at.version+", tahle je "+App.version+".",more:card?(at.size?large(at.size)+" · písničky":"Písničky")+" zůstanou":"Písničky zůstanou.",act:get};
       case "loading":return at.done>=1?{text:"Otevírám instalaci",more:at.allowed?"Android se ještě zeptá.":"Napoprvé zvol Nastavení a povol to."}:{text:"Stahuji verzi "+at.version,done:at.done,act:card?null:["Zrušit","updateStop",()=>App.Updates.stop()]};
-      case "failed":return at.version?{text:"Verze "+at.version+" se nestáhla"+(card?"":"."),more:online,act:again,page:!card&&at.why!=="offline"}:{text:mine,more:"Jestli je novější, se nepodařilo zjistit. "+online,act:["Zkusit znovu","updateCheck",()=>App.Updates.check(true)]};
+      case "failed":return at.version?{text:"Verze "+at.version+" se nestáhla"+(card?"":"."),more:offline||"Zatím zůstává verze "+App.version+".",act:again,page:!card&&!offline}:{text:mine,more:"Jestli je novější, se nepodařilo zjistit."+(offline?" "+offline:""),act:["Zkusit znovu","updateCheck",()=>App.Updates.check(true)]};
       case "current":return {text:mine,more:"Novější není."};
       case "checking":return {text:mine,more:"Hledám novější…"};
       default:return {text:mine};
