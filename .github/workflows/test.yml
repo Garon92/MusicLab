@@ -4,8 +4,9 @@ name: Tests
 # shared out among several machines. The site is live by then (GitHub Pages publishes docs/ by itself), so a red run says
 # that what is out needs a fix; GitHub mails it to whoever pushed. A shared machine's clock stalls now and then: a suite
 # that fails gets one more go there, and the log names it.
-# WebKit runs on macOS: on Linux it renders sound with other code than Safari does. Firefox starts no audio clock on a
-# machine without a sound card, so PulseAudio gives it one that leads nowhere.
+# Firefox starts no audio clock on a machine without a sound card, so PulseAudio gives it one that leads nowhere.
+# WebKit needs a Mac, and GitHub has few to lend: webkit.yml asks for them in runs of its own, and the job at the end
+# here answers for what they found.
 
 on:
   push:
@@ -16,6 +17,7 @@ on:
       - "package.json"
       - "package-lock.json"
       - ".github/workflows/test.yml"
+      - ".github/workflows/webkit.yml"
   workflow_dispatch:
 
 permissions:
@@ -34,11 +36,7 @@ jobs:
       matrix:
         browser: [chromium, firefox]
         part: ["1/4", "2/4", "3/4", "4/4"]
-        # GitHub has few Macs to lend: of four asked for at once the last was never given, and the run ended red.
-        include:
-          - { browser: webkit, part: "1/2" }
-          - { browser: webkit, part: "2/2" }
-    runs-on: ${{ matrix.browser == 'webkit' && 'macos-26' || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -66,3 +64,38 @@ jobs:
           MUSICLAB_PART: ${{ matrix.part }}
           MUSICLAB_JOBS: 1
           MUSICLAB_TRIES: 2
+
+  # A job that is given no Mac within a quarter of an hour ends cancelled and turns its run red though nothing is wrong.
+  # In a run that this job asks for, no person is mailed about that. The parts left over are asked for again, four times
+  # in all. A suite that fails there fails here, so this run is red when something is wrong and only then.
+  webkit:
+    name: webkit
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    permissions:
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - run: |
+          # GitHub's API answers with an error now and then: ask again.
+          ask() { local n; for n in 1 2 3 4 5; do "$@" && return; sleep "${PAUSE:-20}"; done; return 1; }
+          parts='["1/2","2/2"]'
+          for try in 1 2 3 4; do
+            title="WebKit for run $GITHUB_RUN_ID.$GITHUB_RUN_ATTEMPT, try $try"
+            ask gh workflow run webkit.yml --ref "$GITHUB_REF_NAME" -f title="$title" -f parts="$parts"
+            run=""
+            while [ -z "$run" ]; do
+              sleep "${PAUSE:-10}"
+              run=$(ask gh run list -w webkit.yml -L 20 --json databaseId,displayTitle -q "[.[] | select(.displayTitle == \"$title\")][0].databaseId // empty" || true)
+            done
+            echo "$title: $GITHUB_SERVER_URL/$GH_REPO/actions/runs/$run"
+            while [ "$(ask gh run view "$run" --json status -q .status)" != completed ]; do sleep "${PAUSE:-30}"; done
+            until jobs=$(ask gh api "repos/$GH_REPO/actions/runs/$run/jobs" --jq '.jobs[] | "\(.conclusion) \(if (.runner_name // "") == "" then "nowhere" else "ran" end) \(.name)"'); do :; done
+            echo "$jobs"
+            parts=$(sed -n 's/^cancelled nowhere webkit //p' <<< "$jobs" | jq -Rsc 'split("\n") | map(select(. != ""))')
+            if grep -Eqv '^(success|cancelled nowhere) ' <<< "$jobs"; then echo "::error::WebKit: a part failed or was stopped, see $GITHUB_SERVER_URL/$GH_REPO/actions/runs/$run"; exit 1; fi
+            if [ "$parts" = "[]" ]; then exit 0; fi
+          done
+          echo "::warning::GitHub had no Mac for WebKit $parts in four tries: those suites did not run."

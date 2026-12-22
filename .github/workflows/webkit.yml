@@ -1,0 +1,53 @@
+name: Tests in WebKit
+
+# Safari's engine runs on macOS: on Linux it renders sound with other code than Safari does. test.yml asks for these
+# runs, reads them and says when a suite failed; whoever asks for one by hand gives it nothing but the branch.
+# GitHub has few Macs to lend: of four asked for at once the last was never given, so the suites share two.
+
+run-name: ${{ inputs.title }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      title:
+        description: What to call the run
+        default: WebKit by hand
+      parts:
+        description: The parts to run
+        default: '["1/2","2/2"]'
+
+permissions:
+  contents: read
+
+# The run for a newer push takes the place of the one for an older.
+concurrency:
+  group: webkit-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  suites:
+    name: webkit ${{ matrix.part }}
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ${{ fromJSON(inputs.parts) }}
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - run: npx playwright install --with-deps webkit
+
+      - run: npm test
+        env:
+          MUSICLAB_BROWSERS: webkit
+          MUSICLAB_PART: ${{ matrix.part }}
+          MUSICLAB_JOBS: 1
+          MUSICLAB_TRIES: 2
