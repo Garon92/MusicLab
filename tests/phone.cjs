@@ -56,6 +56,7 @@ module.exports = async function phone(reference) {
     await page.locator("#top .bt").filter({ hasText: /^PLAY$/ }).click();
     await page.waitForFunction(() => App.Seq.playing && App.E.ctx.state === "running");
     assert.deepEqual(await log("session"), ["session playback"]);
+    await page.waitForFunction(() => phoneLog.includes("lock screen")); // asked for by a timer of its own while it plays: not in the middle of what follows
     const mic = (answer) => page.evaluate(async (answer) => { phoneLog.length = 0; phoneMic.answer = answer; try { await App.E.openInput(); return "open"; } catch (e) { return e.name; } }, answer);
     assert.equal(await mic("stream"), "open");
     assert.deepEqual(await log(), ["session play-and-record", "mic under play-and-record"]);

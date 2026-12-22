@@ -1182,17 +1182,21 @@ module.exports = async function regressions(page) {
     const code = await p.evaluate(() => { const P = App.sanitize(App.P); P.name = "Z ODKAZU"; return App.KidsLink.encode(P); });
     await p.evaluate(c => { location.hash = "#s" + c; }, code);
     await p.waitForFunction(() => App.P.name === "Z ODKAZU" && !location.hash, null, { timeout: 5000 });
-    // Stopped and silent, the screens draw for a few seconds after anything changes and then rest.
+    // Stopped and silent, the screens are drawn some ninety times after anything changes, three seconds where the frames
+    // are quick, and then rest: more than a second of frames goes by without a stroke.
     await p.locator('#kids-root [data-k="scopes"]').click();
     const draws = await p.evaluate(async () => {
       let n = 0; const fill = CanvasRenderingContext2D.prototype.fillRect;
       CanvasRenderingContext2D.prototype.fillRect = function (...a) { n++; return fill.apply(this, a); };
-      await new Promise(r => setTimeout(r, 600)); const early = n;
-      await new Promise(r => setTimeout(r, 4000)); const settled = n;
-      await new Promise(r => setTimeout(r, 1200)); CanvasRenderingContext2D.prototype.fillRect = fill;
-      return [early, n - settled];
+      let drawn = 0, calm = 0, since = performance.now(), last = 0;
+      while ((calm < 40 || performance.now() - since < 1200) && drawn < 130) {
+        await new Promise(r => requestAnimationFrame(r));
+        if (n === last) calm++; else { drawn++; calm = 0; since = performance.now(); last = n; }
+      }
+      CanvasRenderingContext2D.prototype.fillRect = fill;
+      return { drawn, calm };
     });
-    assert.ok(draws[0] > 0 && draws[1] === 0, "the screens settle, then rest: " + draws);
+    assert.ok(draws.drawn > 10 && draws.drawn < 130 && draws.calm >= 40, "the screens settle, then rest: " + JSON.stringify(draws));
     // Every sound of every collection in one piece put 52 on stage in four rows: they piled up at the front, half of
     // them under another's middle, where a tap reached the wrong one. A large crowd stands in more rows now.
     await p.keyboard.press("Escape");
@@ -1332,10 +1336,15 @@ module.exports = async function regressions(page) {
     const quiet = await level();
     assert.ok(loud[0] === -1 && quiet[0] === -1 && loud[1] === quiet[1] && loud[1] > -40, "the file peaks at -1 dBFS whatever Hlasitost says: " + loud + " / " + quiet);
     await key("shelf").click();
+    // The render waits until the shelf has been looked at: it can be done before a slow machine has clicked three times.
+    await p.evaluate(() => {
+      const render = App.Seq.renderSong, looked = new Promise(go => { window.letFileGo = go; });
+      App.Seq.renderSong = async (...a) => { App.Seq.renderSong = render; await looked; return render.apply(App.Seq, a); };
+    });
     const coming = p.waitForEvent("download", { timeout: 30000 });
     await key("download").click(); await key("back").click(); await key("shelf").click();
     assert.deepEqual([await key("download").isDisabled(), await p.locator(".kv-song-status").innerText()], [true, "Připravuji zvuk…"], "the shelf, closed and opened while the file is made, says so and lets no second one start");
-    await key("back").click(); await coming;
+    await key("back").click(); await p.evaluate(() => window.letFileGo()); await coming;
     await key("shelf").click(); await key("save").click();
     const cover = await p.locator('.kv-slot[data-index="0"] .kv-song-info>strong').innerText();
     const r = await key("slot", '[data-index="0"]').boundingBox();
@@ -1429,7 +1438,7 @@ module.exports = async function regressions(page) {
     await pulsePage.waitForFunction(() => App.Kids.active && document.querySelector("#kids-root .kv-cell"));
     await pulsePage.mouse.click(5, 5);
     await pulsePage.evaluate(() => App.Kids.dispatch("arm"));
-    await pulsePage.waitForFunction(() => App.Seq.playing && App.KidsMusic.levels()[0] > .01, null, { timeout: 4000 });
+    await pulsePage.waitForFunction(() => App.Seq.playing && App.KidsMusic.levels()[0] > .01, null, { timeout: 20000, polling: 20 }); // a tick is short, and a slow machine draws few frames
     assert.deepEqual(await pulsePage.evaluate(() => App.P.tracks.map(t => t.clips[0].length).reduce((a, b) => a + b)), 0, "the tick writes no note");
     await pulsePage.evaluate(() => App.Kids.dispatch("disarm"));
     // Silent for longer than a beat, by the audio clock: under load the last tick is heard a while after the press.
