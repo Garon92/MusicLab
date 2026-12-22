@@ -196,6 +196,7 @@
       if (redoB) { redoB.disabled = !App.canRedo(); redoB.dataset.why = "NOTHING TO REDO"; }
     }
     function sync() {
+      if (!nameEl) return; // the band plays before the console was ever shown
       history();
       nameEl.textContent = P().name;
       playB.innerHTML = (App.Seq.playing ? ICON.stop : ICON.play) + (App.Seq.playing ? "STOP" : "PLAY");

@@ -264,7 +264,7 @@ module.exports=async function kidsWorld(reference){
       return n;
     });
     assert.equal(local,48);
-    await page.reload();
+    await page.reload();await page.waitForFunction(()=>window.App?.whole);
     const shelf=await page.evaluate(async()=>{
       const P=App.KidsStore.read(2);await App.KidsWorld.ready(P);
       const id=P.tracks[3].kit.pads[0].id;

@@ -300,7 +300,7 @@
     lastTick=E.ctx.currentTime; // the time it stood still is no wait between ticks; late ticks of a moment ago still count
     tick();
     if (worker) worker.postMessage(25); else timer = setInterval(tick, 25);
-    App.Top.sync();
+    App.Top?.sync();
     return origin; // when the first step sounds, on the audio clock
   };
   Seq.stop = (quiet) => {
@@ -314,7 +314,7 @@
     Seq.playing = false; Seq.pos = null; q = []; past = []; queued = null;
     Seq.skip.clear();
     if (was && App.E) { App.E.panic(); App.E.stopAutomation(); }
-    if (!quiet) App.Top.sync();
+    if (!quiet) App.Top?.sync();
   };
   // The player's own stop also ends a launcher session; restarts the console makes for itself (Seq.stop then Seq.play) do not.
   // Undo and redo swap the project under a running transport. When what it plays through is unchanged, it goes on from

@@ -381,7 +381,10 @@
       const home=document.createElement("button");home.type="button";home.className="kv-button kv-captioned kv-away-back";home.dataset.k="awayBack";
       home.setAttribute("aria-label","Pro rodiče: podržet dvě sekundy pro návrat do studia");
       home.innerHTML=App.KidsView.icon("lock")+'<span class="kv-caption">Zpátky do studia</span><span class="kv-lock-time">2 s</span>';
-      App.KidsView.hold(home,2000,()=>App.KidsView.nudge(home),()=>{if(awayShown && !switching)backToConsole();});
+      const word=away.querySelector("p"),said=word.textContent;
+      App.KidsView.hold(home,2000,()=>App.KidsView.nudge(home),async()=>{
+        if(await consoleHere(type=>{word.textContent=App.KidsView.studio[type];}) && awayShown && !switching){word.textContent=said;backToConsole();}
+      });
       main.append(here,home);root.append(away);
     }
     away.hidden=false;awayShown=true;document.title="Pocket Band";
@@ -400,8 +403,25 @@
     document.documentElement.classList.remove("face-kids");document.title=consoleTitle;
     const rest=new URLSearchParams(location.search);rest.delete("kids");
     history.replaceState(history.state,"",location.pathname+(rest.toString()?"?"+rest:"")+location.hash);
-    if(parked){bridge.resume(parked);parked=null;}
+    if(parked || !bridge.built){bridge.resume(parked);parked=null;}
     entry.focus({preventScroll:true});
+  }
+  // The console's own scripts come in the background after a band that opened first (main.js). Whoever holds the way to
+  // the console before they are here waits for them on this screen, which says so (say) until they come; without them
+  // there is nothing to go to, and it says that.
+  async function consoleHere(say){
+    if(bridge.ready)return true;
+    const word=()=>say?.("studioWait"),soon=setTimeout(word,300),again=setInterval(word,3000);
+    try{await bridge.load();return true;}
+    catch{say?.("studioMissing");return false;}
+    finally{clearTimeout(soon);clearInterval(again);}
+  }
+  // The band did not open: the console shows, so the page never hangs on the waiting dots.
+  async function fallBack(){
+    if(!await consoleHere())document.documentElement.classList.add("unloaded"); // the console's status line says so
+    if(store.active || switching || awayShown)return;
+    document.documentElement.classList.remove("face-kids");
+    if(bridge.ready && !bridge.built)bridge.resume(null);
   }
   async function takeOver(auto=true){
     if(store.active || switching)return;
@@ -455,10 +475,11 @@
       if(sharedCode())void openShared(sharedCode());
       sayMissing(App.KidsWorld.needed(App.P).filter(App.KidsWorld.missing));
       if(!auto)surface.querySelector('[data-k="play"]')?.focus({preventScroll:true});
-    }finally{switching=false;if(!store.active){letBandGo();consoleRoot.inert=false;document.documentElement.classList.remove("face-kids");}}
+    }finally{switching=false;if(!store.active){letBandGo();consoleRoot.inert=false;void fallBack();}}
   }
-  function leave(){
+  async function leave(){
     if(!store.active || switching)return;
+    if(!bridge.ready && !(await consoleHere(flash) && store.active && !switching))return; // at once when the console is here
     ++noticeEpoch;clearTimeout(feedbackTimer);feedback="";ready=false;
     App.KidsSound.close();music.dispose();stop();App.KidsStamp.unmount();App.KidsView.unmount();store.leave();letBandGo();
     root.hidden=true;const consoleRoot=document.getElementById("app");consoleRoot.hidden=false;consoleRoot.inert=false;
@@ -474,7 +495,7 @@
   async function toConsole(index){
     const kid=store.read(index);if(!kid){flash("error");return;}
     const title=App.KidsView.songTitle(shelves[index])||"Písnička "+(index+1);
-    leave();
+    await leave();if(store.active)return;
     const choice=await confirmImport(kid,index,title);
     if(choice==="open"){if(await bridge.install(kid))App.UI.msg("BAND SONG OPENED FROM SHELF "+(index+1)+" · UNDO RETURNS TO YOUR PROJECT");}
     else await enter();
@@ -782,20 +803,16 @@
     App.KidsSound.frame(c,f.levels);
     if(now-signalFrame>=32){App.KidsScopes.draw(root,f);signalFrame=now;}
   }
-  function init(api){
+  // opens: this start is the band's (the page's first script saw ?kids, a song link or the remembered face). A console
+  // that stands already never gives way to the band by itself. Answers when the band is on screen or will not be.
+  function init(api,opens=false){
     bridge=api;root=document.getElementById("kids-root");surface=document.getElementById("kids-band");sound=document.getElementById("kids-sound");
     // File drops belong to the console. Internal piece drags still reach the arrangement.
     for(const event of ["dragover","drop"])root.addEventListener(event,e=>{
       if(e.dataTransfer?.types.includes("Files")){e.preventDefault();e.stopPropagation();}
     });
     for(const type of ["pointerdown","keydown"])root.addEventListener(type,checkSound,true);
-    entry=document.getElementById("kids-entry");entry.addEventListener("click",()=>void enter());
-    entry.addEventListener("contextmenu",e=>{e.preventDefault();App.UI.menu(entry,[{label:"Open kids studio",value:"open"}],()=>void enter());});
-    // Where the console asks to be turned or made larger, its notice covers the KIDS entry, and an installed app has no
-    // address to type ?kids into: one large way back to the band stands above the notice (style.css shows it only there).
-    const way=document.createElement("button");way.type="button";way.id="kids-way";way.textContent="OPEN POCKET BAND";
-    way.dataset.tip="THE CONSOLE WANTS A WINDOW ON ITS SIDE · THE KIDS' BAND IS ONE TAP AWAY";way.addEventListener("click",()=>void enter());
-    document.body.append(way);
+    entry=document.getElementById("kids-entry"); // main.js gives it, and the button on a small window's notice, their clicks
     // A sound that cannot play because its collection did not come says which collection, not that something failed.
     // (As an object: a sound that failed is not the storage's doing, so flash does not say it as such.)
     window.addEventListener("kids-audio-error",()=>{if(!store.active)return;if(unheard(part()))sayMissing([part()-4]);else flash({type:"error"});});
@@ -815,10 +832,11 @@
     // again: the song opens all the same, in the kids' face if the console was showing.
     window.addEventListener("hashchange",()=>{const code=sharedCode();if(!code)return;if(store.active && ready)void openShared(code);else void enter(true);});
     channel?.addEventListener("message",e=>{if(e.data==="take" && letGo && store.active && !switching)stepAside();}); // another tab's Hrát tady
-    // A song link opens the kids' face. The paper the early script laid down for it never stays without it: whenever
-    // the band does not open, the console shows, so the page cannot hang on the waiting dots.
+    // A song link opens the kids' face, also one that came to the console's address before this script did. The paper the
+    // early script laid down for the band never stays without it.
+    if(!opens){if(sharedCode())void enter(true);return Promise.resolve();}
     const opening=new URL(location.href).searchParams.has("kids")||store.preferred()||sharedCode()?enter(true):null;
-    Promise.resolve(opening).finally(()=>{if(!store.active && !switching && !awayShown)document.documentElement.classList.remove("face-kids");});
+    return Promise.resolve(opening).finally(()=>{if(!store.active && !switching && !awayShown)return fallBack();});
   }
   // Called by the sequencer on every step it schedules: while a child plays pictures into a piece, the drummer's
   // hi-hat ticks each beat on the live engine (never in a rendered file), so even an empty loop has a pulse.

@@ -152,7 +152,7 @@
   });
   document.addEventListener("dblclick", () => clearTimeout(waiting), true);
 
-  App.Pocket = { on: () => on, show, home, view: () => view, focused, mark, QUERY };
-  media.addEventListener("change", () => (media.matches ? enter() : leave()));
-  if (media.matches) enter();
+  // Begun by main.js once the console's panels are built: the layout moves them.
+  const start = () => { media.addEventListener("change", () => (media.matches ? enter() : leave())); if (media.matches) enter(); };
+  App.Pocket = { on: () => on, start, show, home, view: () => view, focused, mark, QUERY };
 })();

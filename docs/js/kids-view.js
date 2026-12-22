@@ -504,9 +504,11 @@
   // The shelf shows no message over its covers and says this one in its own status line instead.
   const soundTrouble={noAudio:"Tenhle prohlížeč neumí přehrát zvuk: otevři kapelu v jiném",audioFailed:"Zvuk se nezapnul: otevři kapelu znovu",
     audioAsleep:"Zvuk se nespustil: ťukni ještě jednou, nebo otevři kapelu znovu"};
+  // The console's scripts still on their way when a parent holds Rodiče (kids.js), or gone with the connection.
+  const studio={studioWait:"Studio se ještě načítá…",studioMissing:"Studio se nenačetlo: zkus to znovu s internetem"};
   function flash(type,subject){
     if(!host||!type)return;
-    if(pageKind==="shelf"||pageKind==="replace"){if(soundTrouble[type])note(soundTrouble[type]);return;}
+    if(pageKind==="shelf"||pageKind==="replace"){const said=soundTrouble[type]||studio[type];if(said)note(said);return;}
     // A refused microphone is allowed again where it was refused: in the Android app's settings (native.js), else in the browser.
     const allow=document.documentElement.classList.contains("android")?"v nastavení aplikace":"v prohlížeči";
     const messages={linked:["share","Písnička z odkazu je otevřená"],kept:["shelf","Rozdělaná písnička je na poličce"],updated:["shelf","Změny jsou uložené na poličce"],gone:["trash","Smazaná písnička odešla"],saved:["star","Písnička uložena"],restored:["shelf","Písnička je zpátky"],recorded:["mic","Hlas nahrán"],crossed:["shelf","Je otevřená jiná písnička"],blank:["shelf","Je otevřená prázdná písnička"],
@@ -518,10 +520,11 @@
       storageBlocked:["warn","Písničky se neuloží: prohlížeč to nedovolí"],storageFull:["warn","Písničky se neuloží: v prohlížeči je plno"],
       voiceBlocked:["mic","Hlas se neuloží: prohlížeč to nedovolí"],voiceFull:["mic","Hlas se neuloží: v prohlížeči je plno"],
       unloaded:["warn","Kapela se nenačetla celá: otevři ji znovu"],
+      studioWait:["lock",studio.studioWait],studioMissing:["warn",studio.studioMissing],
       noAudio:["warn",soundTrouble.noAudio],audioFailed:["warn",soundTrouble.audioFailed],audioAsleep:["warn",soundTrouble.audioAsleep]};
     const [mark,message]=type==="erased"?["erase","Vymazáno · "+subject]:type==="seated"?["chair","Sedí: "+subject]:type==="standing"?["play","Hraje: "+subject]:type==="onlyOne"?["chair","Teď jen "+subject+"!"]:type==="startFrom"?["play","Přehrát začne od "+subject+". místa"]:type==="copied"?["copy","Dílek "+subject[0]+" je zkopírovaný do "+subject[1]]:type==="missing"?["warn",subject]:type==="emptyPiece"?["copy","Dílek "+subject+" je prázdný"]:messages[type]||["check","Hotovo"];
     const named={kept:"Rozdělaná písnička je na poličce: ",updated:"Změny jsou uložené: ",crossed:"Otevřená písnička: ",linked:"Písnička z odkazu je otevřená: "}[type]; // which song went where
-    const bad=["error","micError","micDenied","quiet","badLink","downloadFailed","missing","storageBlocked","storageFull","voiceBlocked","voiceFull","unloaded","noAudio","audioFailed","audioAsleep"].includes(type),long=bad||type==="kept"||type==="updated"||type==="gone"||["crossed","blank","linked","wholeSong","voiceLeft"].includes(type);
+    const bad=["error","micError","micDenied","quiet","badLink","downloadFailed","missing","storageBlocked","storageFull","voiceBlocked","voiceFull","unloaded","studioMissing","noAudio","audioFailed","audioAsleep"].includes(type),long=bad||type==="kept"||type==="updated"||type==="gone"||["crossed","blank","linked","wholeSong","voiceLeft","studioWait"].includes(type);
     toastHome();toast.innerHTML=icon(mark);const words=element("span","",toast);words.textContent=named&&subject?named+subject:message;
     if(named&&subject){toast.style.whiteSpace="nowrap";if(toast.scrollWidth>toast.clientWidth+1)words.textContent=message;toast.style.whiteSpace="";}
     toast.classList.toggle("bad",bad);toast.classList.remove("visible");
@@ -1328,5 +1331,5 @@
     stage=stageFloor=stageRiser=scopes=bandMeter=null;stageOn=scopesOn=false;stageMembers=new Map();stageKeys=[];stageList=[];lastBeat="";lastResting="";
     cells=[];partButtons=[];followers=[];amplitudes=[];patternButtons=[];lights=[];chainSlots=[];pads=[];mainButtons={};
   }
-  App.KidsView={mount,render,frame,flash,nudge,hold,unmount,back,keep,songTitle,said,historyPair,icon,movePiece,insertPiece,removePiece,character,rowArt,rowName,partName:i=>parts[i],partColour:i=>colour[i],partLabel,rowLabel,costumeName};
+  App.KidsView={studio,mount,render,frame,flash,nudge,hold,unmount,back,keep,songTitle,said,historyPair,icon,movePiece,insertPiece,removePiece,character,rowArt,rowName,partName:i=>parts[i],partColour:i=>colour[i],partLabel,rowLabel,costumeName};
 })();

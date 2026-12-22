@@ -160,7 +160,7 @@ async function checkLayout(page) {
 // The suites, the longest first so that the last ones to end are short. "base" is this file's own.
 const SUITES = ["regressions", "console-rules", "kids", "mobile-console", "kids-stamp", "kids-sound", "mobile-kids", "kids-storage", "kids-stage", "console-kit",
   "sampler-lab", "rack-laboratory", "instrument-lab", "kids-world", "kids-music", "kids-share", "kids-scopes", "signal-workshop", "composition-lab", "audio-studio",
-  "base", "workstation", "operations", "phrases", "automation", "performance", "mix-rack", "material-midi", "capture-rules-finder", "conductor", "scenes-eq", "phone", "android"];
+  "base", "workstation", "operations", "phrases", "automation", "performance", "mix-rack", "material-midi", "capture-rules-finder", "conductor", "scenes-eq", "faces", "phone", "android"];
 
 async function open(browserName) {
   const executablePath = process.env["MUSICLAB_" + browserName.toUpperCase() + "_PATH"];
@@ -188,6 +188,7 @@ async function suite(browser, name, url) {
     page.on("response", r => { if (r.status() >= 400) errors.push(r.status() + " " + r.url()); });
     await page.goto(url);
     await page.waitForSelector("#ed canvas");
+    await page.waitForFunction(() => App.whole); // the band's scripts follow in the background (faces.cjs)
     await page.evaluate(() => document.fonts.ready);
     if (name === "base") await base(page, errors); else await require("./" + name + ".cjs")(page);
     assert.deepEqual(errors, []);

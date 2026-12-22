@@ -36,7 +36,7 @@
     App.session("playback");
     try { App.E = App.Engine(new AC({ latencyHint: "interactive" }), () => App.P); } catch (e) { UI.msg("AUDIO OUTPUT FAILED TO START"); return null; }
     if(App.Kids?.active){App.KidsMusic.sync();App.E.source("out");}
-    else {App.E.syncAll();App.Sg.source();}
+    else {App.E.syncAll();if(built)App.Sg.source();}
     return App.E;
   };
   // Why the input did not open, said alike wherever it is opened: the permission (the browser's, or in the Android app
@@ -282,7 +282,7 @@
     return tg;
   };
   App.dropFiles = async (files, tg) => {
-    if (App.Kids?.active || App.Kids?.entering) return;
+    if (App.Kids?.active || App.Kids?.entering || !built) return;
     // A project or a MIDI file is opened alone: the files dropped with it are named in its dialog as left out.
     const proj = files.find((f) => /\.json$/i.test(f.name));
     if (proj) { await openFile(proj,false,files.filter((f) => f !== proj)); return; }
@@ -861,6 +861,7 @@
       }
       return;
     }
+    if (!built) return; // the band is on its way, or the console is
     if (!e.defaultPrevented && e.target.closest?.("dialog[data-instrument-keys]") && !e.target.closest?.("input,textarea,select,[contenteditable=true]") && !(e.ctrlKey || e.metaKey || e.altKey)) {
       const n=noteFor(e.code);
       if (n!=null) {e.preventDefault();if(!e.repeat)App.noteOn(n,.8,e.code);}
@@ -943,6 +944,7 @@
   function frame(ts) {
     requestAnimationFrame(frame);
     if(App.Kids?.active){App.Kids.frame(Seq.frame(App.heard()),ts);return;} // the band too draws the place heard
+    if(!built)return;
     const c = Seq.frame(App.heard()); // the console draws the place that is heard, not the one the clock has rendered
     // What is read from the layout is read before anything is written: a read after a write lays the page out again.
     const signal = App.Sg.shown();
@@ -960,52 +962,122 @@
     if (App.taping && App.taping.seconds() > 1800) App.tape();
   }
 
-  function boot() {
-    theme();
-    const stored = App.stored();
-    App.P = stored || App.newProject();
-    if (App.P.performance.source === "live") App.P.performance.source = "arrangement"; // a launcher session ends with the transport
-    UI.init();
+  /* ── Two faces, one page. What both run on is in the page: the model with every part of a project, the sound, the
+     files. Each face has scripts of its own besides (index.html keeps them under a type no browser runs). The face that
+     opens gets its own at once and never waits for the other's: those come in the background once it stands, every one
+     fetched before the first runs, so a connection lost on the way leaves nothing half there. A script that did not come
+     goes back to its place in the page, for the next try. ── */
+  const coming = {}, here = {}, FIRST = document.documentElement.classList.contains("face-kids") ? "band" : "console";
+  // Into the browser's own store, from where the script tag takes it. (A preload that failed once fails for good on the
+  // same page, so the next try would not even ask.)
+  const fetched = async (src) => { const r = await fetch(src, { priority: "low" }); if (!r.ok) throw new Error("NOT FETCHED: " + src); await r.arrayBuffer(); };
+  const run = (tag) => new Promise((done, fail) => {
+    const script = document.createElement("script");
+    script.async = false; // in the order of the page, whichever comes first
+    script.onload = done; script.onerror = () => { script.replaceWith(tag); fail(new Error("NOT LOADED: " + tag.src)); };
+    script.src = tag.src;
+    tag.replaceWith(script);
+  });
+  const load = (face) => coming[face] ||= (async () => {
+    const own = [...document.querySelectorAll('script[type="text/' + face + '"]')];
+    if (face !== FIRST && location.protocol !== "file:") await Promise.all(own.map((tag) => fetched(tag.src)));
+    const lost = (await Promise.allSettled(own.map(run))).find((r) => r.status === "rejected"); // the rest runs all the same
+    if (lost) throw lost.reason;
+    here[face] = true;
+    App.whole = !!(here.band && here.console);
+  })().catch((e) => { delete coming[face]; throw e; });
+
+  /* The console's panels are built when the console is first shown: at the start, or when the band gives it the screen. */
+  let built = false;
+  const relayout = () => { if (!built) return; theme(); App.Mx.draw(); App.Ed.draw(); App.Dv.paint(); App.Sg.resize(); };
+  function build() {
+    built = true;
     App.Top.build(); App.Mx.build(); App.Ed.build(); App.Dv.build(); App.Fx.build(); App.Sg.build();
     App.Workspace.init();
-    App.commit();
-    App.refresh();
-    // Only a project that was read back says which recordings are still in use.
-    App.tidySamples(stored ? [stored, lastReset()] : null).then((n) => { if (n) UI.msg("STORAGE · " + n + " UNUSED SAMPLE" + (n === 1 ? "" : "S") + " CLEARED"); }).catch(() => {});
-    const relayout = () => { theme(); App.Mx.draw(); App.Ed.draw(); App.Dv.paint(); App.Sg.resize(); };
-    window.addEventListener("resize", relayout);
     // The panels draw again whenever a font arrives; the weight the dialogs' canvases write in, which no page text asks
     // for, is fetched at once rather than by the first canvas that writes.
     if (document.fonts) {
       document.fonts.ready.then(relayout); document.fonts.addEventListener("loadingdone", relayout);
       for (const weight of [400, 500]) document.fonts.load(weight + " 1em " + App.FONT).catch(() => {});
     }
+  }
+  // What the band asks of the console it takes the screen from and gives it back to.
+  const bridge = {
+    get ready() { return built || !!here.console; }, // its scripts are here
+    get built() { return built; },
+    load: () => load("console"),
+    async park(){
+      if(!built)return null; // the band opened first: nothing of the console is under way
+      ++fileRequest;
+      UI.closeMenu();UI.flush();releaseAll();App.Ed.settle?.();App.recClose();
+      await finishRecordings();
+      await App.AudioStudio.park();
+      const parked={armed:App.recArm,slot:Seq.start(),focus:App.Workspace.focused()};
+      Seq.stop(true);App.Live.finish();App.MidiIO.stop();App.MidiIO.reset();App.Library.stop();App.Scenes.reset();
+      ++session;recPending=null;App.recArm=false;
+      if(App.Sg.mode()==="in")App.Sg.reset();
+      App.E?.panic(true);App.E?.monitor(false);App.E?.closeInput();Seq.startAt(0);App.commit();
+      return parked;
+    },
+    resume(parked){
+      const fresh=!built;if(fresh)build();
+      ++session;App.recArm=!!parked?.armed;Seq.startAt(parked?.slot||0);
+      App.refresh();if(fresh){App.Top.history();App.Pocket.start();}
+      App.Workspace.focus(parked?.focus||"");UI.msg(parked?"CONSOLE PROJECT RESTORED":"");
+    },
+    async install(project){
+      const request=++fileRequest;await finishRecordings();
+      if(request!==fileRequest)return false;
+      App.commit();installProject(project,App.take,"BAND SONG " + project.name);return true;
+    }
+  };
+  // The band's scripts, and the band told of the page: `opens` when this start is the band's.
+  let band = null, bandHere = false;
+  const readyBand = (opens = false) => band ||= load("band").then(() => { bandHere = true; return App.Kids.init(bridge, opens); }).catch((e) => { band = null; throw e; });
+  // The way to the band, for KIDS, FIND and the button on a small window's notice: at once when its scripts are here,
+  // else as soon as they are.
+  App.openBand = async () => {
+    if (!bandHere) {
+      UI.msg("OPENING POCKET BAND…");
+      try { await readyBand(); } catch { UI.msg("POCKET BAND DID NOT LOAD · CHECK THE CONNECTION AND PRESS KIDS AGAIN"); return; }
+      UI.msg("");
+    }
+    return App.Kids.enter();
+  };
+  App.Kids = { active: false, entering: FIRST === "band", enter: App.openBand }; // until kids.js puts the band in its place
+  function waysToBand() {
+    const entry = document.getElementById("kids-entry"), enter = () => void App.openBand();
+    entry.addEventListener("click", enter);
+    entry.addEventListener("contextmenu", (e) => { e.preventDefault(); UI.menu(entry, [{ label: "Open kids studio", value: "open" }], enter); });
+    // Where the console asks to be turned or made larger, its notice covers the KIDS entry, and an installed app has no
+    // address to type ?kids into: one large way back to the band stands above the notice (style.css shows it only there).
+    const way = document.createElement("button");
+    way.type = "button"; way.id = "kids-way"; way.textContent = "OPEN POCKET BAND";
+    way.dataset.tip = "THE CONSOLE WANTS A WINDOW ON ITS SIDE · THE KIDS' BAND IS ONE TAP AWAY";
+    way.addEventListener("click", enter);
+    document.body.append(way);
+  }
+
+  function boot() {
+    theme();
+    const stored = App.stored();
+    App.P = stored || App.newProject();
+    if (App.P.performance.source === "live") App.P.performance.source = "arrangement"; // a launcher session ends with the transport
+    UI.init();
+    if (FIRST === "console") build();
+    App.commit();
+    if (built) { App.refresh(); App.Pocket.start(); }
+    // Only a project that was read back says which recordings are still in use.
+    App.tidySamples(stored ? [stored, lastReset()] : null).then((n) => { if (n) UI.msg("STORAGE · " + n + " UNUSED SAMPLE" + (n === 1 ? "" : "S") + " CLEARED"); }).catch(() => {});
+    window.addEventListener("resize", relayout);
     window.addEventListener("pointerdown", () => App.audio(), true);
     window.addEventListener("pagehide", () => App.flush());
     document.addEventListener("visibilitychange", () => { if (document.hidden) { releaseAll(); App.flush(); } });
-    App.Kids.init({
-      async park(){
-        ++fileRequest;
-        UI.closeMenu();UI.flush();releaseAll();App.Ed.settle?.();App.recClose();
-        await finishRecordings();
-        await App.AudioStudio.park();
-        const parked={armed:App.recArm,slot:Seq.start(),focus:App.Workspace.focused()};
-        Seq.stop(true);App.Live.finish();App.MidiIO.stop();App.MidiIO.reset();App.Library.stop();App.Scenes.reset();
-        ++session;recPending=null;App.recArm=false;
-        if(App.Sg.mode()==="in")App.Sg.reset();
-        App.E?.panic(true);App.E?.monitor(false);App.E?.closeInput();Seq.startAt(0);App.commit();
-        return parked;
-      },
-      resume(parked){
-        ++session;App.recArm=parked.armed;Seq.startAt(parked.slot);
-        App.refresh();App.Workspace.focus(parked.focus);UI.msg("CONSOLE PROJECT RESTORED");
-      },
-      async install(project){
-        const request=++fileRequest;await finishRecordings();
-        if(request!==fileRequest)return false;
-        App.commit();installProject(project,App.take,"BAND SONG " + project.name);return true;
-      }
-    });
+    waysToBand();
+    // The other face's scripts follow once this one stands, in its first quiet moment.
+    const quiet = (then) => (window.requestIdleCallback || ((f) => setTimeout(f, 300)))(() => then().catch(() => {}), { timeout: 2000 });
+    if (FIRST === "band") readyBand(true).then(() => quiet(() => load("console")), () => {});
+    else quiet(() => readyBand());
     requestAnimationFrame(frame);
     face();
     // Offline: sw.js keeps the site for the next start without a connection. On https only, or when a test asks for it
@@ -1031,5 +1103,6 @@
     for (const target of [document.documentElement, document.body]) new MutationObserver(update).observe(target, { attributes: true, attributeFilter: ["class"] });
     update();
   }
-  boot();
+  // A script that does not come marks the page (html.unloaded in index.html), which says so; what can start still does.
+  load(FIRST).then(boot, boot);
 })();

@@ -48,23 +48,43 @@
     <main id="kids-root" lang="cs" hidden aria-label="Dětská hudební laboratoř"><div id="kids-band"></div><section id="kids-sound" hidden aria-label="Hraní se zvukem"></section></main>
     <input type="file" id="file" hidden />
     <noscript>MUSICLAB NEEDS JAVASCRIPT</noscript>
+    <!-- Each face's own scripts, under a type no browser runs: main.js runs them after the shared ones below. The face
+         that opens gets its own at once, so they are fetched beside the shared ones from here; the other's come in the
+         background once it stands. What both faces need is below: the whole model of a project, the sound, the files. -->
+    <script type="text/console" src="./js/instrument-design.js?v=75fefccb47"></script>
+    <script type="text/console" src="./js/panels.js?v=fcd2883aa1"></script>
+    <script type="text/console" src="./js/editor.js?v=a801383313"></script>
+    <script type="text/console" src="./js/signal.js?v=ef435fceff"></script>
+    <script type="text/console" src="./js/workspace.js?v=2b40aa8408"></script>
+    <script type="text/console" src="./js/midi-import.js?v=b172f1ee69"></script>
+    <script type="text/console" src="./js/song.js?v=dd54c20dcf"></script>
+    <script type="text/console" src="./js/patches.js?v=665f36eac9"></script>
+    <script type="text/console" src="./js/automation.js?v=e88ebdd16f"></script>
+    <script type="text/console" src="./js/operations.js?v=208911f96a"></script>
+    <script type="text/console" src="./js/phrases.js?v=e703955d8c"></script>
+    <script type="text/console" src="./js/material-library.js?v=bf5b53858a"></script>
+    <script type="text/console" src="./js/arrangement.js?v=d05728f82d"></script>
+    <script type="text/console" src="./js/transcription.js?v=acbb7e5336"></script>
+    <script type="text/console" src="./js/signal-bench.js?v=78e892180c"></script>
+    <script type="text/console" src="./js/retrospective.js?v=e066cdefe4"></script>
+    <script type="text/console" src="./js/finder.js?v=d8a62f7c6f"></script>
+    <script type="text/console" src="./js/pocket.js?v=8ef55597ae"></script>
+    <script type="text/band" src="./js/kids-link.js?v=a44a25edef"></script>
+    <script type="text/band" src="./js/kids-pictures.js?v=59075d4a43"></script>
+    <script type="text/band" src="./js/kids-stage.js?v=43cf7ba3a5"></script>
+    <script type="text/band" src="./js/kids-view.js?v=f6359bdb3f"></script>
+    <script type="text/band" src="./js/kids-scopes.js?v=1969573776"></script>
+    <script type="text/band" src="./js/kids-sound.js?v=13579b6ca6"></script>
+    <script type="text/band" src="./js/kids-stamp.js?v=e98842c70e"></script>
+    <script type="text/band" src="./js/kids.js?v=d4b91c5288"></script>
+    <script type="text/band" src="./js/kids-touch.js?v=5055f67f14"></script>
+    <script>for(const s of document.querySelectorAll('script[type="text/'+(document.documentElement.classList.contains("face-kids")?"band":"console")+'"]')){const l=document.createElement("link");l.rel="preload";l.as="script";l.href=s.src;document.head.append(l)}</script>
     <script src="./js/core.js?v=14a987a075"></script>
     <script src="./js/conductor.js?v=f39fdbfe49"></script>
     <script src="./js/ui.js?v=64d52d7ad8"></script>
     <script src="./js/instrument-lab.js?v=727fa594d0"></script>
-    <script src="./js/instrument-design.js?v=75fefccb47"></script>
     <script src="./js/engine.js?v=27ea948be0"></script>
-    <script src="./js/seq.js?v=bf9ee2c47a"></script>
-    <script src="./js/panels.js?v=115b1f1f92"></script>
-    <script src="./js/editor.js?v=a801383313"></script>
-    <script src="./js/signal.js?v=ef435fceff"></script>
-    <script src="./js/workspace.js?v=2b40aa8408"></script>
-    <script src="./js/midi-import.js?v=b172f1ee69"></script>
-    <script src="./js/song.js?v=dd54c20dcf"></script>
-    <script src="./js/patches.js?v=665f36eac9"></script>
-    <script src="./js/automation.js?v=e88ebdd16f"></script>
-    <script src="./js/operations.js?v=208911f96a"></script>
-    <script src="./js/phrases.js?v=e703955d8c"></script>
+    <script src="./js/seq.js?v=71f702d4d0"></script>
     <script src="./js/rack-dsp.js?v=f726f25cf9"></script>
     <script src="./js/mix-rack.js?v=8e3ff907b1"></script>
     <script src="./js/performance.js?v=5c512385f0"></script>
@@ -72,35 +92,19 @@
     <script src="./js/harmony.js?v=55051f99ec"></script>
     <script src="./js/audio-dsp.js?v=2ee22bab1c"></script>
     <script src="./js/audio-studio.js?v=cea9b14da6"></script>
-    <script src="./js/material-library.js?v=bf5b53858a"></script>
     <script src="./js/midi-io.js?v=42e3b91819"></script>
-    <script src="./js/arrangement.js?v=d05728f82d"></script>
     <script src="./js/sampler-lab.js?v=f1c171c22a"></script>
-    <script src="./js/transcription.js?v=acbb7e5336"></script>
     <script src="./js/parametric-eq.js?v=76a570de87"></script>
     <script src="./js/scenes.js?v=fa723af28b"></script>
     <script src="./js/signal-workshop.js?v=20e1e41b39"></script>
-    <script src="./js/signal-bench.js?v=78e892180c"></script>
     <script src="./js/note-rules.js?v=8ea49ec76d"></script>
-    <script src="./js/retrospective.js?v=e066cdefe4"></script>
     <script src="./js/cycles.js?v=87629a96a4"></script>
     <script src="./js/song-curves.js?v=99ca9dea31"></script>
-    <script src="./js/finder.js?v=3c295b566a"></script>
     <script src="./js/kids-store.js?v=fe939a7eb2"></script>
     <script src="./js/kids-world.js?v=1110f71adb"></script>
     <script src="./js/kids-music.js?v=b5caa0406b"></script>
-    <script src="./js/kids-link.js?v=a44a25edef"></script>
-    <script src="./js/kids-pictures.js?v=59075d4a43"></script>
-    <script src="./js/kids-stage.js?v=43cf7ba3a5"></script>
-    <script src="./js/kids-view.js?v=2276aa91eb"></script>
-    <script src="./js/kids-scopes.js?v=1969573776"></script>
-    <script src="./js/kids-sound.js?v=13579b6ca6"></script>
-    <script src="./js/kids-stamp.js?v=e98842c70e"></script>
-    <script src="./js/kids.js?v=e6354c8d16"></script>
-    <script src="./js/kids-touch.js?v=5055f67f14"></script>
     <script src="./js/phone.js?v=bacf92c761"></script>
     <script src="./js/native.js?v=07f73b8dad"></script>
-    <script src="./js/main.js?v=550c0d807e"></script>
-    <script src="./js/pocket.js?v=8e3dc3ed73"></script>
+    <script src="./js/main.js?v=4088fe9b1d"></script>
   </body>
 </html>
