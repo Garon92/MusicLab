@@ -250,10 +250,23 @@ module.exports = async function consoleRules(page) {
       const dlg = document.querySelector("dialog.find-dialog"), box = dlg.getBoundingClientRect(), strip = parseFloat(getComputedStyle(dlg, "::after").height) || 0;
       const rows = [...dlg.querySelectorAll(".find-map .find-option")];
       return { inside: rows.every(r => { const b = r.getBoundingClientRect(); return b.height > 0 && b.top >= box.top && b.bottom <= box.bottom - strip + 1 && b.left >= box.left && b.right <= box.right; }),
-        cut: rows.flatMap(r => [...r.children]).filter(e => e.scrollWidth > e.clientWidth + 1).map(e => e.textContent) };
+        cut: rows.flatMap(r => [...r.children]).filter(e => e.scrollWidth > e.clientWidth + 1).map(e => e.textContent), left: dlg.querySelector(".find-map > .find-more")?.textContent || "" };
     });
-    assert.deepEqual(fit, { inside: true, cut: [] }, "the whole map fits, uncut, at " + width + " × " + height);
+    assert.deepEqual(fit, { inside: true, cut: [], left: "" }, "the whole map fits, uncut, at " + width + " × " + height);
   }
+  // At its longest, in the Android app with a reset to restore, no row is left out either: the version the app shows
+  // took the last line, and the map then dropped thirty rows as "weaker matches" of a search nobody had typed.
+  const longest = await page.evaluate(() => {
+    document.querySelector("dialog.find-dialog").close();
+    window.wasRecovery = App.hasRecovery; App.hasRecovery = () => true; App.version = "1.99"; App.getNewest = () => {}; App.Finder.open();
+    const rows = [...document.querySelectorAll(".find-map .find-option strong")].map(e => e.textContent);
+    return [rows.includes("Restore last reset"), rows.includes("Newest version"), document.querySelector(".find-map > .find-more")?.textContent || ""];
+  });
+  assert.deepEqual(longest, [true, false, ""], "the map at its longest");
+  await page.keyboard.type("version");
+  await page.waitForFunction(() => document.querySelector(".find-map [aria-selected=true] strong")?.textContent === "Newest version");
+  await page.evaluate(() => { document.querySelector("dialog.find-dialog").close(); App.hasRecovery = window.wasRecovery; delete App.version; delete App.getNewest; App.Finder.open(); });
+  for (let i = 0; i < 13; i++) await page.keyboard.press("ArrowDown"); // back to the row the next check goes on from
   for (const group of ["Transport", "Clip matrix", "Song", "Edit", "Device", "Master", "Signal", "File", "Keys", "Gestures"]) assert.ok(found.groups.includes(group), group + " is on the map");
   assert.match(found.strip, /ENTER = GO$/);
   assert.deepEqual(await page.evaluate(audit), []);

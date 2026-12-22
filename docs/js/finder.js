@@ -181,7 +181,9 @@
       if(cmd!=="restore" || App.hasRecovery())add(label,"File",aliases,()=>App.file(cmd),key);
     }
     add("Material library","File","library save phrase audition break knihovna",()=>App.Library.open());
-    if(App.version)add("Newest version","File","update download apk version nová verze aktualizace stáhnout",()=>App.getNewest(),App.version);
+    // The app's version is the last line of FILE. The map of a phone scrolls and shows it too; the desk's has no line left
+    // for it beside a reset to restore, so it comes there when it is asked for.
+    if(App.version)(App.Pocket?.on()?add:more)("Newest version","File","update download apk version nová verze aktualizace stáhnout",()=>App.getNewest(),App.version);
     add("Project tuning","File","scala scl microtonal ratios cents temperament ladění",()=>App.InstrumentLab.tuning());
 
     for(const [id,name] of [["mx","Clip matrix"],["ed","Note editor"],["dv","Device"],["sg","Signal analysis"],["fx","Master"]])
