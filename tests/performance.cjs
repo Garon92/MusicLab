@@ -92,7 +92,8 @@ module.exports=async function checkPerformance(reference){
     await d.getByLabel("Performance view").selectOption("take");
     await d.getByLabel("Event step").fill("1");await d.getByLabel("Event track").selectOption("2");await d.getByLabel("Event clip").selectOption("1");
     await d.getByRole("button",{name:"Add",exact:true}).click();
-    await d.getByLabel("Replay length · steps").fill("32");
+    // Two bars, or as many as the launch above took to come on a slow machine: Apply refuses to cut one off.
+    await d.getByLabel("Replay length · steps").fill(String(Math.max(32,16*Math.ceil((Math.max(...take.events.map(e=>e.at))+1)/16))));
     await d.getByRole("button",{name:"Apply replay",exact:true}).click();
     await d.getByRole("button",{name:"Close",exact:true}).click();
     const result=await page.evaluate(async()=>{

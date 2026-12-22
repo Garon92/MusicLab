@@ -1,0 +1,64 @@
+name: Tests
+
+# Every push to main that can change what a browser runs is tested in Chromium, Firefox and WebKit, each engine's suites
+# shared out among several machines. The site is live by then (GitHub Pages publishes docs/ by itself), so a red run says
+# that what is out needs a fix; GitHub mails it to whoever pushed. A shared machine's clock stalls now and then: a suite
+# that fails gets one more go there, and the log names it.
+# WebKit runs on macOS: on Linux it renders sound with other code than Safari does. Firefox starts no audio clock on a
+# machine without a sound card, so PulseAudio gives it one that leads nowhere.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "docs/**"
+      - "tests/**"
+      - "package.json"
+      - "package-lock.json"
+      - ".github/workflows/test.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer push takes the place of a run that is still going.
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  suites:
+    name: ${{ matrix.browser }} ${{ matrix.part }}
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
+        part: ["1/4", "2/4", "3/4", "4/4"]
+    runs-on: ${{ matrix.browser == 'webkit' && 'macos-26' || 'ubuntu-latest' }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - run: npx playwright install --with-deps ${{ matrix.browser }}
+
+      - name: A sound card that leads nowhere
+        if: matrix.browser == 'firefox'
+        run: |
+          sudo apt-get install -y --no-install-recommends pulseaudio pulseaudio-utils
+          pulseaudio --start --exit-idle-time=-1
+          pactl load-module module-null-sink sink_name=nowhere
+          pactl set-default-sink nowhere
+
+      - run: npm test
+        env:
+          MUSICLAB_BROWSERS: ${{ matrix.browser }}
+          MUSICLAB_PART: ${{ matrix.part }}
+          MUSICLAB_JOBS: 1
+          MUSICLAB_TRIES: 2

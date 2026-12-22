@@ -7,6 +7,7 @@ const assert = require("node:assert/strict");
 
 // The app's bridge as the page sees it: synchronous calls, written down, and the pieces of every file kept.
 function standIn() {
+  if (window.MusicLabAndroid) return; // WebKit runs this again in a page that stays after a 204, and the page keeps the first
   const calls = [], files = {};
   let count = 0, shares = true;
   window.MusicLabAndroid = {

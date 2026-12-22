@@ -546,14 +546,15 @@ module.exports = async function consoleRules(page) {
       assert.ok(await late.evaluate(() => [...window.__lettered].some(([c, s]) => c.closest("dialog[open]") && s.early)), label + ": its canvas wrote while the font was held back");
       send();
       await late.waitForFunction(() => window.__fontIn('10px "IBM Plex Mono"') && window.__fontIn('500 10px "IBM Plex Mono"'), null, { timeout: 15000 });
-      await late.waitForTimeout(250);
-      assert.deepEqual(await late.evaluate(() => [...window.__lettered].filter(([c]) => c.isConnected && c.getClientRects().length).flatMap(([c, s]) => {
+      const wrong = () => late.evaluate(() => [...window.__lettered].filter(([c]) => c.isConnected && c.getClientRects().length).flatMap(([c, s]) => {
         const name = (c.closest("dialog") ? "dialog " : "console ") + (c.getAttribute("class") || c.parentElement.className), out = [];
         if (!s.ok) out.push(name + " kept the glyphs it drew before the font came: " + s.font);
         if (c.closest("dialog") && !/IBM Plex Mono/.test(s.font)) out.push(name + " writes in a system font: " + s.font);
         if (c.closest(".eq-dialog") && parseFloat(s.font.match(/(\d+(\.\d+)?)px/)[1]) !== Math.max(9, Math.round(App.rem))) out.push(name + " writes at a size of its own: " + s.font);
         return out;
-      })), [], label + ": every canvas writes in the console's font once it has come");
+      }));
+      for (let i = 0; i < 40 && (await wrong()).length; i++) await late.waitForTimeout(100); // a busy machine draws again later
+      assert.deepEqual(await wrong(), [], label + ": every canvas writes in the console's font once it has come");
       await late.close();
     }
   } finally { await slow.close(); }

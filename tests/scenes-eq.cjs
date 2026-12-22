@@ -47,8 +47,8 @@ module.exports=async function scenesEq(reference) {
     await d.getByLabel("Level, pan & sends").check();
     await d.getByRole("button",{name:"Play",exact:true}).click();
     await page.waitForFunction(()=>App.Seq.playing && App.Seq.frame());
-    await d.getByRole("button",{name:"Recall",exact:true}).click();
-    const live=await page.evaluate(()=>[App.P.tracks[1].pan,App.E.manualSceneTrack(1,App.E.ctx.currentTime).pan,App.P.tracks[2].pan]);
+    // Read in the task of the click: the morph takes two seconds, and a busy machine may answer a second later.
+    const live=await d.getByRole("button",{name:"Recall",exact:true}).evaluate(recall=>{recall.click();return [App.P.tracks[1].pan,App.E.manualSceneTrack(1,App.E.ctx.currentTime).pan,App.P.tracks[2].pan];});
     assert.ok(live[0]===.75 && live[1]<-.45 && live[2]===.34,"Live recall morphs from the current value and protects other tracks");
     await d.getByRole("button",{name:"Stop",exact:true}).click();await d.getByRole("button",{name:"Close"}).click();
     await page.evaluate(()=>App.doUndo(-1));

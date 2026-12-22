@@ -6,7 +6,8 @@
    in its own browser: MUSICLAB_JOBS says how many (2 unless set; 1 on a machine that is busy). With four on a ten-core
    Mac the checks that follow the clock missed their moments, though each passed alone. A suite that fails does
    not stop the others, and the run ends with a list of what failed. MUSICLAB_TRIES=2 gives a failed suite one more go
-   and says so: for a shared machine whose clock stalls, never to pass over a failure at home. */
+   and says so: for a shared machine whose clock stalls, never to pass over a failure at home. MUSICLAB_PART=2/4 runs
+   every fourth suite from the second on: GitHub tests each push on several machines at once (.github/workflows). */
 "use strict";
 
 const assert = require("node:assert/strict");
@@ -281,7 +282,10 @@ async function base(page, errors) {
   if (requested.some(s => !Object.hasOwn(browsers, s))) throw Error("Use chromium, firefox or webkit in MUSICLAB_BROWSERS");
   const only = process.argv.slice(2), unknown = only.filter(s => !SUITES.includes(s));
   if (unknown.length) throw Error("No suite named " + unknown.join(", ") + " · there is " + SUITES.join(", "));
-  const queue = requested.flatMap(browser => SUITES.filter(s => !only.length || only.includes(s)).map(name => ({ browser, name })));
+  const [part, parts] = (process.env.MUSICLAB_PART || "1/1").split("/").map(Number);
+  if (!(part >= 1 && part <= parts)) throw Error("MUSICLAB_PART is one part of several, as in 2/4");
+  const chosen = SUITES.filter(s => !only.length || only.includes(s)).filter((s, i) => i % parts === part - 1);
+  const queue = requested.flatMap(browser => chosen.map(name => ({ browser, name })));
   const total = queue.length, jobs = Math.min(total, Math.max(1, +process.env.MUSICLAB_JOBS || 2)), tries = Math.max(1, +process.env.MUSICLAB_TRIES || 1);
   const failed = [], again = [], server = await serve(), url = "http://127.0.0.1:" + server.address().port + "/", began = Date.now(), versions = new Set();
   const work = async () => {

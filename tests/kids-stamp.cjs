@@ -332,7 +332,9 @@ async function copyAndPaint(page,root,key,center,note){
 // position and on the beat it was on; a place taken out hands on to the place that now stands there.
 async function songPlaysOn(page,root,key,center){
   const mini=root.locator(".kv-chain-print i"),ghost=root.locator(".kv-piece-ghost");
-  const at=()=>page.evaluate(()=>{const f=App.Seq.frame();return f?{si:f.si,step:f.step,pat:f.pat}:null;});
+  const at=()=>page.evaluate(()=>{const f=App.Seq.frame();return f?{si:f.si,step:f.step,pat:f.pat,t:App.E.ctx.currentTime*App.P.bpm/15}:null;});
+  // On its beat: as many steps on as the clock has gone since, however long this machine took between the two looks.
+  const onBeat=(a,b)=>Math.abs((b.step-a.step)-(b.t-a.t))<=1.6;
   const settled=()=>page.waitForFunction(()=>!!App.Seq.frame());
   async function drop(source,target,side=.5){
     const a=await center(source),b=await target.boundingBox();
@@ -347,19 +349,19 @@ async function songPlaysOn(page,root,key,center){
   await near(2,2,7);
   let {before,after}=await drop(key("pattern").nth(3),mini.first(),.2);
   assert.deepEqual(await page.evaluate(()=>App.P.chain),[3,0,1,2,3]);
-  assert.ok(before.si===2 && after.si===3 && after.pat===2 && after.step>=before.step && after.step<=before.step+4,
+  assert.ok(before.si===2 && after.si===3 && after.pat===2 && onBeat(before,after),
     "a piece put in before C: C plays on at its new place, on its beat "+JSON.stringify([before,after]));
   await near(1,2,7);
   ({before,after}=await drop(mini.nth(1),mini.last(),.8));
   assert.deepEqual(await page.evaluate(()=>App.P.chain),[3,1,2,3,0]);
-  assert.ok(before.si===1 && after.si===4 && after.pat===0 && after.step>=before.step && after.step<=before.step+4,
+  assert.ok(before.si===1 && after.si===4 && after.pat===0 && onBeat(before,after),
     "the playing place carried to the end plays on there "+JSON.stringify([before,after]));
   await near(1,2,7);
   // What the scheduler had already sent of the place taken out (a tenth of a second) still sounds, with no gap after.
   before=await at();await mini.nth(1).click({button:"right"});await settled();
   await page.waitForFunction(()=>App.Seq.frame()?.pat===2,null,{timeout:3000});after=await at();
   assert.deepEqual(await page.evaluate(()=>App.P.chain),[3,2,3,0]);
-  assert.ok(after.si===1 && after.pat===2 && after.step>=before.step && after.step<=before.step+4,
+  assert.ok(after.si===1 && after.pat===2 && onBeat(before,after),
     "the playing place taken out hands on to the place now standing there "+JSON.stringify([before,after]));
   await key("play").click();
 }

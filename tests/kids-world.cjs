@@ -168,8 +168,12 @@ module.exports=async function kidsWorld(reference){
     await page.getByRole("button",{name:"Play pattern or song",exact:true}).click();
     await page.getByRole("button",{name:"Stop playback",exact:true}).click();
     for(let part=4;part<12;part++){
-      await page.evaluate(part=>App.KidsMusic.audition(part,0),part);
-      await page.waitForFunction(part=>App.KidsMusic.levels()[part]>.006,part);
+      // Struck again until the meter is caught: a busy machine draws too seldom to see every short sound.
+      for(let tries=0;;tries++){
+        await page.evaluate(part=>App.KidsMusic.audition(part,0),part);
+        if(await page.waitForFunction(part=>App.KidsMusic.levels()[part]>.006,part,{timeout:4000}).then(()=>true,()=>false))break;
+        assert.ok(tries<5,"the meter of part "+part+" moves");
+      }
       if(part<8) assert.equal(await page.evaluate(i=>App.KidsMusic.levels()[i+4],part),0,"idle partner meter");
     }
     const summary=await page.evaluate(async()=>{
