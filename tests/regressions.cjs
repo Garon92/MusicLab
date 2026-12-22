@@ -1511,10 +1511,19 @@ module.exports = async function regressions(page) {
       addEventListener("pointerdown", () => { window.armedAt = App.E.ctx.currentTime; }, { capture: true, once: true });
     });
     await key("arm").click();
-    await countPage.waitForFunction(() => document.querySelector("#kids-root .kv-board.kv-counting .kv-beats .lit"));
-    assert.equal(await countPage.evaluate(() => App.Seq.frame()), null, "the beat numbers light while the loop has not begun");
-    await key("pad", '[data-row="1"]').click();
-    assert.equal(await notes(), 0, "a tap during the count-in is not written");
+    // The page itself taps as it sees the count: a click sent to a slow machine lands after the bar, where it is written.
+    const early = await countPage.evaluate(() => new Promise((done) => {
+      const look = () => {
+        if (!document.querySelector("#kids-root .kv-board.kv-counting .kv-beats .lit")) return void requestAnimationFrame(look);
+        const began = App.Seq.frame(), pad = [...document.querySelectorAll('#kids-root [data-k="pad"][data-row="1"]')].find((b) => b.offsetParent);
+        pad.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, pointerId: 1, isPrimary: true }));
+        done({ began, hit: pad.className, notes: App.P.tracks.reduce((n, t) => n + t.clips.reduce((m, c) => m + c.length, 0), 0) });
+      };
+      look();
+    }));
+    assert.equal(early.began, null, "the beat numbers light while the loop has not begun");
+    assert.match(early.hit, /\bhit\b/, "the pad took the tap");
+    assert.equal(early.notes, 0, "a tap during the count-in is not written");
     await countPage.waitForFunction(() => window.firstLoopStep, null, { timeout: 6000 });
     const loop = await countPage.evaluate(() => ({ ...window.firstLoopStep, armedAt: window.armedAt, bar: App.Conductor.time(App.P, 16) - App.Conductor.time(App.P, 0) }));
     const lead = loop.t - loop.armedAt;
