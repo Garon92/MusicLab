@@ -89,8 +89,9 @@
   // The open song as sound, the whole song when it has an order of pieces, else the piece on the board. The file is
   // made at full level, not at the band's volume under the ceiling for children's ears, and is then normalised. It is an
   // M4A, small enough to send in a chat, where the browser can make one (m4a.js), else a WAV; `whole` asks for the WAV.
-  // One file at a time: the shelf can be closed and opened again while it is made.
-  let downloading=false,downloaded="",downloadTimer=0;
+  // One file at a time: the shelf can be closed and opened again while it is made. The shelf gets the file itself too,
+  // so that it can be sent from there (KidsView saveSong).
+  let downloading=false,downloaded=null,downloadTimer=0;
   // What PLAY would play has no note in it, and a file of it would be silence: the shelf says so instead (KidsView
   // said), and how to fill it.
   function silent(){
@@ -100,17 +101,17 @@
   }
   async function downloadSong(whole){
     if(downloading || silent())return null;
-    downloading=true;downloaded="";clearTimeout(downloadTimer);paint();
+    downloading=true;downloaded=null;clearTimeout(downloadTimer);paint();
     try{
       const P=App.sanitize(App.P);P.song=P.chain.length?1:0;P.fx.vol=1;
       await App.restoreSamples(P);
       const {full,cut}=await App.Seq.renderSong({project:P});
       normalise(full,cut);
       const title=App.KidsView.songTitle(store.describe(P))||"Písnička",small=whole?null:await App.m4a?.(full,cut,title);
-      const file=fileName(title)+(small?".m4a":".wav");
-      App.download(small||App.wav(full,cut),file);
-      downloaded=file;downloadTimer=setTimeout(()=>{downloaded="";paint();},6000);
-      return {file,small:!!small};
+      const file=fileName(title)+(small?".m4a":".wav"),blob=small||App.wav(full,cut);
+      App.download(blob,file);
+      downloaded={file,size:blob.size};downloadTimer=setTimeout(()=>{downloaded=null;paint();},6000);
+      return {file,size:blob.size,blob,title};
     }catch{flash("downloadFailed");return null;}
     finally{downloading=false;if(downloaded)flash("downloaded");else paint();}
   }
@@ -186,7 +187,7 @@
       canEraseSourceInBand:pieces.some(p=>sourceClips[p].some(n=>music.owns(who,n.n))),
       costumes:music.costumes(P),tempo:music.tempoIndex(P),volume,playing:App.Seq.playing,song:!!P.song,chain:P.chain.slice(),
       armed,micState:music.recording(),recording:music.recording()==="recording",hasVoice:!!P.tracks[6].smp.id,canUndo:store.canUndo(),canRedo:store.canRedo(),shelf:shelves,
-      slot:store.slot,lastRemoval:store.lastRemoval,feedback,downloading,downloaded,title:openTitle(),changed:unsaved(),
+      slot:store.slot,lastRemoval:store.lastRemoval,removed:store.removed,feedback,downloading,downloaded,title:openTitle(),changed:unsaved(),
       resting:music.tracks.map((_,k)=>music.resting(P,k)),startFrom:startPlace()};
   }
   // Whether the song open from the shelf has changes its cover does not show yet. Both sides are read through sanitize,

@@ -455,20 +455,32 @@
     while (last > from && Math.abs(L[last]) < floor && Math.abs(R[last]) < floor) last--;
     return last;
   };
-  // Where a WAV export of a render ends: its music, what still sounds after it, and the 20 ms fade.
+  // Where a file of a render ends: its music, what still sounds after it, and the 20 ms fade.
   const fileEnd = (full, music) => Math.min(full.length, Math.max(music, soundEnd(full, music) + 1) + Math.round(0.02 * full.sampleRate));
-  Seq.bounceWav = async () => {
+  // What a file of the whole holds, from its frame `first`. music: the seconds of music in it, from the same plan as the
+  // render, for what the status line says.
+  const whole = async () => {
     const {full,cut} = await renderSong(), sr = full.sampleRate;
     const music = Math.min(full.length, cut + Math.round(seconds(App.P, plan(App.P).total) * sr)), fade = Math.round(0.02 * sr);
     const end = fileEnd(full, music), length = (music - cut) / sr;
-    // music: the seconds of music in the file, from the same plan as the render, for what the status line says
-    if (end >= full.length) return {blob:App.wav(full,cut), duration:(full.length - cut) / sr, music:length, sampleRate:sr};
+    if (end >= full.length) return {buffer:full, first:cut, duration:(full.length - cut) / sr, music:length, sampleRate:sr};
     const out = new AudioBuffer({ length: end - cut, numberOfChannels: 2, sampleRate: sr });
     for (let c = 0; c < 2; c++) {
       const d = out.getChannelData(c); d.set(full.getChannelData(c).subarray(cut, end));
       for (let i = 0; i < fade; i++) d[d.length - 1 - i] *= i / fade;
     }
-    return {blob:App.wav(out,0), duration:out.length / sr, music:length, sampleRate:sr};
+    return {buffer:out, first:0, duration:out.length / sr, music:length, sampleRate:sr};
+  };
+  Seq.bounceWav = async () => { const {buffer,first,...about} = await whole(); return {blob:App.wav(buffer,first), ...about}; };
+  // The same sound as an M4A, small enough to send. AAC gives a peak back a little higher than it got it, so what passes
+  // -1 dBFS is turned down to it (trim, in dB). blob is null where the browser makes none (m4a.js).
+  Seq.bounceM4a = async (title) => {
+    const {buffer,first,...about} = await whole(), sides = [0, 1].map((c) => buffer.getChannelData(c)), most = 10 ** (-1 / 20);
+    let peak = 0;
+    for (const d of sides) for (let i = first; i < d.length; i++) { const a = Math.abs(d[i]); if (a > peak) peak = a; }
+    const gain = peak > most ? most / peak : 1;
+    if (gain < 1) for (const d of sides) for (let i = first; i < d.length; i++) d[i] *= gain;
+    return {blob:await App.m4a(buffer, first, title), trim:20 * Math.log10(gain), ...about};
   };
 
   // A loop file is exactly as long as the music. What rings on after the end is laid back over the start, where it

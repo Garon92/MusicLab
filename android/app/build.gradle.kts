@@ -7,9 +7,13 @@ plugins {
     alias(libs.plugins.android.application)
 }
 
+// Where Updates.kt looks for a newer version. A debug build can look elsewhere, and call itself older, to try an update
+// against a server of one's own: -Pmusiclab.releases=http://localhost:8099/releases -Pmusiclab.code=90
+val releases = "https://github.com/Garon92/MusicLab/releases"
+
 // versionCode is the number of commits, so every build of main installs over the one before; versionName is 1.<that>.
 // Never rewrite main's history: the count would drop. A shallow clone counts too few (CI fetches the whole history).
-val commits: Int = runCatching {
+val commits: Int = providers.gradleProperty("musiclab.code").orNull?.toInt() ?: runCatching {
     providers.exec {
         commandLine("git", "rev-list", "--count", "HEAD")
         isIgnoreExitValue = true
@@ -40,6 +44,11 @@ android {
         targetSdk = 36
         versionCode = commits
         versionName = "1.$commits"
+        resValue("string", "releases", releases)
+    }
+
+    buildFeatures {
+        resValues = true
     }
 
     signingConfigs {
@@ -65,6 +74,7 @@ android {
         debug {
             applicationIdSuffix = ".debug"
             versionNameSuffix = "-debug"
+            resValue("string", "releases", providers.gradleProperty("musiclab.releases").getOrElse(releases))
         }
     }
 

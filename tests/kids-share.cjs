@@ -44,6 +44,7 @@ module.exports = async function kidsShare(reference) {
     assert.equal(await page.locator(".kv-sheet:not([hidden])").count(), 1, "and leaves the shelf open");
     await page.evaluate(() => App.Kids.dispatch("tempo", 2));
     // The sound of the whole song as a file.
+    assert.deepEqual([await key("download").getAttribute("aria-label"), await key("downloadWav").count()], ["Stáhnout písničku jako zvuk", 0], "a browser that makes only the WAV offers no choice");
     const [file] = await Promise.all([page.waitForEvent("download", { timeout: 40000 }), key("download").click()]); // rendering the whole song takes a while
     assert.equal(file.suggestedFilename().normalize("NFC"), "Kravička a prdík.wav"); // WebKit spells the accents decomposed, as macOS does
     const bytes = require("fs").readFileSync(await file.path());

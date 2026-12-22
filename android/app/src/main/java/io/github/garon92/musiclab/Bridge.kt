@@ -7,7 +7,7 @@ import android.webkit.JavascriptInterface
  * own; the activity moves anything that touches the screen to the main thread. Only the app's own page is ever loaded,
  * so nothing else can reach them.
  */
-class Bridge(private val app: MainActivity, private val saves: Saves) {
+class Bridge(private val app: MainActivity, private val saves: Saves, private val updates: Updates) {
     /** A file the page saves: begin, then its base64 pieces, then end (or abort). begin answers a token for the rest. */
     @JavascriptInterface
     fun saveBegin(name: String?, mime: String?): String = runCatching { saves.begin(name.orEmpty(), mime.orEmpty()) }.getOrDefault("")
@@ -22,6 +22,10 @@ class Bridge(private val app: MainActivity, private val saves: Saves) {
     fun saveAbort(token: String?) {
         if (token != null) saves.abort(token)
     }
+
+    /** The same pieces for another app instead of Downloads: the file goes to Android's share sheet. */
+    @JavascriptInterface
+    fun saveShare(token: String?, title: String?): Boolean = saves.lend(token ?: return false)?.let { app.send(it, title.orEmpty()) } ?: false
 
     /** Android's share sheet with a title and a text (the page puts a link into the text). */
     @JavascriptInterface
@@ -39,9 +43,21 @@ class Bridge(private val app: MainActivity, private val saves: Saves) {
     @JavascriptInterface
     fun ready() = app.pageReady()
 
-    /** The installed version as its release is called (1.64): the page shows it beside the way to the newest one. */
+    /** The installed version as its release is called (1.64). */
     @JavascriptInterface
     fun version(): String = app.versionName()
+
+    /** Looks for a newer version, at once or, by itself, every few hours. The page hears it through MusicLabUpdate. */
+    @JavascriptInterface
+    fun updateCheck(now: Boolean) = updates.check(now)
+
+    /** Fetches the newer version and opens Android's installer with it. */
+    @JavascriptInterface
+    fun updateGet() = updates.get()
+
+    /** Stops the fetching. */
+    @JavascriptInterface
+    fun updateStop() = updates.stop()
 
     /** The radius of the screen's rounded corners in CSS pixels (0 where they are square or unknown). */
     @JavascriptInterface

@@ -39,6 +39,7 @@
       chords: p.harmony.chords.length && follow.length ? (follow.length === 1 ? "TRACK " + follow[0] + " FOLLOWS THE CHORD TRACK: ITS NOTES ARE MOVED" : "TRACKS " + follow.join(", ") + " FOLLOW THE CHORD TRACK: THEIR NOTES ARE MOVED") + " AND THE LOOP IS AS LONG AS THE PROGRESSION" : "",
       audio: regions ? n(regions, "AUDIO REGION PLAYS", "AUDIO REGIONS PLAY") + " ON THE TIMELINE WITH EVERY PLAY" : "",
       arrange: song.length ? song.join(" · ") : "",
+      update: App.Updates?.newer ? "MUSICLAB " + App.Updates.at.version + " IS OUT · THE LAST LINE INSTALLS IT" : "",
       auto: curves.length ? "THIS CLIP HAS " + n(curves.length, "CURVE", "CURVES") + " · EACH SETS ITS VALUE WHILE THE CLIP PLAYS" : "",
     };
     for (const b of document.querySelectorAll("[data-has]")) { const fact = facts[b.dataset.has] || ""; b.classList.toggle("has", !!fact); b.dataset.note = fact; }
@@ -175,12 +176,12 @@
           { label: "Open file…", value: "open", key: "CTRL/CMD O", tip: "OPEN A .JSON PROJECT FILE AS A PROJECT OF ITS OWN · ASKS FIRST · UNDO RETURNS TO THIS ONE · CTRL/CMD O" }, { label: "Save file", value: "save", key: "CTRL/CMD S", tip: "SAVE THIS PROJECT AND ITS SAMPLES AS ONE PORTABLE .JSON FILE · CTRL/CMD S" },
           "-",
           { label: "Import MIDI…", value: "import-midi", key: ".MID", tip: "BUILD A PROJECT OF ITS OWN FROM A .MID FILE · ASKS FIRST · UNDO RETURNS TO THIS ONE" }, { label: "Export MIDI", value: "mid", key: ".MID", tip: "SAVE THE NOTES OF WHAT PLAY PLAYS AS A STANDARD MIDI FILE" },
-          { label: "Export audio", value: "wav", key: "WAV + TAIL", tip: "RENDER WHAT PLAY PLAYS TO A 24-BIT WAV · IT RUNS ON UNTIL THE SOUND HAS DIED AWAY" }, { label: "Export loop", value: "loop", key: "WAV EXACT", tip: "RENDER WHAT PLAY PLAYS TO A WAV EXACTLY AS LONG AS THE MUSIC · WHAT RINGS ON IS LAID OVER THE START, SO IT LOOPS" }, { label:"Export stems…", value:"stems", key:"WAV / ZIP", tip:"RENDER EACH TRACK OR GROUP BUS TO ITS OWN WAV · ALL IN ONE ZIP" }, "-", {label:"Material library…",value:"library", tip:"KEEP CLIPS AND PATTERNS WITH THEIR SOUNDS FOR ANY PROJECT · AUDITION AND INSERT THEM"}, "-",
+          { label: "Export audio", value: "wav", key: "WAV + TAIL", tip: "RENDER WHAT PLAY PLAYS TO A 24-BIT WAV · IT RUNS ON UNTIL THE SOUND HAS DIED AWAY" }, { label: "Export M4A", value: "m4a", key: "SMALL + TAIL", disabled: !App.m4a.able, why: "THIS BROWSER WRITES NO M4A · EXPORT AUDIO SAVES A WAV", tip: "RENDER WHAT PLAY PLAYS TO AN M4A, ABOUT A TENTH OF THE WAV · TO SEND AND TO LISTEN TO" }, { label: "Export loop", value: "loop", key: "WAV EXACT", tip: "RENDER WHAT PLAY PLAYS TO A WAV EXACTLY AS LONG AS THE MUSIC · WHAT RINGS ON IS LAID OVER THE START, SO IT LOOPS" }, { label:"Export stems…", value:"stems", key:"WAV / ZIP", tip:"RENDER EACH TRACK OR GROUP BUS TO ITS OWN WAV · ALL IN ONE ZIP" }, "-", {label:"Material library…",value:"library", tip:"KEEP CLIPS AND PATTERNS WITH THEIR SOUNDS FOR ANY PROJECT · AUDITION AND INSERT THEM"}, "-",
           { label: "Project tuning…", value: "tuning", key:"SCALA", tip: "TUNE EVERY PITCHED TRACK TO A SCALE OF RATIOS OR CENTS · READS SCALA .SCL FILES" }, { label: "Reset project…", value: "new", tip: "START AGAIN FROM A NEW PROJECT · ASKS FIRST · RESTORE LAST RESET BRINGS THIS ONE BACK" }, { label: "Restore last reset…", value: "restore", disabled: !App.hasRecovery(), why: "NO RESET TO RESTORE · RESET PROJECT KEEPS WHAT IT REPLACES HERE", tip: "BRING BACK THE PROJECT THE LAST RESET REPLACED" },
-          // the Android app alone has a version to show: a browser always runs the newest
-          ...(App.version ? ["-", { label: "Newest version", value: "newest", key: "THIS IS " + App.version, tip: "OPEN THE PAGE OF THE NEWEST MUSICLAB IN THE BROWSER · INSTALL IT OVER THIS ONE, PROJECTS STAY" }] : [])
-        ], v => v === "tuning" ? App.InstrumentLab.tuning() : v === "newest" ? App.getNewest() : App.file(v)), "mnu");
-      fileB.setAttribute("aria-label", "File"); fileB.setAttribute("aria-haspopup", "menu");
+          // the Android app alone has a version to show: a browser always runs the newest, and one on Android can get the app
+          "-", ...(App.version ? version().rows : /Android/.test(navigator.userAgent) ? [{ label: "Android app", value: "apk", key: ".APK", tip: "DOWNLOAD MUSICLAB AS AN APP · THE WHOLE SCREEN, NO CONNECTION NEEDED · SAVE FILE TAKES A PROJECT ALONG" }] : [])
+        ], v => v === "tuning" ? App.InstrumentLab.tuning() : v === "update" ? version().run() : v === "newest" ? App.getNewest() : v === "apk" ? App.getApp() : App.file(v)), "mnu");
+      fileB.setAttribute("aria-label", "File"); has("update", fileB); fileB.setAttribute("aria-haspopup", "menu");
       undoB = btn("UNDO", "UNDO · CTRL/CMD Z", () => App.doUndo(-1));
       redoB = btn("REDO", "REDO · CTRL/CMD SHIFT Z", () => App.doUndo(1));
       el.append(
@@ -195,6 +196,33 @@
     function history() {
       if (undoB) { undoB.disabled = !App.canUndo(); undoB.dataset.why = "NOTHING TO UNDO YET"; }
       if (redoB) { redoB.disabled = !App.canRedo(); redoB.dataset.why = "NOTHING TO REDO"; }
+    }
+    /* A newer version of the Android app (App.Updates, native.js). One row, in FILE and in FIND, says how things stand and
+       does what comes next; the lamp on FILE is lit while a newer one waits, and the status line says each step. */
+    const version = () => {
+      const u = App.Updates, at = u.at, mine = "THIS IS " + App.version;
+      const row = at.state === "loading" ? { label: "Stop the update", key: Math.round(at.done * 100) + " %", tip: "STOP FETCHING MUSICLAB " + at.version + " · THIS VERSION STAYS" }
+        : u.newer ? { label: "Update to " + at.version, key: mine, tip: "FETCH MUSICLAB " + at.version + (at.size ? " · " + (at.size / 1e6).toFixed(1) + " MB" : "") + " · AND INSTALL IT OVER THIS ONE · ANDROID ASKS FIRST · PROJECTS STAY" }
+        : { label: "Check for update", key: mine, tip: "ASK GITHUB WHETHER A NEWER MUSICLAB IS OUT" };
+      return { ...row, run: () => (at.state === "loading" ? u.stop() : u.newer ? u.get() : u.check(true)), rows: [{ ...row, value: "update" },
+        // the way round a download that keeps failing
+        ...(at.state === "failed" && at.version && at.why !== "offline" ? [{ label: "Newest version online", value: "newest", tip: "OPEN THE PAGE OF MUSICLAB " + at.version + " IN THE BROWSER · INSTALL IT OVER THIS ONE, PROJECTS STAY" }] : [])] };
+    };
+    let step = ""; // of an update: what the console heard last
+    // here: the console is the face on screen, so its status line may speak.
+    function updated(here) {
+      if (!nameEl) return;
+      App.lamps();
+      const u = App.Updates, at = u.at, was = step, name = "MUSICLAB " + at.version;
+      step = at.state;
+      if (!here) return;
+      const text = at.state === "checking" ? "LOOKING FOR A NEWER MUSICLAB"
+        : at.state === "current" ? was === "checking" && "MUSICLAB " + App.version + " IS THE NEWEST"
+        : at.state === "loading" ? at.done < 1 ? "FETCHING " + name + " · " + Math.round(at.done * 100) + " %" : name + " IS HERE · " + (at.allowed ? "ANDROID ASKS BEFORE IT INSTALLS" : "THE FIRST TIME, CHOOSE SETTINGS AND ALLOW IT")
+        : at.state === "failed" ? (at.version ? name + " WAS NOT FETCHED" : "NO ANSWER ABOUT A NEWER MUSICLAB") + (at.why === "offline" ? " · CHECK THE CONNECTION" : " · TRY AGAIN IN FILE")
+        : (was === "checking" || was === "loading" || u.due) && name + (was === "loading" ? " WAITS IN FILE" : " IS OUT · FILE › UPDATE TO " + at.version + " INSTALLS IT · PROJECTS STAY");
+      if (at.state === "found" && text) u.offered();
+      if (text) UI.msg(text);
     }
     function sync() {
       if (!nameEl) return; // the band plays before the console was ever shown
@@ -278,7 +306,7 @@
       sampTick();
     }
 
-    return { build, sync, pos, frame, history };
+    return { build, sync, pos, frame, history, version, updated };
   })();
 
   /* ═════ MATRIX: tracks × patterns, mixer in the row header, song chain below ═════ */

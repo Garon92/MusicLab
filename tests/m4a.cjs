@@ -1,8 +1,8 @@
-/* Stáhnout in Pocket Band: the song as an M4A where the browser encodes AAC (docs/js/m4a.js), with the WAV one more tap
-   away, and the WAV alone where it does not or where anything on the way fails. Safari and Google Chrome encode; Firefox
-   and a Chromium without the codec do not. There a stand-in plays back packets that a real encoder made, so the file,
-   the shelf and the failures are checked in every engine; where there is a real encoder its file is compared with the
-   render it was made of. */
+/* Stáhnout in Pocket Band: the song as an M4A where the browser encodes AAC (docs/js/m4a.js), with a key for the WAV
+   beside it, and the WAV alone where it does not or where anything on the way fails; and Export M4A in the console.
+   Safari and Google Chrome encode; Firefox and a Chromium without the codec do not. There a stand-in plays back packets
+   that a real encoder made, so the file, the shelf and the failures are checked in every engine; where there is a real
+   encoder its file is compared with the render it was made of. */
 "use strict";
 const assert = require("node:assert/strict"), fs = require("node:fs");
 
@@ -92,6 +92,12 @@ module.exports = async function m4a(reference) {
     const page = await context.newPage();
     page.on("pageerror", e => errors.push(e.message)); page.on("console", m => { if (/^M4A · /.test(m.text())) said.push(m.text().slice(6)); });
     page.setDefaultTimeout(90000); // nothing here follows the clock, and Firefox on a busy machine takes its time
+    // A device that passes files on: what it is given is kept here, and its sheet can be closed or refuse.
+    await context.addInitScript(() => {
+      const sheet = window.sheet = { goes: "well", got: [] };
+      Object.defineProperty(navigator, "canShare", { configurable: true, value: d => sheet.goes !== "missing" && d.files?.length === 1 });
+      Object.defineProperty(navigator, "share", { configurable: true, value: async d => { if (sheet.goes !== "well") throw new DOMException("", sheet.goes === "closed" ? "AbortError" : "NotAllowedError"); sheet.got.push(d); } });
+    });
     await page.goto(url.href);
     await page.waitForFunction(() => App.Kids?.active && document.querySelector("#kids-root .kv-cell"));
     await page.mouse.click(5, 5);
@@ -112,12 +118,13 @@ module.exports = async function m4a(reference) {
     const shows = text => page.waitForFunction(text => document.querySelector("#kids-root .kv-song-status > span")?.textContent === text, text);
     const take = async k => {
       const [file] = await Promise.all([page.waitForEvent("download"), press(k)]);
-      const name = file.suggestedFilename().normalize("NFC"); // WebKit spells the accents decomposed
-      await shows("Staženo: " + name); // the message names the file there is
-      return { name, bytes: fs.readFileSync(await file.path()) };
+      const name = file.suggestedFilename().normalize("NFC"), bytes = fs.readFileSync(await file.path()); // WebKit spells the accents decomposed
+      await shows(savedAs(name, bytes)); // the message names the file there is, and its size
+      return { name, bytes };
     };
     return { context, page, key, press, says, shows, take };
   }
+  const savedAs = (name, bytes) => "Staženo: " + name + " · " + (bytes.length < 95000 ? Math.round(bytes.length / 1000) + " kB" : (bytes.length / 1e6).toFixed(1).replace(".", ",") + " MB");
   const isWav = (file, name) => assert.ok(file.name === name && file.bytes.toString("latin1", 0, 4) === "RIFF" && file.bytes.toString("latin1", 8, 12) === "WAVE" && file.bytes.readUInt16LE(34) === 24, name + " is the 24-bit WAV: " + file.name);
   const works = encodes ? [null, null] : [standIn, [CHIRP, DESCRIPTION]], NAME = "Písnička pro babičku a dědu";
 
@@ -132,12 +139,13 @@ module.exports = async function m4a(reference) {
   }
 
   let report = "";
-  // ── On the desk: the small file, what it holds, and the WAV beside its name. ──
+  // ── On the desk: the small file, what it holds, the WAV beside it, and the file sent on. ──
   {
     const { context, page, key, press, says, shows, take } = await band({ viewport: { width: 1100, height: 620 } }, ...works, 8);
     try {
       await press("shelf");
-      assert.deepEqual([await key("slot").count(), await key("downloadWav").count()], [8, 0], "nothing offers a WAV before there is a small file");
+      assert.deepEqual([await key("slot").count(), await key("download").getAttribute("aria-label"), await key("downloadWav").getAttribute("aria-label"), await key("sendFile").count()],
+        [8, "Stáhnout písničku jako malý zvukový soubor", "Stáhnout písničku jako WAV v plné kvalitě", 0], "both kinds are offered from the start, and nothing to send yet");
       const small = await take("download"), file = read(small.bytes);
       assert.equal(small.name, NAME + ".m4a");
       assert.deepEqual([file.order, file.brand, file.config, file.title], ["ftyp moov mdat", "M4A ", "1190", NAME], "an M4A that can start before it is whole, with the song's name in it");
@@ -167,50 +175,61 @@ module.exports = async function m4a(reference) {
       }
       report = (heard.frames / heard.rate).toFixed(1) + " s in " + Math.round(small.bytes.length / 1000) + " kB against " + Math.round(heard.wav / 1000) + ", " +
         (encodes ? "start " + heard.sides[0].place + " frames off, length " + (heard.decoded - heard.frames) + ", level " + heard.sides[0].level.toFixed(3) + " dB" : "the encoder stood in for");
-      // The WAV stands beside the name, a target as large as the shelf's others, and the shelf keeps inside the window.
-      assert.deepEqual(await says(), ["Staženo: " + NAME + ".m4a", "WAV v plné kvalitě"]);
-      assert.equal(await key("downloadWav").getAttribute("aria-label"), "Stáhnout WAV v plné kvalitě");
+      // The keys of the two kinds and the one that sends the file, targets as large as the shelf's others, and the shelf
+      // keeps inside the window.
+      assert.deepEqual(await says(), [savedAs(small.name, small.bytes), "Poslat"]);
+      assert.equal(await key("sendFile").getAttribute("aria-label"), "Poslat soubor " + NAME + ".m4a");
       for (const [width, height] of [[1100, 620], [1024, 768], [1366, 768], [2560, 1080]]) {
         await page.setViewportSize({ width, height });
-        const at = await page.evaluate(() => {
-          const r = document.querySelector('[data-k="downloadWav"]').getBoundingClientRect(), sheet = document.querySelector(".kv-sheet:not([hidden])").getBoundingClientRect(), top = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
-          return { size: r.width >= 64 && r.height >= 63.95, inside: r.right < sheet.right && r.bottom < sheet.bottom && sheet.top >= 0 && sheet.bottom <= innerHeight, free: top.closest("[data-k]")?.dataset.k };
-        });
-        assert.deepEqual(at, { size: true, inside: true, free: "downloadWav" }, "the WAV's key at " + width + "x" + height + " with eight songs");
+        const at = await page.evaluate(() => ["download", "downloadWav", "sendFile"].map(k => {
+          const r = document.querySelector('[data-k="' + k + '"]').getBoundingClientRect(), sheet = document.querySelector(".kv-sheet:not([hidden])").getBoundingClientRect(), top = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+          return [r.width >= 63.95 && r.height >= 63.95, r.left > sheet.left && r.right < sheet.right && r.bottom < sheet.bottom && sheet.top >= 0 && sheet.bottom <= innerHeight, top.closest("[data-k]")?.dataset.k].join();
+        }));
+        assert.deepEqual(at, ["true,true,download", "true,true,downloadWav", "true,true,sendFile"], "large, inside and free at " + width + "x" + height + " with eight songs");
       }
-      // The offer stands until the shelf says something else: a parent has time to read it.
-      await page.setViewportSize({ width: 1100, height: 620 }); await page.waitForTimeout(6300);
-      assert.equal(await key("downloadWav").count(), 1);
+      // The very file that was saved goes on; a sheet closed again says nothing, one that fails says where the file is.
+      await page.setViewportSize({ width: 1100, height: 620 }); await press("sendFile");
+      assert.deepEqual(await page.evaluate(async () => { const [{ files: [f], title }] = sheet.got, a = new Uint8Array(await f.arrayBuffer()), b = new Uint8Array(await saved.at(-1).blob.arrayBuffer()); return [f.name.normalize("NFC"), f.type, title, a.length === b.length && a.every((v, i) => v === b[i])]; }), [NAME + ".m4a", "audio/mp4", NAME, true]);
+      // The key stands until the shelf says something else: a parent has time to read it.
+      await page.waitForTimeout(6300); await page.evaluate(() => { sheet.goes = "closed"; }); await press("sendFile"); await page.waitForTimeout(100);
+      assert.deepEqual(await says(), [savedAs(small.name, small.bytes), "Poslat"]);
+      await page.evaluate(() => { sheet.goes = "badly"; }); await press("sendFile"); await shows("Odtud se soubor poslat nepodařilo. Najdeš ho mezi staženými: " + NAME + ".m4a.");
+      await page.evaluate(() => { sheet.goes = "well"; }); await take("download");
       await key("removeSlot").first().click(); // a tap, not a hold: only a hint
-      assert.deepEqual([(await says()).length, await key("downloadWav").count()], [1, 0], "a later message takes its place");
-      // While the WAV is made its key stays where it is, out of use, and one file is made at a time.
-      await take("download");
+      assert.deepEqual([(await says()).length, await key("sendFile").count()], [1, 0], "a later message takes its place");
+      // One file is made at a time, and both keys wait where they are.
       const coming = page.waitForEvent("download"); await press("downloadWav");
-      assert.deepEqual([await says(), await key("downloadWav").isDisabled(), await key("download").isDisabled()], [["Připravuji zvuk…", "WAV v plné kvalitě"], true, true]);
-      const whole = await coming; await shows("Staženo: " + NAME + ".wav");
-      isWav({ name: whole.suggestedFilename().normalize("NFC"), bytes: fs.readFileSync(await whole.path()) }, NAME + ".wav");
-      assert.deepEqual([await key("downloadWav").count(), await key("download").isDisabled()], [0, false], "and the offer is gone once it is taken");
+      assert.deepEqual([await says(), await key("downloadWav").isDisabled(), await key("download").isDisabled()], [["Připravuji zvuk…"], true, true]);
+      const whole = await coming, wav = { name: whole.suggestedFilename().normalize("NFC"), bytes: fs.readFileSync(await whole.path()) }; await shows(savedAs(wav.name, wav.bytes));
+      isWav(wav, NAME + ".wav");
+      // Where the device passes no files on, the word about the file stands alone.
+      await page.evaluate(() => { sheet.goes = "missing"; }); const alone = await take("download");
+      assert.deepEqual([await says(), await key("downloadWav").isDisabled(), await key("download").isDisabled()], [[savedAs(alone.name, alone.bytes)], false, false]);
     } finally { await context.close(); }
   }
 
-  // ── On a phone with a full shelf the covers scroll, and what the shelf says stays in sight with the WAV beside it. ──
+  // ── On a phone with a full shelf the covers scroll, and what the shelf says stands in its head, over no song. ──
   {
     const { context, page, key, press, take } = await band({ viewport: { width: 824, height: 384 }, hasTouch: true, ...(engine !== "firefox" && { isMobile: true }) }, ...works, 8);
     try {
       await press("more"); await page.waitForTimeout(300); await press("shelf");
       const at = k => page.evaluate(k => {
-        const el = document.querySelector(k), r = el.getBoundingClientRect(), body = document.querySelector(".kv-sheet-body"), box = body.getBoundingClientRect(), top = document.elementFromPoint(r.x + Math.min(r.width / 2, 60), r.y + r.height / 2);
-        return { scrolls: body.scrollHeight > body.clientHeight + 40, tall: r.height >= 48, inside: r.top >= box.top && r.bottom <= box.bottom + 1, free: el.contains(top) };
+        const el = document.querySelector(k), r = el.getBoundingClientRect(), body = document.querySelector(".kv-sheet-body"), box = body.getBoundingClientRect(), sheet = document.querySelector(".kv-sheet:not([hidden])").getBoundingClientRect(), top = document.elementFromPoint(r.x + Math.min(r.width / 2, 60), r.y + r.height / 2);
+        return { scrolls: body.scrollHeight > body.clientHeight + 40, large: r.height >= 48 && r.width >= 48, where: r.bottom <= box.top + 1 && r.top >= sheet.top ? "head" : r.top >= box.top && r.bottom <= box.bottom + 1 ? "body" : "cut", free: el.contains(top) };
       }, k);
-      assert.equal((await take("download")).name, NAME + ".m4a");
-      assert.deepEqual(await at('[data-k="downloadWav"]'), { scrolls: true, tall: true, inside: true, free: true }, "the WAV's key on a phone with eight songs");
+      for (const [width, height] of [[824, 384], [780, 360]]) {
+        await page.setViewportSize({ width, height });
+        assert.equal((await take("download")).name, NAME + ".m4a");
+        for (const k of ["download", "downloadWav"]) assert.deepEqual(await at('[data-k="' + k + '"]'), { scrolls: true, large: true, where: "body", free: true }, k + " at " + width + "x" + height + " with eight songs");
+        for (const k of ['[data-k="sendFile"]', ".kv-song-status"]) assert.deepEqual(await at(k), { scrolls: true, large: true, where: "head", free: true }, k + " at " + width + "x" + height);
+        assert.deepEqual(await page.evaluate(() => { const s = document.querySelector(".kv-song-status"), t = s.firstElementChild, a = s.getBoundingClientRect(), b = t.getBoundingClientRect(), lock = document.querySelector('[data-k="backup"]').getBoundingClientRect(); return [b.top >= a.top && b.bottom <= a.bottom, a.right <= lock.left, document.querySelector(".kv-song-actions").scrollWidth <= document.querySelector(".kv-song-actions").clientWidth]; }), [true, true, true], "the words whole beside Záloha, and the row of keys whole at " + width + "x" + height);
+      }
       isWav(await take("downloadWav"), NAME + ".wav");
-      assert.deepEqual(await at(".kv-song-status"), { scrolls: true, tall: false, inside: true, free: true }, "the message in sight without scrolling");
     } finally { await context.close(); }
   }
 
   // ── No encoder, one that breaks, one that gives back something else than it was given, one that never answers: the
-  // child gets the WAV each time, no second key offers it again, and no encoder is left open. ──
+  // child gets the WAV each time, and no encoder is left open. ──
   {
     const { context, page, key, press, says, take } = await band({ viewport: { width: 1100, height: 620 } }, standIn, [CHIRP, DESCRIPTION]);
     try {
@@ -221,14 +240,46 @@ module.exports = async function m4a(reference) {
           if (goes === "missing") delete window.AudioEncoder; else window.AudioEncoder = kept.encoder;
           if (goes === "asleep") window.setTimeout = (f, ms, ...more) => kept.wait.call(window, f, ms === 10000 ? 50 : ms, ...more); // its ten seconds, shortened
         }, goes);
-        isWav(await take("download"), NAME + ".wav");
-        assert.deepEqual([await says(), await page.evaluate(() => encoder.open), said.splice(0)], [["Staženo: " + NAME + ".wav"], 0, why], "an encoder that is " + goes);
+        const wav = await take("download"); isWav(wav, NAME + ".wav");
+        assert.deepEqual([await says(), await page.evaluate(() => encoder.open), said.splice(0)], [[savedAs(wav.name, wav.bytes), "Poslat"], 0, why], "an encoder that is " + goes);
       }
       // A failure is not kept: the next song may fare better.
       await page.evaluate(() => { encoder.goes = "works"; window.setTimeout = kept.wait; });
-      assert.deepEqual([(await take("download")).name, await key("downloadWav").count()], [NAME + ".m4a", 1]);
+      assert.equal((await take("download")).name, NAME + ".m4a");
+    } finally { await context.close(); }
+  }
+
+  // ── The console's Export M4A: what PLAY plays, as long as Export audio makes it and turned down to -1 dBFS where the
+  // mix is hotter; out of use, with the reason, in a browser that makes none. ──
+  for (const able of [true, false]) {
+    const context = await browser.newContext({ viewport: { width: 1100, height: 620 }, acceptDownloads: true });
+    if (!able) await context.addInitScript(() => { delete window.AudioEncoder; }); else if (works[0]) await context.addInitScript(...works);
+    const page = await context.newPage(), row = page.getByRole("menuitem", { name: /^Export M4A/ }), status = page.locator("#st .st-m"); page.on("pageerror", e => errors.push(e.message)); page.setDefaultTimeout(90000);
+    try {
+      const pro = new URL(url); pro.search = ""; await page.goto(pro.href); await page.waitForSelector("#ed canvas"); await page.mouse.click(550, 600);
+      await page.evaluate(() => { const P = App.P; P.name = "HOT MIX"; P.fx.vol = 1; P.fx.comp = 0;
+        for (const T of P.tracks.slice(0, 5)) { T.vol = 1; T.clips[0] = T.kind === "kit" ? [36, 38, 40, 42].flatMap(n => [0, 4, 8, 12].map(s => ({ s, n, l: 1, v: 1, p: 1 }))) : [36, 43, 48].map(n => ({ s: 0, n, l: 8, v: 1, p: 1 })); }
+        App.commit(); App.refresh(); });
+      await page.locator("#top .bt").filter({ hasText: /^FILE$/ }).click();
+      if (!able) {
+        assert.equal(await row.getAttribute("aria-disabled"), "true"); await row.hover();
+        await page.waitForFunction(() => /THIS BROWSER WRITES NO M4A · EXPORT AUDIO SAVES A WAV/.test(document.querySelector("#st .st-m").textContent + document.querySelector("#st .st-h").textContent));
+        continue;
+      }
+      const [saved] = await Promise.all([page.waitForEvent("download"), row.click()]), bytes = fs.readFileSync(await saved.path()), file = read(bytes);
+      await page.waitForFunction(() => /^M4A EXPORTED/.test(document.querySelector("#st .st-m").textContent));
+      const size = bytes.length < 95e3 ? Math.ceil(bytes.length / 1e3) + " KB" : (bytes.length / 1e6).toFixed(1) + " MB", said = await status.textContent();
+      assert.deepEqual([saved.suggestedFilename(), file.title, said.startsWith("M4A EXPORTED · HOT MIX.m4a · PATTERN A · "), said.includes(" · " + size), / · LEVEL [-−]\d\.\d DB TO FIT$/.test(said)], ["HOT MIX.m4a", "HOT MIX", true, true, true], said);
+      const same = await page.evaluate(async () => {
+        const make = App.m4a; let peak = 0, frames = 0; App.m4a = async (b, first) => { frames = b.length - first; for (const c of [0, 1]) for (const v of b.getChannelData(c).subarray(first)) peak = Math.max(peak, Math.abs(v)); return new Blob(); };
+        const small = await App.Seq.bounceM4a("X"); App.m4a = make; const wav = await App.Seq.bounceWav(), d = new DataView(await wav.blob.arrayBuffer()); let loud = 0;
+        for (let i = 44; i + 2 < d.byteLength; i += 3) loud = Math.max(loud, Math.abs(((d.getInt8(i + 2) << 16) | d.getUint16(i, true)) / 8388608));
+        return { peak: 20 * Math.log10(peak), loud: 20 * Math.log10(loud), trim: small.trim, frames, wav: (d.byteLength - 44) / 6 };
+      });
+      assert.ok(same.frames === same.wav && file.frames === same.frames && same.loud > -.9 && Math.abs(same.peak + 1) < .01 && Math.abs(same.trim + 1 + same.loud) < .1, "as long as the WAV, and a mix near full scale comes down to -1 dBFS: " + JSON.stringify(same));
+      report += "; the console's " + same.loud.toFixed(1) + " dBFS as " + same.peak.toFixed(1);
     } finally { await context.close(); }
   }
   assert.deepEqual(errors, []);
-  console.log("Song as an M4A · " + report + "; the WAV one tap away on the desk and a phone, and alone where there is no encoder or it fails");
+  console.log("Song as an M4A · " + report + "; the WAV beside it on the desk and a phone, and alone where there is no encoder or it fails");
 };

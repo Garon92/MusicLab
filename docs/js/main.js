@@ -363,6 +363,16 @@
     }
     try { await navigator.clipboard.writeText(url); return "copied"; } catch { return "shown"; }
   };
+  /* The file itself to another app: the system's sheet, where the browser gives it files. Resolves "shared", "left" when
+     the sheet was closed, or "failed". */
+  const asFile = (blob, name) => new File([blob], name.replace(/[\\/:*?"<>|]/g, "-"), { type: blob.type });
+  // The Android app, always the newest: from a browser the band's parents' page and FIND lead to it, and FILE on Android.
+  App.apk = "https://github.com/Garon92/MusicLab/releases/latest/download/MusicLab.apk";
+  App.getApp = () => { UI.msg("DOWNLOADING MUSICLAB.APK · OPEN IT ON AN ANDROID PHONE OR TABLET TO INSTALL"); location.href = App.apk; };
+  App.canShareFile = (blob, name) => { try { return !!navigator.canShare?.({ files: [asFile(blob, name)] }); } catch { return false; } };
+  App.shareFile = async (blob, name, title) => {
+    try { await navigator.share({ files: [asFile(blob, name)], title }); return "shared"; } catch (e) { return e?.name === "AbortError" ? "left" : "failed"; }
+  };
   App.saveTake = () => { if (App.take) { const file = download(App.wav(App.take), App.P.name + " TAPE " + clock() + ".wav"); App.takeKept = true; UI.msg("TAPE SAVED · " + file); } };
   App.swapTake = () => { if (!App.takeBefore) return; [App.take, App.takeBefore] = [App.takeBefore, App.take]; App.takeKept = false; App.Top.sync(); UI.msg("THE TAPE BEFORE IS BACK · RIGHT-CLICK AGAIN SWAPS THEM"); };
   App.dropTake = (tg) => {
@@ -752,7 +762,7 @@
       if (v === "open") App.pickFile(".json,application/json", f=>openFile(f[0],false),false);
       else if (v === "import-midi") App.pickFile(".mid,.midi,audio/midi", f=>openFile(f[0],true),false);
       else if (v === "save") await saveProject();
-      else if (v === "mid" || v === "wav" || v === "loop") {
+      else if (["mid", "wav", "m4a", "loop"].includes(v)) {
         // An export says what it took: the song, one pattern, launched clips or the replay. An empty source is not exported.
         const P = App.P, src = P.performance.source, song = Seq.songOn(), bank = song ? App.songPatterns(P) : [P.sel.p];
         const what = src === "live" ? "LAUNCHED CLIPS · " + P.performance.bars + (P.performance.bars === 1 ? " BAR" : " BARS") : src === "take" ? "REPLAY · " + P.performance.take.steps + " STEPS" : song ? "SONG · " + P.chain.length + (P.chain.length === 1 ? " SLOT" : " SLOTS") : "PATTERN " + App.PATS[P.sel.p];
@@ -771,9 +781,11 @@
           UI.msg("LOOP EXPORTED · " + file + " · " + what + " · " + L.duration.toFixed(3) + " S EXACT" + (L.folded > 0.05 ? " · " + L.folded.toFixed(1) + " S OF TAIL LAID OVER THE START" : "") + (L.trim < -0.05 ? " · LEVEL " + L.trim.toFixed(1) + " DB TO FIT" : "") + " · 24 BIT " + L.sampleRate/1000 + " KHZ");
           return;
         }
-        const {blob,duration,music,sampleRate} = await Seq.bounceWav();
-        const file = download(blob,name + ".wav");
-        UI.msg("WAV EXPORTED · " + file + " · " + what + " · " + (music && duration > music + 0.05 ? music.toFixed(1) + " S + " + (duration - music).toFixed(1) + " S TAIL" : duration.toFixed(1) + " S") + " · 24 BIT " + sampleRate/1000 + " KHZ");
+        const small = v === "m4a", {blob,duration,music,sampleRate,trim} = await (small ? Seq.bounceM4a(name) : Seq.bounceWav());
+        if (!blob) throw Error("THIS BROWSER DID NOT MAKE THE M4A · EXPORT AUDIO SAVES A WAV");
+        const file = download(blob,name + (small ? ".m4a" : ".wav"));
+        UI.msg((small ? "M4A" : "WAV") + " EXPORTED · " + file + " · " + what + " · " + (music && duration > music + 0.05 ? music.toFixed(1) + " S + " + (duration - music).toFixed(1) + " S TAIL" : duration.toFixed(1) + " S")
+          + (small ? " · " + (blob.size < 95e3 ? Math.ceil(blob.size/1e3) + " KB" : (blob.size/1e6).toFixed(1) + " MB") + (trim < -0.05 ? " · LEVEL " + trim.toFixed(1) + " DB TO FIT" : "") : " · 24 BIT " + sampleRate/1000 + " KHZ"));
       }
     } catch (e) { UI.msg(e.message || "FILE OPERATION FAILED"); }
   };

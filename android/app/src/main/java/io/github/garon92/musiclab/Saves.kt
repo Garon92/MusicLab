@@ -20,7 +20,8 @@ import java.util.concurrent.Executors
 /**
  * Files the page saves (App.download): they arrive in base64 pieces of about 512 KB, so a 30 MB WAV never travels as one
  * string, gather in the app's cache and then go to Download/MusicLab, through MediaStore from Android 10 and straight
- * into the folder before it. A short toast says where each one went.
+ * into the folder before it. A short toast says where each one went. A file for another app takes the same way as far as
+ * the cache, and is lent to it from there (lend).
  */
 class Saves(
     private val context: Context,
@@ -34,12 +35,15 @@ class Saves(
     private val transfers = ConcurrentHashMap<String, Transfer>()
     private val worker = Executors.newSingleThreadExecutor()
     private val folder = File(context.cacheDir, "saves")
+    private val out = File(context.cacheDir, Files.OUT)
 
     init {
         // Pieces of a transfer the app did not live to finish (a file being written now is younger than a minute).
         worker.execute {
             val old = System.currentTimeMillis() - 60_000
             folder.listFiles()?.filter { it.lastModified() < old }?.forEach { it.delete() }
+            // Songs lent to another app: a day is more than it needs to read one.
+            out.listFiles()?.filter { it.lastModified() < old - 24 * 3_600_000 }?.forEach { it.deleteRecursively() }
         }
     }
 
@@ -82,6 +86,22 @@ class Saves(
             }
         }
         return true
+    }
+
+    /** Ends the pieces with a file for another app, under its own name, or null when it could not be written. */
+    fun lend(token: String): File? {
+        val transfer = transfers.remove(token) ?: return null
+        try {
+            transfer.out.close()
+            val lent = File(File(out, token), transfer.name)
+            lent.parentFile?.mkdirs()
+            if (transfer.file.renameTo(lent)) return lent
+        } catch (e: IOException) {
+            Log.w(TAG, "${transfer.name} not lent", e)
+        }
+        transfer.file.delete()
+        say(R.string.not_sent, transfer.name)
+        return null
     }
 
     fun abort(token: String) {

@@ -463,7 +463,7 @@ async function checkTabletWalk(browser,href) {
       assert.ok(cue.words==='"Ťukej sem"' && cue.size>=13 && cue.inside,"the cue over the pictures at "+width+"×"+height+" "+JSON.stringify(cue));
     }
     await page.evaluate(()=>{App.Kids.dispatch("disarm");if(App.Seq.playing)App.Kids.dispatch("play");});
-    // The shelf's row of actions keeps inside its sheet with Vrátit smazání at its end.
+    // The shelf's row of actions keeps inside its sheet, with a deleted song's place among the covers.
     await page.setViewportSize({width:1024,height:768});
     await key("shelf").tap();await key("save").tap();
     await page.evaluate(()=>App.Kids.dispatch("removeSlot",0,App.KidsStore.slots()[0]));
@@ -591,7 +591,7 @@ async function checkWords(browser,href) {
     await hold(key("backup"),2300);await page.locator("#kids-root .kv-sheet-backup:not([hidden])").waitFor();
     assert.equal(await picture("saveBackup"),filePicture,"a backup leaves as a file");
     assert.deepEqual(await page.locator("#kids-root a[href^='https:']").evaluateAll(links=>links.map(a=>[a.href,a.checkVisibility(),a.closest(".kv-sheet-backup")!==null])),
-      [["https://garon.cz/",true,true]],"the way to the author's other sites is on the parents' page and nowhere else");
+      [["https://github.com/Garon92/MusicLab/releases/latest/download/MusicLab.apk",true,true],["https://garon.cz/",true,true]],"the app for Android and the author's other sites are on the parents' page and nowhere else");
     await page.evaluate(()=>{while(document.querySelector("#kids-root .kv-sheet:not([hidden])") && App.Kids.back());}); // back to the desk
 
     // A backup's song that finds the shelf full is shown as its cover will look. Zrušit is a cross, apart from Zpátky's

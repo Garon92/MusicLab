@@ -320,6 +320,11 @@ html.face-kids.unloaded body:has(>#kids-root[hidden])::before,html.unloaded #kid
 .kv-song-info>span{font-size:13px;font-weight:500;color:#41564c}
 .kv-remove-song{flex:0 0 68px;flex-direction:column;align-self:stretch;height:auto;gap:2px;padding:4px;background:#f4e9d3;border-color:#a79c84;box-shadow:0 2px #999780;font-size:12px}
 .kv-remove-song>svg{width:23px;height:23px}
+/* The song deleted last: its cover faded in its place, and Vrátit where Smazat was. */
+.kv-song-gone>.kv-slot{border-style:dashed;border-radius:clamp(12px,1.65vh,20px);background:none;box-shadow:none}
+.kv-song-gone .kv-sleeve{opacity:.4}
+.kv-song-gone .kv-song-info{color:#52625a}.kv-song-gone .kv-song-info>strong{font-weight:700}
+.kv-song-gone>.kv-restore-song{margin:0;background:#c2e0cd;border-color:var(--kid-ink);box-shadow:inset 0 2px #ffffff90,0 3px 0 #36465a}
 .kv-empty-book{grid-column:1/-1;display:flex;align-items:center;justify-content:center;gap:15px;min-height:110px;border:2px dashed #b9ac8c;border-radius:15px;color:#546158}
 .kv-empty-book>svg{width:42px;height:42px}
 .kv-song-status{min-height:16px;font-size:14px;line-height:1.15;color:#374f44}
@@ -715,6 +720,11 @@ html.face-kids.unloaded body:has(>#kids-root[hidden])::before,html.unloaded #kid
 .kv-song-status .kv-share-link{min-height:40px;margin-top:0}
 .kv-song-info>strong{white-space:normal;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;padding-block:.12em;margin-block:-.12em} /* Nunito is taller than its line: room for a háček and a tail */
 .kv-discard-song{background:#f4e9d3}
+/* Stáhnout and WAV: one key in two parts, as Zpět and Vpřed are. */
+.kv-files{display:flex;gap:3px;flex:0 1 auto;min-width:min-content}
+.kv-files>.kv-song-action{flex:0 1 auto;min-width:min-content}
+.kv-files>.kv-song-action:not(:last-child){border-radius:14px 5px 5px 14px}
+.kv-files>.kv-song-action:not(:first-child){flex:none;min-width:64px;padding-inline:10px;border-radius:5px 14px 14px 5px}
 /* The song the strip is the order of, named over it as its cover names it. */
 .kv-chain-name>.kv-open-song{display:block;max-width:14ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .kv-chain-name>span{display:block;font-weight:600;opacity:.8}
@@ -741,9 +751,25 @@ html.face-kids.unloaded body:has(>#kids-root[hidden])::before,html.unloaded #kid
 .kv-backup-note{margin:0;text-align:center;font:600 clamp(15px,2.2vh,20px)/1.3 "Nunito",system-ui,sans-serif;color:#41564c}
 .kv-author{margin:auto 0 8px;font-size:clamp(13px,1.9vh,17px)}
 .kv-author a{display:inline-block;padding:8px 4px;color:inherit;text-underline-offset:.2em}
-.kv-version{display:flex;align-items:center;justify-content:center;gap:calc(2*var(--kv-gap));margin:auto 0 8px}
-.kv-version>.kv-backup-note{font-size:clamp(13px,1.9vh,17px);text-align:left}
-.kv-version>.kv-button{width:auto;height:48px;padding:0 16px;background:#e3e0d6;font:750 clamp(14px,1.9vh,17px)/1 "Nunito",system-ui,sans-serif}
+.kv-author>span+span::before{content:"·";margin-inline:10px;text-decoration:none}
+/* The Android app's version, on the parents' page and, when a newer one is out, on a card over the foot of the board. */
+.kv-version{display:flex;align-items:center;justify-content:center;gap:calc(2*var(--kv-gap));margin:auto 0 8px;min-height:48px}
+.kv-version-words{display:flex;flex-wrap:wrap;align-items:center;gap:0 .5em;margin:0;font:600 clamp(14px,1.9vh,17px)/1.3 "Nunito",system-ui,sans-serif;color:#41564c}
+.kv-version-words>strong{font-weight:750;color:var(--kid-ink)}
+.kv-version-more{font-variant-numeric:tabular-nums}
+.kv-version-bar{flex:none;width:140px;height:10px;border:2px solid var(--kid-ink);border-radius:6px;background:linear-gradient(#138361 0 0) 0/var(--done,0%) 100% no-repeat #fffaf0}
+.kv-version>.kv-button,.kv-news>.kv-button{width:auto;height:48px;padding:0 16px;background:#e3e0d6;font:750 clamp(14px,1.9vh,17px)/1 "Nunito",system-ui,sans-serif}
+:is(.kv-version,.kv-news)>.kv-version-act{background:#9fceb1}
+.kv-news{position:absolute;bottom:14%;left:50%;transform:translateX(-50%);z-index:2;display:flex;align-items:center;gap:10px;width:max-content;max-width:calc(100% - 24px);padding:8px 8px 8px 12px;border:var(--kv-rim) solid var(--kid-ink);border-radius:18px;background:#fff5df;box-shadow:0 4px 0 var(--kid-ink),0 10px 26px #23303b40;animation:kv-news .32s ease-out both}
+.kv-news[hidden]{display:none}
+.kv-news-sign{flex:none;display:grid;place-items:center;width:40px;height:40px;border-radius:12px;background:#e3dcf3}
+.kv-news-sign>svg{width:26px;height:26px}
+.kv-news .kv-version-words{display:grid;grid-template-columns:auto auto;justify-content:start;gap:3px 9px;min-width:190px;font-size:14px;line-height:1.15}
+.kv-news .kv-version-words>strong{grid-column:1/-1;font-size:17px}
+.kv-news>.kv-news-close{flex:none;width:48px;padding:0;background:#f4e9d3}
+.kv-news-close>svg{width:22px;height:22px}
+@keyframes kv-news{0%{opacity:0;transform:translate(-50%,16px)}100%{opacity:1;transform:translate(-50%,0)}}
+@media(prefers-reduced-motion:reduce){.kv-news{animation:none}}
 
 /* The sound up close. The header's screens are one button: a tap swaps the notes for eight screens in the same grey
    frame, each named under its glass, and the screens stay pressed while they are open. Noty in the footer, Escape or
@@ -1123,9 +1149,12 @@ html.face-kids body::after,body.band-open::after{content:none}
 .kv-phone .kv-sign{width:34px;height:34px}
 .kv-phone .kv-sheet-body{overflow:auto;justify-content:flex-start;gap:8px}
 .kv-phone .kv-sheet-wardrobe .kv-sheet-body{justify-content:center}
-/* The covers scroll there: what the shelf says, and the WAV beside it, stays in sight at the sheet's foot. */
-.kv-phone .kv-song-status:not(:empty){flex:none;position:sticky;bottom:0;z-index:1;margin-top:-4px;padding-block:4px;background:#fae7c4}
-.kv-phone .kv-song-status .kv-song-action{height:48px}
+/* What the shelf says stands in the sheet's head, between its name and Záloha, so it covers no song below. */
+.kv-phone :is(.kv-sheet-shelf,.kv-sheet-replace) .kv-song-status{position:absolute;top:6px;right:98px;left:306px;height:56px;min-height:0;display:flex;align-items:center;gap:10px;font-size:14px;line-height:1.2}
+.kv-phone .kv-sheet-replace .kv-song-status{right:12px;left:360px}
+.kv-phone .kv-song-status .kv-song-action{flex:none;height:48px}
+.kv-phone .kv-files>.kv-song-action:not(:first-child){min-width:52px}
+.kv-phone .kv-news{bottom:8px}
 .kv-phone .kv-costume{height:min(58vh,240px)}
 /* The rename row's Hotovo and Zrušit: as tall as the field the name is typed in, and as wide as their words. */
 .kv-phone .kv-rename-row>.kv-button{flex:none;width:auto;min-width:64px;height:64px;padding-inline:8px}

@@ -1285,7 +1285,7 @@ module.exports = async function regressions(page) {
     await key("new").click();
     assert.deepEqual(await songs(), [1, 2, 0, null, null, null, null, null], "the song whose place was deleted is not kept again");
     await key("shelf").click(); await key("restoreSlot").click();
-    assert.equal((await songs()).filter(n => n !== null).length, 4, "and Vrátit smazání brings back one copy");
+    assert.equal((await songs()).filter(n => n !== null).length, 4, "and Vrátit brings back one copy");
     await key("back").click();
     await p.evaluate(() => { const d = App.Kids.dispatch; for (let i = 4; i < 8; i++) { d("new"); d("stamp", i % 6, i); d("save"); } d("new"); });
     await key("note", '[data-row="4"][data-col="6"]').click(); // unsaved work, and every place taken
@@ -1359,7 +1359,7 @@ module.exports = async function regressions(page) {
   } finally { await files.close(); }
 
   // A button does not take the font around it, so the covers' names stood in the browser's Arial on a shelf in Nunito.
-  // The audit found the shelf clipped: Vrátit smazání hung over the panel's right edge at 1100x620, 1920x1080 and
+  // The audit found the shelf clipped: the key that brings a deleted song back hung over the panel's right edge at 1100x620, 1920x1080 and
   // 2560x1080, the status line fell off its bottom with eight songs and the rename row open, a long name was cut to
   // one line, and a link to copy vanished at the next repaint.
   const shelfSizes = await page.context().browser().newContext({ viewport: { width: 1100, height: 620 } });
@@ -1387,7 +1387,7 @@ module.exports = async function regressions(page) {
         return [status.height > 0 && status.bottom <= body.bottom + .5, lines <= 2 && name.scrollHeight <= name.clientHeight + 1];
       });
       await p.keyboard.press("Escape");
-      assert.deepEqual([inside, ...fit], [true, true, true], width + "x" + height + ": Vrátit smazání inside with every word whole, the status line in view with the rename row open, the long name whole");
+      assert.deepEqual([inside, ...fit], [true, true, true], width + "x" + height + ": Vrátit inside with every word whole, the status line in view with the rename row open, the long name whole");
     }
     // Neither a share sheet (WebKit's would stay open, headless) nor a clipboard: the link is shown to copy by hand.
     await p.evaluate(() => { Object.defineProperty(navigator, "share", { value: undefined, configurable: true }); navigator.clipboard.writeText = async () => { throw Error("no clipboard here"); }; });

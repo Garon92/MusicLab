@@ -386,6 +386,18 @@
     } catch { /* The storage may be temporarily unavailable. */ }
     return -1;
   }
+  // That song as its cover shows it, worked out once for each removal.
+  let gone = {version:null,info:null};
+  function removed() {
+    const index=lastRemoval();
+    if (index<0) return null;
+    const {version,before}=removals.get(index);
+    if (gone.version!==version) {
+      gone={version,info:{name:"",motif:[],sounds:[],costumes:[]}};
+      try { gone.info=describe(soundProject(before)); } catch { /* a song that cannot be read keeps its place, with no picture */ }
+    }
+    return gone.info;
+  }
   function restoreRemoval(expected) {
     const index=lastRemoval();
     if (index<0 || (expected!==undefined && expected!==index)) return false;
@@ -525,6 +537,7 @@
     redo:() => !!adult && App.redo(),
     canRedo:() => !!adult && App.canRedo(),
     get lastRemoval() { return lastRemoval(); },
+    get removed() { return removed(); },
     preferred() {
       try { return localStorage.getItem(modeKey) === "kids"; } catch { return false; }
     },

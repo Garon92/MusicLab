@@ -73,6 +73,7 @@ module.exports = async function faces(reference) {
     const v = await visit("", BAND), { p } = v;
     try {
       await console_(p); assert.equal(await p.evaluate(() => !!App.whole), false);
+      await p.locator("#top .bt").filter({ hasText: /^FILE$/ }).click(); await p.getByRole("menuitem", { name: /^Export M4A/ }).waitFor(); await p.keyboard.press("Escape"); // m4a.js is both faces'
       await p.locator("#kids-entry").click(); await status(p, "OPENING POCKET BAND…");
       await v.let(); await desk(p);
       const link = await p.evaluate(async () => { const P = App.newProject(); App.KidsMusic.prepare(P); P.name = "ODKAZ"; App.KidsMusic.edit(P, 0, 0, 0, 0); P.chain = [0]; return App.KidsLink.encode(P); });

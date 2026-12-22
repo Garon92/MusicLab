@@ -258,14 +258,14 @@ module.exports = async function consoleRules(page) {
   // took the last line, and the map then dropped thirty rows as "weaker matches" of a search nobody had typed.
   const longest = await page.evaluate(() => {
     document.querySelector("dialog.find-dialog").close();
-    window.wasRecovery = App.hasRecovery; App.hasRecovery = () => true; App.version = "1.99"; App.getNewest = () => {}; App.Finder.open();
+    window.wasRecovery = App.hasRecovery; App.hasRecovery = () => true; App.version = "1.99"; App.Updates = { at: { state: "", version: "", size: 0, done: 0, why: "" }, newer: false, check() {} }; App.Finder.open();
     const rows = [...document.querySelectorAll(".find-map .find-option strong")].map(e => e.textContent);
-    return [rows.includes("Restore last reset"), rows.includes("Newest version"), document.querySelector(".find-map > .find-more")?.textContent || ""];
+    return [rows.includes("Restore last reset"), rows.includes("Check for update"), document.querySelector(".find-map > .find-more")?.textContent || ""];
   });
   assert.deepEqual(longest, [true, false, ""], "the map at its longest");
   await page.keyboard.type("version");
-  await page.waitForFunction(() => document.querySelector(".find-map [aria-selected=true] strong")?.textContent === "Newest version");
-  await page.evaluate(() => { document.querySelector("dialog.find-dialog").close(); App.hasRecovery = window.wasRecovery; delete App.version; delete App.getNewest; App.Finder.open(); });
+  await page.waitForFunction(() => document.querySelector(".find-map [aria-selected=true] strong")?.textContent === "Check for update");
+  await page.evaluate(() => { document.querySelector("dialog.find-dialog").close(); App.hasRecovery = window.wasRecovery; delete App.version; delete App.Updates; App.Finder.open(); });
   for (let i = 0; i < 13; i++) await page.keyboard.press("ArrowDown"); // back to the row the next check goes on from
   for (const group of ["Transport", "Clip matrix", "Song", "Edit", "Device", "Master", "Signal", "File", "Keys", "Gestures"]) assert.ok(found.groups.includes(group), group + " is on the map");
   assert.match(found.strip, /ENTER = GO$/);

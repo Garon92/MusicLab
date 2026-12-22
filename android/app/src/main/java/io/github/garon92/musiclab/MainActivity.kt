@@ -3,6 +3,7 @@ package io.github.garon92.musiclab
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.content.ClipData
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -38,6 +39,7 @@ import android.widget.Toast
 import android.window.OnBackInvokedDispatcher
 import org.json.JSONObject
 import java.io.ByteArrayInputStream
+import java.io.File
 import java.io.IOException
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -46,7 +48,7 @@ import kotlin.math.roundToInt
  * MusicLab for Android: one full-screen WebView with the web app from the APK's assets. Pocket Band, the kids' face,
  * opens on the first start; after that the page opens the face it remembers. The app around the page saves files to
  * Downloads, shares through Android's sheet, opens the system file picker, asks for the microphone when the page
- * wants it, keeps the screen on while music plays and takes Android's back gesture.
+ * wants it, keeps the screen on while music plays, takes Android's back gesture and brings a newer version (Updates).
  */
 class MainActivity : Activity() {
     private lateinit var root: FrameLayout
@@ -56,6 +58,9 @@ class MainActivity : Activity() {
     private val prefs by lazy { getSharedPreferences("shell", MODE_PRIVATE) }
     private val debuggable by lazy { applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0 }
     private lateinit var saves: Saves
+    private lateinit var updates: Updates
+    /** The app is in front: only then may it open another app's window, such as the installer's. */
+    private var inFront = false
 
     private var mode = KIDS
     private var pageLoaded = false
@@ -81,6 +86,7 @@ class MainActivity : Activity() {
         mode = prefs.getInt(FACE, KIDS)
         pageReadsCutout = prefs.getBoolean(cutoutKey(), false)
         saves = Saves(applicationContext, ::say, ::askStorage)
+        updates = Updates(applicationContext, ::tellUpdate, ::openInstaller)
 
         root = FrameLayout(this)
         setContentView(root)
@@ -118,6 +124,8 @@ class MainActivity : Activity() {
             useWideViewPort = true // the page's viewport tag counts, as in a browser
             loadWithOverviewMode = false
             setSupportZoom(false)
+            // The page never goes online: what it shows and plays comes from the APK. Only Updates uses the connection.
+            blockNetworkLoads = true
             builtInZoomControls = false
             displayZoomControls = false
         }
@@ -126,7 +134,7 @@ class MainActivity : Activity() {
         isHorizontalScrollBarEnabled = false
         importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
         setBackgroundColor(faceColour())
-        addJavascriptInterface(Bridge(this@MainActivity, saves), "MusicLabAndroid")
+        addJavascriptInterface(Bridge(this@MainActivity, saves, updates), "MusicLabAndroid")
         webViewClient = PageClient()
         webChromeClient = ChromeClient()
         // A file the page could not hand over itself (a link to blob: or data: not clicked through it).
@@ -340,6 +348,41 @@ class MainActivity : Activity() {
         return true
     }
 
+    /** A song for another app: Android's share sheet with the file itself. */
+    fun send(file: File, title: String): Boolean {
+        val address = Files.address(this, file)
+        val send = Intent(Intent.ACTION_SEND).setType(Site.mime(file.name)).putExtra(Intent.EXTRA_STREAM, address).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        send.clipData = ClipData.newRawUri(title, address) // the sheet passes the right to read on to the app that is chosen
+        if (title.isNotBlank()) send.putExtra(Intent.EXTRA_TITLE, title).putExtra(Intent.EXTRA_SUBJECT, title)
+        runOnUiThread {
+            try {
+                ownOverlay = true
+                startActivity(Intent.createChooser(send, title.ifBlank { null }))
+            } catch (e: ActivityNotFoundException) {
+                ownOverlay = false
+                say(R.string.no_app, "")
+            }
+        }
+        return true
+    }
+
+    /** What Updates found or does, for the face on screen (MusicLabUpdate in native.js). */
+    private fun tellUpdate(step: JSONObject) = runOnUiThread {
+        if (!isDestroyed) web.evaluateJavascript("window.MusicLabUpdate&&MusicLabUpdate($step)", null)
+    }
+
+    /** Android's installer over the app: it asks whether to update, and once whether MusicLab may install at all. Left
+     *  in the middle of the download, the app opens nothing over another one; the page still offers the update. */
+    private fun openInstaller(apk: File) = runOnUiThread {
+        if (!inFront) return@runOnUiThread
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(Files.address(this, apk), Files.APK).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+        } catch (e: ActivityNotFoundException) {
+            say(R.string.no_app, "")
+            updates.check(false) // the page offers it again
+        }
+    }
+
     fun setMode(face: Int) = runOnUiThread {
         if (face == mode) return@runOnUiThread
         mode = face
@@ -538,6 +581,7 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        inFront = true
         ownOverlay = false
         immersive()
         if (pagePaused) {
@@ -548,6 +592,7 @@ class MainActivity : Activity() {
 
     override fun onPause() {
         super.onPause()
+        inFront = false
         if (!ownOverlay) pausePage()
     }
 
@@ -566,6 +611,7 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         main.removeCallbacksAndMessages(null)
+        updates.close()
         if (::web.isInitialized) {
             root.removeView(web)
             web.destroy()

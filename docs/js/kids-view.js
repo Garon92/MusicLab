@@ -49,6 +49,8 @@
     rename:'<path d="m8 32 3-9L27 7l6 6-16 16Z" fill="#f4c65c"/><path d="m24 10 6 6M8 32l9-3"/><path d="M21 34h12"/>',
     download:'<path d="M20 5v19m-8-8 8 8 8-8"/><path d="M6 26v7h28v-7"/>',
     share:'<circle cx="11" cy="20" r="5" fill="#8bceb7"/><circle cx="29" cy="10" r="5" fill="#f2a58b"/><circle cx="29" cy="30" r="5" fill="#b0b5e9"/><path d="m15.5 17.5 9-5m-9 10 9 5"/>',
+    // A file on its way to somebody, apart from Sdílet, which passes on a link.
+    send:'<path d="M35 5 4 17l11 6 6 12Z" fill="#fff2c8"/><path d="M35 5 15 23l-1 11 5-6"/>',
     pads:'<rect x="5" y="5" width="12" height="12" rx="3"/><rect x="23" y="5" width="12" height="12" rx="3"/><rect x="5" y="23" width="12" height="12" rx="3"/><rect x="23" y="23" width="12" height="12" rx="3"/>',
     stage:'<path d="M3 6h34v4H3Z" fill="#d9614e"/><path d="M4 10v24q7-3 9-12 1-7-2-12Zm32 0v24q-7-3-9-12-1-7 2-12Z" fill="#e9795e"/><path d="M3 34h34" stroke-width="3"/><g fill="currentColor" stroke="none"><circle cx="15" cy="24" r="3"/><circle cx="20" cy="20.5" r="3.2"/><circle cx="25" cy="24" r="3"/><path d="M11 33q0-6 4-6t4 6Zm5 0q0-8 4-8t4 8Zm5 0q0-6 4-6t4 6Z"/></g>',
     notes:'<rect x="4" y="6" width="32" height="28" rx="5"/><path d="M4 15h32M4 25h32M15 6v28M25 6v28" stroke-width="1.6"/><circle cx="10" cy="20" r="3" fill="currentColor"/><circle cx="20" cy="10.5" r="3" fill="currentColor"/><circle cx="30" cy="29.5" r="3" fill="currentColor"/>'
@@ -315,6 +317,7 @@
   // On a sheet that is a name being typed (left as it was, as Zrušit leaves it), then the sheet (leavePage).
   function back(){
     if(!host || !model)return false;
+    if(newsOn && !pageKind){closeNews();return true;}
     if(pageKind){
       const renaming=modal.querySelector('.kv-rename-row [data-k="renameCancel"]');
       if(renaming)renaming.click();else leavePage();
@@ -571,9 +574,9 @@
   // pending: what waits while the shelf asks where unsaved work goes (a new song, another cover or a link).
   // shelfNote: what the shelf last said in answer to a tap (a new name, a link to copy, how to hold a button). It is
   // part of what the status line shows on its own page, so a repaint keeps it, until the next message replaces it.
-  // small: it speaks of a song saved as a small file, and the same song in full quality stands beside it.
+  // send: the file it speaks of (kids.js downloadSong), with a key beside it that passes it on.
   let replaceAt=-1,replaceTarget=null,pending=null,shelfNote=null;
-  function note(text,link,small){shelfNote={text,link,small,page:pageKind};const s=modal.querySelector(".kv-song-status");if(s)updateShelfStatus(s);}
+  function note(text,link,send){shelfNote={text,link,send,page:pageKind};const s=modal.querySelector(".kv-song-status");if(s)updateShelfStatus(s);}
   function songAction(parent,text,key,picture,action,cls=""){
     return button(parent,text,key,icon(picture)+'<span>'+text+'</span>',action,"kv-song-action "+cls);
   }
@@ -645,8 +648,15 @@
       songAction(actions,"Nová písnička","new","newSong",()=>{if(call("new"))closePanel();});
       // The open song: its name, its sound as a file, and a link that opens it anywhere.
       songAction(actions,"Přejmenovat","rename","rename",()=>renameRow(inner),"kv-rename-song");
-      // The file is made in kids.js, which says when it is ready: the shelf may be closed meanwhile.
-      label(songAction(actions,"Stáhnout","download","download",()=>{shelfNote=null;void saveSong();},"kv-download-song"),"Stáhnout písničku jako zvuk");
+      // The song as a file. Where the browser makes both kinds (m4a.js), the large key gives the small one, to send, and
+      // the key beside it the WAV, in full quality for other programs. The file is made in kids.js, which says when it
+      // is ready: the shelf may be closed meanwhile.
+      const files=element("div","kv-files",actions),both=!!App.m4a?.able;
+      label(songAction(files,"Stáhnout","download","download",()=>void saveSong(!both),"kv-download-song"),both?"Stáhnout písničku jako malý zvukový soubor":"Stáhnout písničku jako zvuk");
+      if(both){
+        const wav=button(files,"Stáhnout písničku jako WAV v plné kvalitě","downloadWav","<span>WAV</span>",()=>void saveSong(true),"kv-song-action kv-download-song");
+        wav.title="Plná kvalita na další úpravy, velký soubor";
+      }
       // The link goes where the device sends things, else onto the clipboard, else it stands here to be copied by hand.
       // A recorded voice does not travel in the link: the note says so only when the song has one.
       const share=songAction(actions,"Sdílet","share","share",async()=>{
@@ -663,30 +673,33 @@
       const keepAll=caption(button(head,"Záloha písniček pro rodiče · podržet dvě sekundy","backup",icon("lock"),null,"kv-backup-song"),"Záloha");
       element("span","kv-lock-time",keepAll).textContent="2 s";
       hold(keepAll,2000,()=>{nudge(keepAll);note("Podrž Zálohu, až se kruh zaplní.");},()=>show("backup",mainButtons.shelf));
-      if(model.lastRemoval>=0){
-        const index=model.lastRemoval;
-        const restore=songAction(actions,"Vrátit smazání","restoreSlot","undo",()=>{
-          if(call("restoreRemoval",index))modal.querySelector('[data-k="slot"][data-index="'+index+'"]')?.focus();
-        },"kv-restore-song");
-        label(restore,"Vrátit smazání písničky "+(index+1));
-      }
     }
     const count=element("span","kv-saved-count",modal.querySelector(".kv-sheet-title"));
     count.textContent=shelf.filter(Boolean).length+" / 8";
     const list=element("div","kv-shelf-grid",inner);
-    for(const [i,item] of shelf.entries()){
+    for(const [i,saved] of shelf.entries()){
+      // The song deleted last keeps its place: its cover stands there faded, with Vrátit where Smazat was, so the covers
+      // after it stay where they are and what was deleted can still be seen.
+      const gone=!saved && !replace && i===model.lastRemoval,item=saved||gone&&model.removed;
       if(!item)continue;
       const card=element("div","kv-song-card",list),number="Písnička "+(i+1);
       const title=songTitle(item);
       const name=title?number+" · "+title:number;
+      const words=(at,says)=>{const info=element("span","kv-song-info",at);element("strong","",info).textContent=title?(i+1)+" · "+title:number;element("span","",info).textContent=says;};
+      if(gone){
+        card.classList.add("kv-song-gone");
+        const place=element("div","kv-slot filled",card);place.innerHTML=sleeve(i,item);words(place,"Smazaná");
+        label(songAction(card,"Vrátit","restoreSlot","undo",()=>{
+          if(call("restoreRemoval",i))modal.querySelector('[data-k="slot"][data-index="'+i+'"]')?.focus();
+        },"kv-remove-song kv-restore-song"),"Vrátit smazání: "+name);
+        continue;
+      }
       // The cover a child chose to open is not offered for overwriting by the work it replaces.
       const opening=keeping && pending.action==="load" && pending.arg===i;
       card.classList.toggle("kv-current-song",model.slot===i);
       const b=button(card,(replace?"Vybrat k přepsání: ":"Otevřít: ")+name,"slot",sleeve(i,item),null,"kv-slot filled");
       b.dataset.index=i;pressed(b,replace?replaceAt===i:model.slot===i);b.disabled=opening;
-      const info=element("span","kv-song-info",b);
-      element("strong","",info).textContent=title?(i+1)+" · "+title:number;
-      element("span","",info).textContent=opening?"Otevře se":replace?"Vybrat":model.slot===i?"Otevřít znovu":"Otevřít";
+      words(b,opening?"Otevře se":replace?"Vybrat":model.slot===i?"Otevřít znovu":"Otevřít");
       if(replace){b.onclick=()=>{replaceAt=i;replaceTarget=item;renderPanel();modal.querySelector('[data-k="confirmReplace"]')?.focus();};}
       else{
         hold(b,2000,()=>{if(call("load",i))closePanel();},()=>{closePanel();call("import",i);}); // held: the console's question
@@ -705,11 +718,17 @@
     status.setAttribute("role","status");
     updateShelfStatus(status);
   }
-  // The open song as a file. A small one (kids.js) leaves the WAV one tap away for a parent who wants the full quality.
-  const savedAs=file=>"Staženo: "+file;
+  // The open song as a file: what was saved, how large it is and, where the device passes files on, a key that sends it.
+  const large=n=>n<95000?Math.max(1,Math.round(n/1000))+" kB":(n/1e6).toFixed(1).replace(".",",")+" MB";
+  const savedAs=got=>"Staženo: "+got.file+" · "+large(got.size);
   async function saveSong(whole){
+    shelfNote=null;
     const got=await call("download",whole);
-    if(got && pageKind==="shelf")note(savedAs(got.file),null,got.small);
+    if(got && pageKind==="shelf")note(savedAs(got),null,App.canShareFile?.(got.blob,got.file)?got:null);
+  }
+  async function sendFile(got){
+    const how=await App.shareFile(got.blob,got.file,got.title);
+    if(how==="failed" && pageKind==="shelf")note("Odtud se soubor poslat nepodařilo. Najdeš ho mezi staženými: "+got.file+".");
   }
   // A name typed in place: Enter or Hotovo keeps it, Escape or Zrušit leaves the old one.
   function renameRow(inner){
@@ -725,9 +744,9 @@
     field.focus();
   }
   function updateShelfStatus(status){
-    let next="",link=null,small=false;
+    let next="",link=null,send=null;
     // A note is cleared by every message after it, so while there is one it is the latest thing said.
-    if(shelfNote?.page===pageKind)({text:next,link,small}=shelfNote);
+    if(shelfNote?.page===pageKind)({text:next,link,send}=shelfNote);
     else if(model.feedback==="error")next="Písničky se nepodařilo změnit.";
     // Where the browser keeps nothing, the song can still leave as a file or a link; where it is full, an old song can go.
     else if(model.feedback==="storageBlocked" || model.feedback==="storageFull")next=(model.feedback==="storageFull"?"V prohlížeči je plno. ":"Prohlížeč nedovolí písničky uložit. ")+
@@ -739,15 +758,13 @@
     else if(model.downloaded)next=savedAs(model.downloaded);
     else if(pageKind==="replace" && pending)next=(pending.action==="restore"?"Ze zálohy: "+(songTitle(pending.arg)||"Písnička")+". ":"")+"Na poličce není volné místo. Vyber písničku, kterou nahradí, nebo podrž Zahodit.";
     else if(model.lastRemoval>=0)next="Písnička "+(model.lastRemoval+1)+" je smazaná.";
-    // While the WAV is made, its key and the row it stands in stay: a second tap meets no cover that slid under it.
-    if(small && model.downloading)next="Připravuji zvuk…";
-    const shown=next+"\n"+(link||"")+(small?"\nWAV":"");
+    const shown=next+"\n"+(link||"")+(send?"\nsend":"");
     if(status.dataset.shown!==shown){
       const held=status.contains(document.activeElement);
       status.dataset.shown=shown;status.replaceChildren();
       if(next)element("span","",status).textContent=next;
       if(link){const field=element("input","kv-share-link",status);field.readOnly=true;field.value=link;label(field,"Odkaz na písničku");field.select();}
-      if(small)label(songAction(status,"WAV v plné kvalitě","downloadWav","download",()=>void saveSong(true),"kv-download-song"),"Stáhnout WAV v plné kvalitě");
+      if(send)label(songAction(status,"Poslat","sendFile","send",()=>void sendFile(send),"kv-share-song"),"Poslat soubor "+send.file);
       if(held)modal.querySelector('[data-k="back"]')?.focus({preventScroll:true});
     }
     for(const down of modal.querySelectorAll('[data-k^="download"]'))down.disabled=!!model.downloading;
@@ -762,17 +779,79 @@
     songAction(actions,"Obnovit ze zálohy","restoreBackup","undo",()=>App.pickFile(".json,application/json",files=>{
       say("Čtu zálohu…");Promise.resolve(call("restoreBackup",files[0])).then(text=>{if(text)said(text);});
     },false),"kv-restore-song");
-    // On the web, the way to the author's other sites and games: here, behind the parents' hold, never where a child taps.
+    // On the web, the band as an app for Android and the way to the author's other sites and games: here, behind the
+    // parents' hold, never where a child taps.
     if(!App.version){
-      const more=element("p","kv-backup-note kv-author",inner),link=element("a","",more);
-      more.prepend("Od stejného autora: ");link.href="https://garon.cz/";link.textContent="další weby a hry na garon.cz";
+      const more=element("p","kv-backup-note kv-author",inner);
+      const way=(before,text,href)=>{const line=element("span","",more),link=element("a","",line);line.prepend(before);link.href=href;link.textContent=text;return link;};
+      way("Aplikace pro Android: ","stáhnout MusicLab.apk",App.apk).dataset.k="apk";
+      way("Od stejného autora: ","další weby a hry na garon.cz","https://garon.cz/");
       return;
     }
-    // The Android app cannot see that a newer one is out: it says its own number here, on the parents' page, beside the
-    // way to the newest one.
-    const row=element("div","kv-version",inner);
-    element("p","kv-backup-note",row).textContent="Tahle aplikace má verzi "+App.version+". Novou nainstaluj přes ni, písničky zůstanou.";
-    button(row,"Otevřít v prohlížeči stránku s nejnovější verzí","newest","<span>Nejnovější verze</span>",()=>App.getNewest());
+    // The Android app says its version here and looks for a newer one as the page opens (App.Updates, native.js).
+    const row=element("div","kv-version",inner);row.setAttribute("role","status");
+    if(App.Updates && App.Updates.at.state!=="loading")App.Updates.check(true);
+    drawVersion(row);
+  }
+  /* A newer version of the Android app. Its offer comes by itself to a band at rest, just opened or come back to, once a
+     day at most: a card over the foot of the board, gone with the first tap beside it. The parents' page always says how
+     things stand. Both have the one key that fetches it; Android asks before it installs anything. */
+  let news=null,newsOn=false,handled=true;
+  function versionSays(card){
+    const at=App.Updates?.at||{state:""},mine="Tahle aplikace má verzi "+App.version+".",online=at.why==="offline"?"Zkontroluj připojení k internetu.":"Zkus to znovu.";
+    const get=["Aktualizovat","updateGet",()=>App.Updates.get()],again=["Zkusit znovu","updateGet",()=>App.Updates.get()];
+    switch(at.state){
+      case "found":return {text:card?"Je tu nová verze "+at.version:"Je tu nová verze "+at.version+", tahle je "+App.version+".",more:card?(at.size?large(at.size)+" · písničky":"Písničky")+" zůstanou":"Písničky zůstanou.",act:get};
+      case "loading":return at.done>=1?{text:"Otevírám instalaci",more:at.allowed?"Android se ještě zeptá.":"Napoprvé zvol Nastavení a povol to."}:{text:"Stahuji verzi "+at.version,done:at.done,act:card?null:["Zrušit","updateStop",()=>App.Updates.stop()]};
+      case "failed":return at.version?{text:"Verze "+at.version+" se nestáhla"+(card?"":"."),more:online,act:again,page:!card&&at.why!=="offline"}:{text:mine,more:"Jestli je novější, se nepodařilo zjistit. "+online,act:["Zkusit znovu","updateCheck",()=>App.Updates.check(true)]};
+      case "current":return {text:mine,more:"Novější není."};
+      case "checking":return {text:mine,more:"Hledám novější…"};
+      default:return {text:mine};
+    }
+  }
+  function drawVersion(box,card){
+    const says=versionSays(card),loading=says.done!=null,shown=JSON.stringify({...says,done:loading,act:says.act?.[0]});
+    if(box.dataset.shown!==shown){
+      const held=box.contains(document.activeElement);
+      box.dataset.shown=shown;box.replaceChildren();
+      if(card)element("span","kv-news-sign",box).innerHTML=icon("download");
+      const words=element("p","kv-version-words",box);
+      element("strong","",words).textContent=says.text;
+      if(loading)element("span","kv-version-bar",words);
+      const more=element("span","kv-version-more",words);if(says.more)more.textContent=says.more;
+      if(says.act)button(box,says.act[0],says.act[1],"<span>"+says.act[0]+"</span>",says.act[2],"kv-version-act");
+      if(says.page)button(box,"Otevřít v prohlížeči stránku s nejnovější verzí","newest","<span>V prohlížeči</span>",()=>App.getNewest());
+      if(card)button(box,loading?"Zrušit stahování":"Teď ne","newsClose",icon("close"),()=>{if(App.Updates.at.state==="loading")App.Updates.stop();closeNews();},"kv-news-close");
+      if(held)(box.querySelector("button")||(card?play:modal.querySelector('[data-k="back"]')))?.focus({preventScroll:true});
+    }
+    if(loading){
+      const percent=Math.round(says.done*100);
+      box.querySelector(".kv-version-bar").style.setProperty("--done",percent+"%");box.querySelector(".kv-version-more").textContent=percent+" %";
+    }
+  }
+  function closeNews(){
+    if(!newsOn)return;
+    const held=news.contains(document.activeElement);
+    newsOn=false;news.hidden=true;news.replaceChildren();delete news.dataset.shown;
+    if(held)play.focus({preventScroll:true});
+  }
+  function offerNews(){
+    if(newsOn || handled || !App.Updates?.due || !model || model.playing || model.armed || pageKind || drawerOpen || stageOn || scopesOn || document.hidden)return;
+    newsOn=true;news.hidden=false;App.Updates.offered();drawVersion(news,true);
+  }
+  // The app told something new of its version (native.js).
+  function updated(){
+    if(!host || !model)return;
+    if(newsOn){if(["found","loading","failed"].includes(App.Updates.at.state))drawVersion(news,true);else closeNews();}
+    const row=pageKind==="backup" && modal.querySelector(".kv-version");if(row)drawVersion(row);
+    offerNews();
+  }
+  // The band has just come onto the screen, nobody has touched it yet.
+  function arrived(){handled=false;}
+  function touchedNews(e){
+    if(e.key==="Tab")return; // on its way to the card, maybe
+    handled=true;
+    if(newsOn && App.Updates.at.state!=="loading" && !(e.target instanceof Node && news.contains(e.target)))closeNews();
   }
   // What a finished shelf action says, on the shelf where its songs now stand.
   function said(text){
@@ -1102,6 +1181,7 @@
     for(const b of [armButton,mainButtons.random,mainButtons.eraseRow,mainButtons.erase,mainButtons.erasePiece,mainButtons.eraseSourceInBand])b.addEventListener("click",()=>{if(drawerOpen==="more")closeDrawer();});
     modal=element("section","kv-sheet",host);modal.hidden=true;modal.setAttribute("role","region");
     toast=element("div","kv-flash",host);
+    news=element("section","kv-news",host);news.hidden=true;news.setAttribute("role","status");label(news,"Nová verze aplikace");arrived();
     turn=element("div","kv-turn",host.parentElement||host);turn.setAttribute("role","status");
     turn.innerHTML='<span class="kv-turn-picture" aria-hidden="true">'+svg('<g class="kv-turn-tablet"><rect x="30" y="20" width="44" height="70" rx="7" fill="#fff6df"/>'+
       '<rect x="36" y="28" width="32" height="54" rx="3" fill="#cfe9dc" stroke-width="2"/><circle cx="44" cy="40" r="4" fill="#ef9980" stroke="none"/>'+
@@ -1113,6 +1193,7 @@
     turnQuery=matchMedia(TURN);turnQuery.addEventListener("change",turned);turned();toast.setAttribute("role","status");
     phoneQuery=matchMedia(PHONE);phoneQuery.addEventListener("change",face);face();
     host.addEventListener("keydown",keys);host.addEventListener("pointerdown",dismissTools,true);window.addEventListener("blur",stops);window.addEventListener("keydown",historyKey);
+    host.addEventListener("pointerdown",touchedNews,true);host.addEventListener("keydown",touchedNews,true);
     return host;
   }
   function historyKey(e){
@@ -1289,6 +1370,7 @@
       }
     }
     renderStage(state);renderPanel();frame(lastFrame);
+    offerNews(); // what was heard of a newer version before the band was here
   }
   function frame(f={}){
     if(!host||!model)return;lastFrame=f;
@@ -1340,12 +1422,12 @@
     if(!host)return;
     turnQuery?.removeEventListener("change",turned);turnQuery=null;turned();turn?.remove();turn=null;
     phoneQuery?.removeEventListener("change",face);phoneQuery=null;phoneOn=false;moves=[];drawers={};drawerOpen="";homes.clear();host.classList.remove("kv-phone");stops();clearSuggestion();clearTimeout(toastTimer);cancelAnimationFrame(stripFrame);stripFrame=0;
-    host.removeEventListener("keydown",keys);host.removeEventListener("pointerdown",dismissTools,true);window.removeEventListener("blur",stops);window.removeEventListener("keydown",historyKey);host.replaceChildren();host.classList.remove("kids-surface");
+    host.removeEventListener("keydown",keys);host.removeEventListener("pointerdown",dismissTools,true);host.removeEventListener("pointerdown",touchedNews,true);host.removeEventListener("keydown",touchedNews,true);news=null;newsOn=false;window.removeEventListener("blur",stops);window.removeEventListener("keydown",historyKey);host.replaceChildren();host.classList.remove("kids-surface");
     host=null;send=null;model=null;pageKind="";lastFocus=null;lastStep=-1;lastPlayPattern=-1;lastFeedback=null;lastFrame={};
     if(stageFloor)stageSize.unobserve(stageFloor);
     stripSize.disconnect();sizes.disconnect();stripFocus=-1;chainPage=0;
     stage=stageFloor=stageRiser=scopes=bandMeter=null;stageOn=scopesOn=false;stageMembers=new Map();stageKeys=[];stageList=[];lastBeat="";lastResting="";
     cells=[];partButtons=[];followers=[];amplitudes=[];patternButtons=[];lights=[];chainSlots=[];pads=[];mainButtons={};
   }
-  App.KidsView={studio,mount,render,frame,flash,nudge,hold,unmount,back,keep,songTitle,said,historyPair,icon,movePiece,insertPiece,removePiece,character,rowArt,rowName,partName:i=>parts[i],partColour:i=>colour[i],partLabel,rowLabel,costumeName};
+  App.KidsView={studio,mount,render,frame,flash,nudge,hold,unmount,back,updated,arrived,keep,songTitle,said,historyPair,icon,movePiece,insertPiece,removePiece,character,rowArt,rowName,partName:i=>parts[i],partColour:i=>colour[i],partLabel,rowLabel,costumeName};
 })();

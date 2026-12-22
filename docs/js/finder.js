@@ -177,13 +177,15 @@
 
     add("Signal bench","Signal / Bench","measurement frequency response harmonics distortion delay transfer sweep měření",()=>App.SignalBench.open());
 
-    for(const [label,cmd,aliases,key] of [["Projects","projects","new project list shelf switch several keep rename duplicate delete projekty nový seznam přepnout přejmenovat kopie smazat"],["Open file","open","load project JSON otevřít projekt soubor","CTRL/CMD O"],["Save file","save","download portable project JSON uložit projekt soubor","CTRL/CMD S"],["Import MIDI","import-midi","MIDI file import načíst"],["Export MIDI","mid","download SMF export not"],["Export audio","wav","render WAV bounce export zvuk"],["Export loop","loop","exact length seamless WAV loop sample smyčka přesná délka"],["Export stems","stems","tracks WAV ZIP export stopy"],["Reset project","new","new clear project reset smazat celý projekt nový"],["Restore last reset","restore","backup recovery obnovit záloha"]]){
-      if(cmd!=="restore" || App.hasRecovery())add(label,"File",aliases,()=>App.file(cmd),key);
+    for(const [label,cmd,aliases,key] of [["Projects","projects","new project list shelf switch several keep rename duplicate delete projekty nový seznam přepnout přejmenovat kopie smazat"],["Open file","open","load project JSON otevřít projekt soubor","CTRL/CMD O"],["Save file","save","download portable project JSON uložit projekt soubor","CTRL/CMD S"],["Import MIDI","import-midi","MIDI file import načíst"],["Export MIDI","mid","download SMF export not"],["Export audio","wav","render WAV bounce export zvuk"],["Export M4A","m4a","small AAC MP4 MP3 send share phone export zvuk malý poslat"],["Export loop","loop","exact length seamless WAV loop sample smyčka přesná délka"],["Export stems","stems","tracks WAV ZIP export stopy"],["Reset project","new","new clear project reset smazat celý projekt nový"],["Restore last reset","restore","backup recovery obnovit záloha"]]){
+      if(cmd==="m4a")more(label,"File",aliases,()=>App.m4a.able?App.file(cmd):UI.msg("THIS BROWSER WRITES NO M4A · EXPORT AUDIO SAVES A WAV"),".M4A");
+      else if(cmd!=="restore" || App.hasRecovery())add(label,"File",aliases,()=>App.file(cmd),key);
     }
     add("Material library","File","library save phrase audition break knihovna",()=>App.Library.open());
     // The app's version is the last line of FILE. The map of a phone scrolls and shows it too; the desk's has no line left
     // for it beside a reset to restore, so it comes there when it is asked for.
-    if(App.version)(App.Pocket?.on()?add:more)("Newest version","File","update download apk version nová verze aktualizace stáhnout",()=>App.getNewest(),App.version);
+    if(App.version){const {label,run}=App.Top.version();(App.Pocket?.on()?add:more)(label,"File","newest new version update download apk nová verze aktualizace stáhnout",run,App.version);}
+    else more("Android app","File","apk install phone tablet mobile download mobil telefon aplikace instalace stáhnout",()=>App.getApp(),".APK");
     add("Project tuning","File","scala scl microtonal ratios cents temperament ladění",()=>App.InstrumentLab.tuning());
 
     for(const [id,name] of [["mx","Clip matrix"],["ed","Note editor"],["dv","Device"],["sg","Signal analysis"],["fx","Master"]])

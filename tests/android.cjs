@@ -1,7 +1,9 @@
 /* MusicLab for Android (android/) lends the page window.MusicLabAndroid before it loads; docs/js/native.js is the
-   page's side of it. Here a stand-in takes the app's place: files leave in pieces, a share and a song link carry the
-   public address, the back gesture asks the face on screen, the music stops and the screen sleeps when the app leaves,
-   the version shows beside the way to the newest one, and the app hears the face and when it is ready. In a browser without the bridge, native.js changes nothing. */
+   page's side of it. Here a stand-in takes the app's place: files leave in pieces, to Downloads or to another app, a
+   share and a song link carry the public address, the back gesture asks the face on screen, the music stops and the
+   screen sleeps when the app leaves, a newer version is offered, fetched and stopped in both faces, and the app hears
+   the face and when it is ready. In a browser without the bridge, native.js changes nothing. What the app itself does
+   with a newer version (Updates.kt) the test says for it, step by step. */
 "use strict";
 const assert = require("node:assert/strict");
 const held = require("./held.cjs");
@@ -16,14 +18,18 @@ function standIn() {
     saveChunk(token, piece) { if (!files[token]) return false; files[token].pieces.push(piece); return true; },
     saveEnd(token) { if (!files[token]) return false; files[token].done = true; calls.push(["saveEnd", files[token].name]); return true; },
     saveAbort(token) { calls.push(["saveAbort", token]); },
+    saveShare(token, title) { if (!files[token]) return false; files[token].done = true; calls.push(["saveShare", files[token].name, title]); return shares; },
     share(title, text) { calls.push(["share", title, text]); return shares; },
     setMode(mode) { calls.push(["setMode", mode]); },
     keepAwake(on) { calls.push(["keepAwake", on]); },
     ready() { calls.push(["ready"]); },
     corner() { return 12; },
     version() { return "1.65"; },
+    updateCheck(now) { calls.push(["updateCheck", now]); },
+    updateGet() { calls.push(["updateGet"]); },
+    updateStop() { calls.push(["updateStop"]); },
   };
-  window.androidStandIn = { calls, files, refuseShares() { shares = false; } };
+  window.androidStandIn = { calls, files, refuseShares(no = true) { shares = !no; } };
 }
 
 module.exports = async function android(reference) {
@@ -89,16 +95,43 @@ module.exports = async function android(reference) {
     assert.equal(await page.evaluate(own => { window.androidStandIn.refuseShares(); App.share = async d => "copied " + d.url; return App.share({ url: own }); }, own),
       "copied https://garon92.github.io/MusicLab/#sBabc");
 
-    // The app cannot see that a newer version is out: FILE says which one this is and leads to the page of the newest.
+    /* A newer version. The app looks for one as the page opens; the last row of FILE says which version this is and does
+       what comes next, the lamp on FILE is lit while a newer one waits, and the status line says every step. */
     const opened = [];
     await page.route("https://github.com/**", route => { opened.push(route.request().url()); return route.fulfill({ status: 204 }); }); // 204: the page stays, as in the app
-    const NEWEST = "https://github.com/Garon92/MusicLab/releases/latest";
-    await page.locator("#top .bt").filter({ hasText: /^FILE$/ }).click();
-    const newest = page.getByRole("menuitem", { name: /^Newest version/i });
-    assert.match(await newest.innerText(), /THIS IS 1\.65/i);
-    await newest.click();
+    const NEWEST = "https://github.com/Garon92/MusicLab/releases/latest", OUT = { version: "1.70", size: 2447077 };
+    const app = step => page.evaluate(step => MusicLabUpdate(step), step), forget = () => page.evaluate(() => localStorage.removeItem("musiclab.update.v1"));
+    const file = page.locator("#top .bt").filter({ hasText: /^FILE$/ }), lamp = () => file.evaluate(b => [b.classList.contains("has"), b.dataset.note]);
+    const says = async step => { await page.evaluate(() => { document.querySelector("#st .st-m").textContent = ""; }); await app(step); return status.textContent(); };
+    const last = async pick => { // FILE's own last rows, below the line; the picked one pressed
+      await file.click();
+      const rows = await page.locator(".mn").evaluate(m => [...m.children].slice([...m.children].findLastIndex(e => e.getAttribute("role") !== "menuitem") + 1).map(e => [...e.children].map(c => c.textContent).filter(Boolean).join(" · ")));
+      if (pick) await page.getByRole("menuitem", { name: pick }).click(); else await page.keyboard.press("Escape");
+      return rows;
+    };
+    assert.deepEqual(await calls("updateCheck"), [["updateCheck", false]], "the app looks by itself as the page opens");
+    assert.deepEqual([await last(/^Check for update/), await calls("updateCheck"), await lamp()], [["Check for update · THIS IS 1.65"], [["updateCheck", false], ["updateCheck", true]], [false, ""]]);
+    assert.equal(await says({ state: "checking" }), "LOOKING FOR A NEWER MUSICLAB");
+    assert.equal(await says({ state: "current" }), "MUSICLAB 1.65 IS THE NEWEST");
+    assert.equal(await says({ state: "failed", why: "offline" }), "NO ANSWER ABOUT A NEWER MUSICLAB · CHECK THE CONNECTION");
+    assert.deepEqual(await last(), ["Check for update · THIS IS 1.65"], "nothing to install, so nothing is offered");
+    assert.equal(await says({ state: "found", ...OUT }), "MUSICLAB 1.70 IS OUT · FILE › UPDATE TO 1.70 INSTALLS IT · PROJECTS STAY");
+    assert.equal(await says({ state: "found", ...OUT }), "", "it says so once a day, not at every return");
+    assert.deepEqual([await lamp(), await last(/^Update to 1\.70/), await calls("updateGet")], [[true, "MUSICLAB 1.70 IS OUT · THE LAST LINE INSTALLS IT"], ["Update to 1.70 · THIS IS 1.65"], [["updateGet"]]]);
+    assert.equal(await says({ state: "loading", ...OUT, done: .42 }), "FETCHING MUSICLAB 1.70 · 42 %");
+    assert.deepEqual([await last(/^Stop the update/), await calls("updateStop")], [["Stop the update · 42 %"], [["updateStop"]]]);
+    assert.equal(await says({ state: "found", ...OUT }), "MUSICLAB 1.70 WAITS IN FILE");
+    assert.equal(await says({ state: "loading", ...OUT, done: 1, allowed: false }), "MUSICLAB 1.70 IS HERE · THE FIRST TIME, CHOOSE SETTINGS AND ALLOW IT");
+    assert.equal(await says({ state: "loading", ...OUT, done: 1 }), "MUSICLAB 1.70 IS HERE · ANDROID ASKS BEFORE IT INSTALLS");
+    assert.equal(await says({ state: "failed", ...OUT, why: "offline" }), "MUSICLAB 1.70 WAS NOT FETCHED · CHECK THE CONNECTION");
+    assert.deepEqual(await last(), ["Update to 1.70 · THIS IS 1.65"], "without a connection the release's page would not open either");
+    assert.equal(await says({ state: "failed", ...OUT, why: "failed" }), "MUSICLAB 1.70 WAS NOT FETCHED · TRY AGAIN IN FILE");
+    assert.deepEqual(await last(/^Newest version online/), ["Update to 1.70 · THIS IS 1.65", "Newest version online"], "a download that fails with a connection has a way round it");
     for (let i = 0; i < 40 && !opened.length; i++) await page.waitForTimeout(50);
     assert.deepEqual(opened.splice(0), [NEWEST]);
+    // FIND has the same row, under its own words.
+    await page.keyboard.press("Control+k"); await page.getByRole("combobox", { name: "Search commands" }).fill("nová verze");
+    assert.match(await page.locator("dialog[open]").innerText(), /Update to 1\.70/i); await page.keyboard.press("Escape");
 
     // The band: the app hears the face, and a song link it shares points at the site.
     await page.keyboard.press("Escape");
@@ -112,16 +145,56 @@ module.exports = async function android(reference) {
     const link = await page.evaluate(async () => { navigator.clipboard.writeText = async () => {}; return (await App.Kids.dispatch("share")).link; });
     assert.match(link, /^https:\/\/garon92\.github\.io\/MusicLab\/#sB[\w-]+$/);
 
-    // The band's version stands on the parents' page, behind the hold of Záloha.
-    await page.locator('#kids-root [data-k="shelf"]').filter({ visible: true }).click();
-    const lock = await page.locator('#kids-root [data-k="backup"]').filter({ visible: true }).boundingBox();
-    await page.mouse.move(lock.x + lock.width / 2, lock.y + lock.height / 2); await page.mouse.down(); await held(page); await page.mouse.up();
-    assert.match(await page.locator("#kids-root .kv-version").innerText(), /verzi 1\.65\./);
-    assert.equal(await page.locator("#kids-root .kv-author").count(), 0, "the way to the author's other sites is the web's");
-    await page.locator('#kids-root [data-k="newest"]').click();
+    /* A newer version in the band: a card over the foot of a board at rest, once a day at most, gone with the first touch
+       beside it. The console has offered this one today, so the band says nothing of it yet. */
+    const key = k => page.locator('#kids-root [data-k="' + k + '"]').filter({ visible: true }), words = async at => (await at.innerText()).replace(/\s+/g, " ").trim();
+    const card = page.locator("#kids-root .kv-news"), back = () => page.evaluate(() => MusicLabBack()), again = async () => { await forget(); await page.evaluate(() => MusicLabResume()); };
+    while (await back());
+    await page.evaluate(() => MusicLabResume()); await app({ state: "found", ...OUT }); assert.equal(await card.isVisible(), false, "one offer a day in the whole app");
+    await again(); await app({ state: "found", ...OUT });
+    assert.equal(await words(card), "Je tu nová verze 1.70 2,4 MB · písničky zůstanou Aktualizovat"); assert.equal(await words(key("newsClose")), "");
+    await page.locator("#kids-root .kv-board-title").click(); assert.equal(await card.isVisible(), false, "a touch beside it puts it away");
+    await app({ state: "found", ...OUT }); assert.equal(await card.isVisible(), false, "and it does not come back");
+    // A band that somebody is already playing with, or that plays, is left alone.
+    await again(); await page.locator("#kids-root .kv-board-title").click(); await app({ state: "found", ...OUT }); assert.equal(await card.isVisible(), false, "no card under a playing hand");
+    await page.evaluate(() => { App.Kids.dispatch("play"); MusicLabResume(); }); await page.waitForFunction(() => App.Seq.playing); await app({ state: "found", ...OUT }); assert.equal(await card.isVisible(), false, "nor over a playing band");
+    await page.evaluate(() => App.Kids.dispatch("play")); await page.waitForFunction(() => !App.Seq.playing);
+    // Fetched from the card: the way there, a stop, a failure that can be tried again, and Android's installer.
+    await again(); await app({ state: "found", ...OUT }); const got = (await calls("updateGet")).length; await key("updateGet").click();
+    assert.equal((await calls("updateGet")).length, got + 1); await app({ state: "loading", ...OUT, done: .3 });
+    assert.equal(await words(card), "Stahuji verzi 1.70 30 %"); await page.locator("#kids-root .kv-board-title").click(); assert.equal(await card.isVisible(), true, "a download stays in sight");
+    await app({ state: "failed", ...OUT, why: "offline" }); assert.equal(await words(card), "Verze 1.70 se nestáhla Zkontroluj připojení k internetu. Zkusit znovu");
+    await app({ state: "loading", ...OUT, done: 1, allowed: false }); assert.equal(await words(card), "Otevírám instalaci Napoprvé zvol Nastavení a povol to.");
+    await app({ state: "loading", ...OUT, done: 1 }); assert.equal(await words(card), "Otevírám instalaci Android se ještě zeptá.");
+    await app({ state: "loading", ...OUT, done: .6 }); const stops = (await calls("updateStop")).length; await key("newsClose").click();
+    assert.deepEqual([(await calls("updateStop")).length, await card.isVisible()], [stops + 1, false], "the cross stops the download and puts the card away");
+    await again(); await app({ state: "found", ...OUT }); assert.deepEqual([await back(), await card.isVisible(), await back()], [true, false, false], "Android's back closes the card first");
+
+    // The parents' page, behind the hold of Záloha, looks at once and always says how things stand.
+    const shelf = async () => { await key("shelf").click(); const lock = await key("backup").boundingBox(); await page.mouse.move(lock.x + lock.width / 2, lock.y + lock.height / 2); await page.mouse.down(); await held(page); await page.mouse.up(); };
+    await app({ state: "" }); const looks = (await calls("updateCheck")).length; await shelf();
+    const row = page.locator("#kids-root .kv-version");
+    assert.deepEqual([(await calls("updateCheck")).slice(looks), await words(row)], [[["updateCheck", true]], "Tahle aplikace má verzi 1.65."]);
+    await app({ state: "checking" }); assert.equal(await words(row), "Tahle aplikace má verzi 1.65. Hledám novější…");
+    await app({ state: "current" }); assert.equal(await words(row), "Tahle aplikace má verzi 1.65. Novější není.");
+    await app({ state: "failed", why: "offline" }); assert.equal(await words(row), "Tahle aplikace má verzi 1.65. Jestli je novější, se nepodařilo zjistit. Zkontroluj připojení k internetu. Zkusit znovu");
+    await app({ state: "found", ...OUT }); assert.equal(await words(row), "Je tu nová verze 1.70, tahle je 1.65. Písničky zůstanou. Aktualizovat");
+    await app({ state: "loading", ...OUT, done: .5 }); assert.equal(await words(row), "Stahuji verzi 1.70 50 % Zrušit");
+    await app({ state: "failed", ...OUT, why: "failed" }); assert.equal(await words(row), "Verze 1.70 se nestáhla. Zkus to znovu. Zkusit znovu V prohlížeči");
+    assert.deepEqual([await card.isVisible(), await page.locator("#kids-root .kv-author").count()], [false, 0], "no card over the page, and no way to other sites or to the app one is in");
+    await key("newest").click();
     for (let i = 0; i < 40 && !opened.length; i++) await page.waitForTimeout(50);
     assert.deepEqual(opened, [NEWEST]);
-    while (await page.evaluate(() => App.Kids.back()));
+    while (await back());
+
+    // The song as a file goes to Downloads, and from the shelf's word about it straight to another app, the same bytes.
+    await page.evaluate(() => window.androidStandIn.refuseShares(false)); await key("shelf").click(); await key("download").click(); await key("sendFile").waitFor({ timeout: 60000 });
+    const song = await page.evaluate(() => { const f = Object.values(window.androidStandIn.files).at(-1); return { name: f.name, size: atob(f.pieces.at(-1)).length + (f.pieces.length - 1) * 393216 }; });
+    assert.match(song.name, /\.(m4a|wav)$/); await key("sendFile").click(); await page.waitForFunction(() => window.androidStandIn.calls.some(c => c[0] === "saveShare"));
+    assert.deepEqual([(await calls("saveShare"))[0].slice(0, 2), await page.evaluate(() => { const [a, b] = Object.values(window.androidStandIn.files).slice(-2); return [a.name === b.name, a.pieces.join() === b.pieces.join()]; })], [["saveShare", song.name], [true, true]]);
+    await page.evaluate(() => window.androidStandIn.refuseShares()); await key("sendFile").click();
+    await page.waitForFunction(name => document.querySelector("#kids-root .kv-song-status").textContent === "Odtud se soubor poslat nepodařilo. Najdeš ho mezi staženými: " + name + ".", song.name);
+    while (await back());
 
     // Back: true only when the face on screen closed something; with nothing open the app steps back.
     assert.deepEqual(await page.evaluate(() => {

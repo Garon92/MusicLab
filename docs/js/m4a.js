@@ -1,7 +1,7 @@
 /* MUSICLAB · m4a — a render as an M4A file, small enough to send in a chat: about 0.7 MB for half a minute, where the WAV
    takes 9. The browser encodes it (WebCodecs, AAC-LC at 192 kbit/s); the container around it is written here.
    App.m4a(buffer, firstSample, title) resolves a Blob, or null where the browser has no AAC encoder (Firefox, desktop
-   Linux) and when anything on the way fails: the caller then saves its WAV. Loading this file only defines App.m4a. */
+   Linux) and when anything on the way fails: the caller then saves its WAV. App.m4a.able says beforehand which it is. */
 (() => {
   "use strict";
   const PACKET = 1024;                    // the frames one AAC packet holds
@@ -158,4 +158,8 @@
     } catch (e) { console.warn("M4A · " + (e?.message || e)); return null; }
   };
   App.m4a.container = container;
+  // Whether this browser makes one at all, known a moment after the page opens: what offers a choice of files asks it.
+  // The render's own rate is asked for when the file is made.
+  App.m4a.able = false;
+  try { AudioEncoder.isConfigSupported(settings(48000)).then((r) => { App.m4a.able = !!r.supported; }, () => {}); } catch { /* no AudioEncoder: no M4A */ }
 })();
