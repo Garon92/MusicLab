@@ -2062,9 +2062,10 @@ module.exports = async function regressions(page) {
       const { start, stop } = AudioBufferSourceNode.prototype;
       AudioBufferSourceNode.prototype.start = function (when, offset) { if (this.buffer === tape) window.tape7.push({ start: when, offset, at: this.context.currentTime }); return start.apply(this, arguments); };
       AudioBufferSourceNode.prototype.stop = function () { if (this.buffer === tape) window.tape7.push({ stop: true, at: this.context.currentTime }); return stop.apply(this, arguments); };
-      App.Seq.play();
-      // PLAY ticks once itself: a first tick of the worker that comes late after it holds the reach out as any late tick does.
-      window.ticks7 = [E.ctx.currentTime]; window.clock7.worker.addEventListener("message", () => window.ticks7.push(E.ctx.currentTime), true); // read before the scheduler works, as the scheduler reads it
+      // PLAY ticks once itself, as it begins, and a slow machine may take a while over it: a first tick of the worker that
+      // comes late after that holds the reach out as any late tick does.
+      window.ticks7 = [E.ctx.currentTime]; App.Seq.play();
+      window.clock7.worker.addEventListener("message", () => window.ticks7.push(E.ctx.currentTime), true); // read before the scheduler works, as the scheduler reads it
     });
     // From the last stroke heard before: the waits between strokes that are not a stroke apart (120 BPM: a sixteenth
     // of .125 s struck twice), the strokes that began later than asked (scheduled too late, or all at once), how far
