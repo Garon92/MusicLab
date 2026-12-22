@@ -2180,8 +2180,11 @@ module.exports = async function regressions(page) {
     // finds the music run out, which then goes on from where it stopped, from then, and stays whole. The recording
     // that played on through the pause starts again with the music, from the step the music goes on with. (A page held
     // back in the last two seconds still reaches further, which shortens the pause: that is no trial, and it goes again.)
+    // Each go plays from the beginning: the recording is as long as the loop, and a slow machine comes to its end, where
+    // it stops by itself and begins again with the music.
     let slowed7 = 0, d7 = null;
     for (let go = 1; ; go++) {
+      await slow7.evaluate(() => App.Seq.play());
       for (let i = 0; i < 20; i++) { await hear7(250); if (await gap7(from7 - 2) <= 0.15) break; }
       slowed7 = await slow7.evaluate(() => { window.clock7.set(1000); return App.E.ctx.currentTime; });
       d7 = await hear7(3500);
