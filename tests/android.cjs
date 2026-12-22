@@ -117,6 +117,7 @@ module.exports = async function android(reference) {
     const lock = await page.locator('#kids-root [data-k="backup"]').filter({ visible: true }).boundingBox();
     await page.mouse.move(lock.x + lock.width / 2, lock.y + lock.height / 2); await page.mouse.down(); await held(page); await page.mouse.up();
     assert.match(await page.locator("#kids-root .kv-version").innerText(), /verzi 1\.65\./);
+    assert.equal(await page.locator("#kids-root .kv-author").count(), 0, "the way to the author's other sites is the web's");
     await page.locator('#kids-root [data-k="newest"]').click();
     for (let i = 0; i < 40 && !opened.length; i++) await page.waitForTimeout(50);
     assert.deepEqual(opened, [NEWEST]);

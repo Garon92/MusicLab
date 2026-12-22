@@ -739,6 +739,8 @@ html.face-kids.unloaded body:has(>#kids-root[hidden])::before,html.unloaded #kid
 .kv-musician.missing::after{content:"!";position:absolute;right:5px;top:5px;width:22px;height:22px;border-radius:50%;background:#d9553d;color:#fff6df;
   font:800 15px/22px "Nunito",system-ui,sans-serif;text-align:center;box-shadow:0 0 0 2px #fff6df;pointer-events:none}
 .kv-backup-note{margin:0;text-align:center;font:600 clamp(15px,2.2vh,20px)/1.3 "Nunito",system-ui,sans-serif;color:#41564c}
+.kv-author{margin:auto 0 8px;font-size:clamp(13px,1.9vh,17px)}
+.kv-author a{display:inline-block;padding:8px 4px;color:inherit;text-underline-offset:.2em}
 .kv-version{display:flex;align-items:center;justify-content:center;gap:calc(2*var(--kv-gap));margin:auto 0 8px}
 .kv-version>.kv-backup-note{font-size:clamp(13px,1.9vh,17px);text-align:left}
 .kv-version>.kv-button{width:auto;height:48px;padding:0 16px;background:#e3e0d6;font:750 clamp(14px,1.9vh,17px)/1 "Nunito",system-ui,sans-serif}

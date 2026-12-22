@@ -590,6 +590,8 @@ async function checkWords(browser,href) {
     assert.equal(await status(),"Odkaz je zkopírovaný. Kdo ho otevře, uslyší tuhle písničku (bez nahraného hlasu).");
     await hold(key("backup"),2300);await page.locator("#kids-root .kv-sheet-backup:not([hidden])").waitFor();
     assert.equal(await picture("saveBackup"),filePicture,"a backup leaves as a file");
+    assert.deepEqual(await page.locator("#kids-root a[href^='https:']").evaluateAll(links=>links.map(a=>[a.href,a.checkVisibility(),a.closest(".kv-sheet-backup")!==null])),
+      [["https://garon.cz/",true,true]],"the way to the author's other sites is on the parents' page and nowhere else");
     await page.evaluate(()=>{while(document.querySelector("#kids-root .kv-sheet:not([hidden])") && App.Kids.back());}); // back to the desk
 
     // A backup's song that finds the shelf full is shown as its cover will look. Zrušit is a cross, apart from Zpátky's
