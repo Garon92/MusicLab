@@ -206,9 +206,10 @@
     return days === 0 ? "TODAY " + clock : days === 1 ? "YESTERDAY " + clock : date + (d.getFullYear() === now.getFullYear() ? clock : d.getFullYear());
   }
   const size = (n) => (n < 1e6 ? Math.ceil(n / 1e3) + " KB" : n < 1e9 ? (n / 1e6).toFixed(n < 1e7 ? 1 : 0) + " MB" : (n / 1e9).toFixed(1) + " GB");
+  const FULL = () => (App.inApp ? "MUSICLAB" : "THE BROWSER") + "'S STORAGE IS FULL";
   const TROUBLE = {
     blocked: "THIS BROWSER KEEPS NO PROJECTS HERE · PRIVATE WINDOW OR SITE DATA OFF · SAVE A FILE TO KEEP THIS ONE",
-    full: "THE BROWSER'S STORAGE IS FULL · THE OPEN PROJECT IS NOT KEPT HERE · SAVE IT TO A FILE OR DELETE ANOTHER",
+    get full() { return FULL() + " · THE OPEN PROJECT IS NOT KEPT HERE · SAVE IT TO A FILE OR DELETE ANOTHER"; },
   };
   // SONG › SONG 2 › SONG 3: the first number no project here has.
   function unique(name, rows) {
@@ -224,7 +225,7 @@
     node.classList.add("projects-dialog");
     const fresh = btn("New project", "", () => act(create));
     node.append(h("div.dlg-body", null, h("h2", { text: "Projects" }), table, h("div.dlg-buttons", null, status, fresh),
-      h("p.dlg-tip", { text: "THE PROJECTS THIS BROWSER KEEPS · AMBER = THE OPEN ONE · RIGHT-CLICK A ROW = ITS MENU" })));
+      h("p.dlg-tip", { text: "THE PROJECTS " + App.holder + " KEEPS · AMBER = THE OPEN ONE · RIGHT-CLICK A ROW = ITS MENU" })));
 
     const say = (text) => App.Workspace.tell(node, text);
     // One thing at a time; what storage refuses is said and changes nothing.
@@ -232,7 +233,7 @@
       if (busy) return;
       busy = true;
       try { await work(); }
-      catch (e) { say(e instanceof DOMException ? (cause(e) === "full" ? "THE BROWSER'S STORAGE IS FULL · NOTHING CHANGED" : "THE BROWSER REFUSED ITS STORAGE · NOTHING CHANGED") : (e.message || "THIS DID NOT WORK").toUpperCase()); }
+      catch (e) { say(e instanceof DOMException ? (cause(e) === "full" ? FULL() + " · NOTHING CHANGED" : "THE BROWSER REFUSED ITS STORAGE · NOTHING CHANGED") : (e.message || "THIS DID NOT WORK").toUpperCase()); }
       finally { busy = false; }
     }
     // A deletion can be undone until the dialog closes, and until then the recordings of what was deleted must stay: no

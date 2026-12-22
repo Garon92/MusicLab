@@ -168,7 +168,7 @@
       if (P!==App.P || epoch!==generation) return;
     }
     const unread=failed.length?"CANNOT DECODE "+failed.slice(0,2).join(", ")+(failed.length>2?" AND "+(failed.length-2)+" MORE":""):"";
-    if (!imported.length) {notice=unread+" · DAMAGED, OR A FORMAT THIS BROWSER DOES NOT READ";render();return;}
+    if (!imported.length) {notice=unread+" · DAMAGED, OR A FORMAT "+App.holder+" DOES NOT READ";render();return;}
     edit(()=>{const positions=imported.map(id=>{const start=at;at=after(at,sample(id).duration);return start;});
       if(positions.some(start=>start>MAX) || pool().length+imported.length>2048)throw Error("TIMELINE LIMIT REACHED");
       imported.forEach((id,i)=>add(id,ti,positions[i]));});
@@ -248,7 +248,7 @@
     const c=capture={E,mode,src,project:App.P,track:mode==="take"?r.track:track,
       at:mode==="take"?r.at:cursor,regionId:r?.id,group:"",connected:0,awaitingNewInput:src==="mic" && !E.input};
     try {
-      notice=src==="mic"?"OPENING THE MICROPHONE · ALLOW IT IF THE BROWSER ASKS":"ARMING";render();
+      notice=src==="mic"?"OPENING THE MICROPHONE · ALLOW IT IF "+(App.inApp?"ANDROID":"THE BROWSER")+" ASKS":"ARMING";render();
       const node=src==="mic"?await E.openInput():src==="track"?(E.tracks[c.track].instrument || E.tracks[c.track].pan):E.out;
       if(capture!==c)return;
       c.awaitingNewInput=false;
@@ -502,7 +502,7 @@
     if(view==="looper" && src==="mix")src="track";
     const sourceCtl=select("Record source",[["mic","MIC / LINE"],["track","TRACK INSTRUMENT"],...(view==="timeline"?[["mix","MASTER OUTPUT"]]:[])],src,v=>{src=v;render();});
     const delayCtl=src==="mic" ? number("Input delay · ms",inputDelay(),0,500,1,v=>{setInputDelay(v);render();}) : null;
-    if(delayCtl) Object.assign(delayCtl.querySelector("input").dataset,{reset:Math.min(500,reported()),tip:"A MIC RECORDING MOVES THIS MUCH EARLIER · RIGHT-CLICK = WHAT THE BROWSER REPORTS · CLAP ON THE CLICK AND TRIM UNTIL IT SITS"});
+    if(delayCtl) Object.assign(delayCtl.querySelector("input").dataset,{reset:Math.min(500,reported()),tip:"A MIC RECORDING MOVES THIS MUCH EARLIER · RIGHT-CLICK = WHAT THE SYSTEM REPORTS · CLAP ON THE CLICK AND TRIM UNTIL IT SITS"});
     if(delayCtl) App.UI.able(delayCtl.querySelector("input"),idle,BUSY);
     if(view==="timeline"){
       body.append(h("div.ast-toolbar",null,action("Resample…","RENDER A TRACK OR BUS RANGE INTO A REGION OR SAMPLER",openResample,!idle && BUSY),

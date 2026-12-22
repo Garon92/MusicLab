@@ -80,6 +80,10 @@ module.exports = async function android(reference) {
         whole: back.length === bytes.length && back.every((v, i) => v === bytes[i]) };
     });
     assert.deepEqual(sent, { ok: true, mime: "audio/wav", pieces: 3, longest: 524288, done: true, whole: true });
+    // No browser is in sight here, so no message speaks of one: MusicLab keeps the projects.
+    await page.locator("#top .bt").filter({ hasText: /^FILE$/ }).click(); await page.getByRole("menuitem", { name: /^Projects/ }).hover();
+    await page.waitForFunction(() => /EVERY PROJECT MUSICLAB KEEPS/.test(document.querySelector("#st").textContent)); await page.getByRole("menuitem", { name: /^Projects/ }).click();
+    assert.match(await page.locator("dialog[open]").textContent(), /THE PROJECTS MUSICLAB KEEPS/); await page.keyboard.press("Escape"); await page.locator("dialog[open]").waitFor({ state: "detached" });
     // Every save of the console goes the same way, its own link with a download attribute included: File → Save file.
     await page.evaluate(() => { App.P.name = "ANDROID"; return App.file("save"); });
     await page.waitForFunction(() => Object.values(window.androidStandIn.files).some(f => f.name === "ANDROID.musiclab.json" && f.done));

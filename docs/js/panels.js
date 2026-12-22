@@ -172,7 +172,7 @@
       midiB = btn("MIDI…", "MIDI DEVICES · CONTROLLER LEARN · CLOCK", () => App.midi(), "midi");
       const fileB = btn("FILE", "PROJECTS · OPEN, SAVE, IMPORT AND EXPORT · LIBRARY · TUNING · RESET", () =>
         UI.menu(fileB, [
-          { label: "Projects…", value: "projects", tip: "EVERY PROJECT THIS BROWSER KEEPS · OPEN, NEW, RENAME, DUPLICATE, SAVE, DELETE" }, "-",
+          { label: "Projects…", value: "projects", tip: "EVERY PROJECT " + App.holder + " KEEPS · OPEN, NEW, RENAME, DUPLICATE, SAVE, DELETE" }, "-",
           { label: "Open file…", value: "open", key: "CTRL/CMD O", tip: "OPEN A .JSON PROJECT FILE AS A PROJECT OF ITS OWN · ASKS FIRST · UNDO RETURNS TO THIS ONE · CTRL/CMD O" }, { label: "Save file", value: "save", key: "CTRL/CMD S", tip: "SAVE THIS PROJECT AND ITS SAMPLES AS ONE PORTABLE .JSON FILE · CTRL/CMD S" },
           "-",
           { label: "Import MIDI…", value: "import-midi", key: ".MID", tip: "BUILD A PROJECT OF ITS OWN FROM A .MID FILE · ASKS FIRST · UNDO RETURNS TO THIS ONE" }, { label: "Export MIDI", value: "mid", key: ".MID", tip: "SAVE THE NOTES OF WHAT PLAY PLAYS AS A STANDARD MIDI FILE" },

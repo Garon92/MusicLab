@@ -53,7 +53,7 @@
   }
   function writeLibrary(list) {
     try { localStorage.setItem(key,JSON.stringify(list)); return true; }
-    catch { App.UI.msg("PATCH LIBRARY COULD NOT BE SAVED IN THIS BROWSER"); return false; }
+    catch { App.UI.msg("PATCH LIBRARY COULD NOT BE SAVED IN " + App.holder); return false; }
   }
   function open() {
     const P = App.P, ti = P.sel.t, T = P.tracks[ti], kind = T.kind;

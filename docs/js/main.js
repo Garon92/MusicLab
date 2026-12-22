@@ -42,7 +42,7 @@
   // Why the input did not open, said alike wherever it is opened: the permission (the browser's, or in the Android app
   // the device's, as its own notice says), no microphone at all, or one that another program holds.
   App.inputTrouble = (e) => e?.name === "NotAllowedError" || e?.name === "SecurityError"
-    ? "MICROPHONE BLOCKED · ALLOW IT " + (document.documentElement.classList.contains("android") ? "FOR MUSICLAB IN THE DEVICE SETTINGS" : "FOR THIS PAGE IN THE BROWSER")
+    ? "MICROPHONE BLOCKED · ALLOW IT " + (App.inApp ? "FOR MUSICLAB IN THE DEVICE SETTINGS" : "FOR THIS PAGE IN THE BROWSER")
     : e?.name === "NotFoundError" || e?.name === "OverconstrainedError" ? "NO MICROPHONE FOUND · CONNECT ONE AND TRY AGAIN"
     : e?.name === "NotReadableError" || e?.name === "AbortError" ? "MICROPHONE BUSY · CLOSE THE PROGRAM THAT USES IT AND TRY AGAIN"
     : "INPUT UNAVAILABLE · CHECK THE MICROPHONE AND TRY AGAIN";
@@ -307,7 +307,7 @@
     }
     // What did not land, and why: a file this browser cannot decode (damaged, or a format it does not read), one that is
     // not audio, and those past the place the drop filled.
-    const rest = [failed.length && "CANNOT DECODE " + names(failed) + (n ? "" : " · DAMAGED, OR A FORMAT THIS BROWSER DOES NOT READ"), foreign.length && names(foreign) + " NOT AUDIO",
+    const rest = [failed.length && "CANNOT DECODE " + names(failed) + (n ? "" : " · DAMAGED, OR A FORMAT " + App.holder + " DOES NOT READ"), foreign.length && names(foreign) + " NOT AUDIO",
       left.length && left.length + (left.length === 1 ? " FILE" : " FILES") + " LEFT OUT · " + (tg.pad != null ? "NO PAD AFTER " + pads : "A SAMPLER HOLDS ONE SOUND")].filter(Boolean).join(" · ");
     if (!n) { UI.msg(rest + " · NOTHING LOADED"); return; }
     landed(last);
@@ -515,7 +515,7 @@
   async function saveProject(P = App.P) {
     const name = P.name, {blob,count,missing} = await projectBlob(P);
     const file = download(blob,name + ".musiclab.json");
-    const said = "PROJECT SAVED · " + file + " · " + count + " SAMPLE" + (count === 1 ? "" : "S") + " INCLUDED" + lostSamples(P, missing, "MISSING IN THIS BROWSER");
+    const said = "PROJECT SAVED · " + file + " · " + count + " SAMPLE" + (count === 1 ? "" : "S") + " INCLUDED" + lostSamples(P, missing, "MISSING IN " + App.holder);
     UI.msg(said);
     return said;
   }
@@ -738,7 +738,7 @@
       App.commit();installProject(project,App.take,isMidi ? "MIDI IMPORT " + project.name : "OPEN " + project.name); // the take is a recording of what was heard, not part of the project it replaces
       // What came in: a MIDI file's tracks, bars and patterns; a project's samples that did not.
       UI.msg((isMidi ? "MIDI IMPORTED · " + project.name + " · " + summary.split("\n")[0] : "OPENED " + project.name) + lostSamples(project, report.missing, "NOT IN THE FILE")
-        + lostSamples(project, report.unreadable, "THIS BROWSER CANNOT DECODE") + (samplesStored ? "" : " · SAMPLES IN THIS TAB ONLY · SAVE A PROJECT COPY")
+        + lostSamples(project, report.unreadable, App.holder + " CANNOT DECODE") + (samplesStored ? "" : " · SAMPLES IN THIS TAB ONLY · SAVE A PROJECT COPY")
         + (others.length ? " · " + others.length + (others.length === 1 ? " OTHER FILE" : " OTHER FILES") + " LEFT OUT" : ""));
     } catch (e) {
       // Said with the file's name, and that the project on the console is still the one it was.

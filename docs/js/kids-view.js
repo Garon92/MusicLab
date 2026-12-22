@@ -513,15 +513,15 @@
     if(!host||!type)return;
     if(pageKind==="shelf"||pageKind==="replace"){const said=soundTrouble[type]||studio[type];if(said)note(said);return;}
     // A refused microphone is allowed again where it was refused: in the Android app's settings (native.js), else in the browser.
-    const allow=document.documentElement.classList.contains("android")?"v nastavení aplikace":"v prohlížeči";
+    const allow=App.inApp?"v nastavení aplikace":"v prohlížeči",here=App.inApp?"v aplikaci":"v prohlížeči";
     const messages={linked:["share","Písnička z odkazu je otevřená"],kept:["shelf","Rozdělaná písnička je na poličce"],updated:["shelf","Změny jsou uložené na poličce"],gone:["trash","Smazaná písnička odešla"],saved:["star","Písnička uložena"],restored:["shelf","Písnička je zpátky"],recorded:["mic","Hlas nahrán"],crossed:["shelf","Je otevřená jiná písnička"],blank:["shelf","Je otevřená prázdná písnička"],
       wholeSong:["play","Přehrát teď zahraje celou písničku"],voiceLeft:["mic","Nahraný hlas zůstal u autora, noty zpívá hlas kapely"],
       downloaded:["download","Písnička je stažená"],downloadFailed:["warn","Stažení se nepovedlo"],error:["warn","Akce se nepovedla"],badLink:["share","Odkaz na písničku je neúplný"],
       micError:["mic","Mikrofon není dostupný"],micDenied:["mic","Mikrofon je zakázaný: povol ho "+allow],quiet:["mic","Nebyl slyšet žádný hlas"],
       // Storage the browser refuses (site data off, some private windows) or that is full: the songs or the voice stay only
       // until the page closes. The shelf says what to do instead (updateShelfStatus).
-      storageBlocked:["warn","Písničky se neuloží: prohlížeč to nedovolí"],storageFull:["warn","Písničky se neuloží: v prohlížeči je plno"],
-      voiceBlocked:["mic","Hlas se neuloží: prohlížeč to nedovolí"],voiceFull:["mic","Hlas se neuloží: v prohlížeči je plno"],
+      storageBlocked:["warn","Písničky se neuloží: prohlížeč to nedovolí"],storageFull:["warn","Písničky se neuloží: "+here+" je plno"],
+      voiceBlocked:["mic","Hlas se neuloží: prohlížeč to nedovolí"],voiceFull:["mic","Hlas se neuloží: "+here+" je plno"],
       unloaded:["warn","Kapela se nenačetla celá: otevři ji znovu"],
       studioWait:["lock",studio.studioWait],studioMissing:["warn",studio.studioMissing],
       noAudio:["warn",soundTrouble.noAudio],audioFailed:["warn",soundTrouble.audioFailed],audioAsleep:["warn",soundTrouble.audioAsleep]};
@@ -749,7 +749,7 @@
     if(shelfNote?.page===pageKind)({text:next,link,send}=shelfNote);
     else if(model.feedback==="error")next="Písničky se nepodařilo změnit.";
     // Where the browser keeps nothing, the song can still leave as a file or a link; where it is full, an old song can go.
-    else if(model.feedback==="storageBlocked" || model.feedback==="storageFull")next=(model.feedback==="storageFull"?"V prohlížeči je plno. ":"Prohlížeč nedovolí písničky uložit. ")+
+    else if(model.feedback==="storageBlocked" || model.feedback==="storageFull")next=(model.feedback==="storageFull"?(App.inApp?"V aplikaci":"V prohlížeči")+" je plno. ":"Prohlížeč nedovolí písničky uložit. ")+
       (model.feedback==="storageFull" && model.shelf?.some(Boolean)?"Smaž starou písničku, nebo si tuhle stáhni.":"Stáhni si písničku, nebo ji pošli odkazem.");
     else if(model.feedback==="downloadFailed")next="Stažení se nepovedlo.";
     else if(model.downloading)next="Připravuji zvuk…";

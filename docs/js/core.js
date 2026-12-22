@@ -1,7 +1,12 @@
 /* MUSICLAB · core — constants, parameter schema, project model, storage */
 (() => {
   "use strict";
-  const App = (window.App = {});
+  const App = (window.App = {
+    // Inside the Android app (native.js) no browser is in sight. Who keeps the projects and reads the files is then
+    // MusicLab in every message, and on the web this browser, as another one has none of them.
+    get inApp() { return document.documentElement.classList.contains("android"); },
+    get holder() { return App.inApp ? "MUSICLAB" : "THIS BROWSER"; },
+  });
 
   /* ── math / music ─────────────────────────────────────────────── */
   const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
