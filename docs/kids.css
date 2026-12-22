@@ -711,7 +711,7 @@ html.face-kids.unloaded body:has(>#kids-root[hidden])::before,html.unloaded #kid
    stays in view. */
 .kv-song-actions>.kv-song-action{flex:0 1 auto;min-width:min-content}
 .kv-sheet-body:has(>.kv-rename-row) .kv-song-actions{display:none}
-.kv-song-status:has(.kv-share-link){display:flex;align-items:center;gap:10px}
+.kv-song-status:has(.kv-share-link,.kv-song-action){display:flex;align-items:center;gap:10px}
 .kv-song-status .kv-share-link{min-height:40px;margin-top:0}
 .kv-song-info>strong{white-space:normal;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
 .kv-discard-song{background:#f4e9d3}
@@ -1121,6 +1121,9 @@ html.face-kids body::after,body.band-open::after{content:none}
 .kv-phone .kv-sign{width:34px;height:34px}
 .kv-phone .kv-sheet-body{overflow:auto;justify-content:flex-start;gap:8px}
 .kv-phone .kv-sheet-wardrobe .kv-sheet-body{justify-content:center}
+/* The covers scroll there: what the shelf says, and the WAV beside it, stays in sight at the sheet's foot. */
+.kv-phone .kv-song-status:not(:empty){flex:none;position:sticky;bottom:0;z-index:1;margin-top:-4px;padding-block:4px;background:#fae7c4}
+.kv-phone .kv-song-status .kv-song-action{height:48px}
 .kv-phone .kv-costume{height:min(58vh,240px)}
 /* The rename row's Hotovo and Zrušit: as tall as the field the name is typed in, and as wide as their words. */
 .kv-phone .kv-rename-row>.kv-button{flex:none;width:auto;min-width:64px;height:64px;padding-inline:8px}

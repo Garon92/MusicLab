@@ -87,8 +87,9 @@
     for(const d of data)for(let i=from;i<d.length;i++)d[i]*=gain;
   }
   // The open song as sound, the whole song when it has an order of pieces, else the piece on the board. The file is
-  // made at full level, not at the band's volume under the ceiling for children's ears, and is then normalised. One
-  // file at a time: the shelf can be closed and opened again while it is made.
+  // made at full level, not at the band's volume under the ceiling for children's ears, and is then normalised. It is an
+  // M4A, small enough to send in a chat, where the browser can make one (m4a.js), else a WAV; `whole` asks for the WAV.
+  // One file at a time: the shelf can be closed and opened again while it is made.
   let downloading=false,downloaded="",downloadTimer=0;
   // What PLAY would play has no note in it, and a file of it would be silence: the shelf says so instead (KidsView
   // said), and how to fill it.
@@ -97,7 +98,7 @@
     if(P.tracks.some(t=>played.some(p=>t.clips[p]?.length)))return false;
     App.KidsView.said("Písnička je zatím prázdná: přidej do ní noty.");return true;
   }
-  async function downloadSong(){
+  async function downloadSong(whole){
     if(downloading || silent())return null;
     downloading=true;downloaded="";clearTimeout(downloadTimer);paint();
     try{
@@ -105,10 +106,11 @@
       await App.restoreSamples(P);
       const {full,cut}=await App.Seq.renderSong({project:P});
       normalise(full,cut);
-      const name=fileName(App.KidsView.songTitle(store.describe(P)));
-      App.download(App.wav(full,cut),name+".wav");
-      downloaded=name+".wav";downloadTimer=setTimeout(()=>{downloaded="";paint();},6000);
-      return downloaded;
+      const title=App.KidsView.songTitle(store.describe(P))||"Písnička",small=whole?null:await App.m4a?.(full,cut,title);
+      const file=fileName(title)+(small?".m4a":".wav");
+      App.download(small||App.wav(full,cut),file);
+      downloaded=file;downloadTimer=setTimeout(()=>{downloaded="";paint();},6000);
+      return {file,small:!!small};
     }catch{flash("downloadFailed");return null;}
     finally{downloading=false;if(downloaded)flash("downloaded");else paint();}
   }
@@ -685,7 +687,7 @@
         const title=openTitle();
         return {link,how:await App.share({title:title||"Pocket Band",text:(title?title+" · ":"")+"písnička z Pocket Band",url:link})};
       });
-      case "download":return downloadSong();
+      case "download":return downloadSong(!!i);
       case "rename":{
         if(typeof i!=="string" || !i.trim())return false;
         const name=i.trim().slice(0,28),slot=store.slot;

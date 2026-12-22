@@ -68,6 +68,17 @@ object Site {
         else -> "application/octet-stream"
     }
 
+    /**
+     * The type a saved file carries: what its name's extension stands for in Android's own table, as MediaStore reads
+     * it, else what the page said. The table gives an M4A the type of an MP3, audio/mpeg, and an app the song is sent
+     * to goes by the type, so an M4A keeps its own.
+     */
+    fun savedType(name: String, said: String, table: (String) -> String?): String {
+        val ext = name.substringAfterLast('.', "").lowercase()
+        if (ext == "m4a") return mime(name)
+        return table(ext) ?: said.takeIf { Regex("""^[\w.+-]+/[\w.+-]+$""").matches(it) } ?: "application/octet-stream"
+    }
+
     fun isText(mime: String): Boolean =
         mime.startsWith("text/") || mime == "application/json" || mime == "application/manifest+json" || mime == "image/svg+xml" || mime == "application/xml"
 

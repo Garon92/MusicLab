@@ -571,8 +571,9 @@
   // pending: what waits while the shelf asks where unsaved work goes (a new song, another cover or a link).
   // shelfNote: what the shelf last said in answer to a tap (a new name, a link to copy, how to hold a button). It is
   // part of what the status line shows on its own page, so a repaint keeps it, until the next message replaces it.
+  // small: it speaks of a song saved as a small file, and the same song in full quality stands beside it.
   let replaceAt=-1,replaceTarget=null,pending=null,shelfNote=null;
-  function note(text,link){shelfNote={text,link,page:pageKind};const s=modal.querySelector(".kv-song-status");if(s)updateShelfStatus(s);}
+  function note(text,link,small){shelfNote={text,link,small,page:pageKind};const s=modal.querySelector(".kv-song-status");if(s)updateShelfStatus(s);}
   function songAction(parent,text,key,picture,action,cls=""){
     return button(parent,text,key,icon(picture)+'<span>'+text+'</span>',action,"kv-song-action "+cls);
   }
@@ -645,8 +646,7 @@
       // The open song: its name, its sound as a file, and a link that opens it anywhere.
       songAction(actions,"Přejmenovat","rename","rename",()=>renameRow(inner),"kv-rename-song");
       // The file is made in kids.js, which says when it is ready: the shelf may be closed meanwhile.
-      const down=songAction(actions,"Stáhnout","download","download",()=>{shelfNote=null;void call("download");},"kv-download-song");
-      down.disabled=!!model.downloading;label(down,"Stáhnout písničku jako zvuk");
+      label(songAction(actions,"Stáhnout","download","download",()=>{shelfNote=null;void saveSong();},"kv-download-song"),"Stáhnout písničku jako zvuk");
       // The link goes where the device sends things, else onto the clipboard, else it stands here to be copied by hand.
       // A recorded voice does not travel in the link: the note says so only when the song has one.
       const share=songAction(actions,"Sdílet","share","share",async()=>{
@@ -705,6 +705,12 @@
     status.setAttribute("role","status");
     updateShelfStatus(status);
   }
+  // The open song as a file. A small one (kids.js) leaves the WAV one tap away for a parent who wants the full quality.
+  const savedAs=file=>"Staženo: "+file;
+  async function saveSong(whole){
+    const got=await call("download",whole);
+    if(got && pageKind==="shelf")note(savedAs(got.file),null,got.small);
+  }
   // A name typed in place: Enter or Hotovo keeps it, Escape or Zrušit leaves the old one.
   function renameRow(inner){
     if(inner.querySelector(".kv-rename-row"))return;
@@ -719,9 +725,9 @@
     field.focus();
   }
   function updateShelfStatus(status){
-    let next="",link=null;
+    let next="",link=null,small=false;
     // A note is cleared by every message after it, so while there is one it is the latest thing said.
-    if(shelfNote?.page===pageKind)({text:next,link}=shelfNote);
+    if(shelfNote?.page===pageKind)({text:next,link,small}=shelfNote);
     else if(model.feedback==="error")next="Písničky se nepodařilo změnit.";
     // Where the browser keeps nothing, the song can still leave as a file or a link; where it is full, an old song can go.
     else if(model.feedback==="storageBlocked" || model.feedback==="storageFull")next=(model.feedback==="storageFull"?"V prohlížeči je plno. ":"Prohlížeč nedovolí písničky uložit. ")+
@@ -730,16 +736,21 @@
     else if(model.downloading)next="Připravuji zvuk…";
     else if(model.feedback==="restored")next="Písnička je zpátky.";
     else if(model.feedback==="saved" && model.slot>=0)next="Písnička "+(model.slot+1)+" je uložená.";
-    else if(model.downloaded)next="Staženo: "+model.downloaded;
+    else if(model.downloaded)next=savedAs(model.downloaded);
     else if(pageKind==="replace" && pending)next=(pending.action==="restore"?"Ze zálohy: "+(songTitle(pending.arg)||"Písnička")+". ":"")+"Na poličce není volné místo. Vyber písničku, kterou nahradí, nebo podrž Zahodit.";
     else if(model.lastRemoval>=0)next="Písnička "+(model.lastRemoval+1)+" je smazaná.";
-    const shown=next+"\n"+(link||"");
+    // While the WAV is made, its key and the row it stands in stay: a second tap meets no cover that slid under it.
+    if(small && model.downloading)next="Připravuji zvuk…";
+    const shown=next+"\n"+(link||"")+(small?"\nWAV":"");
     if(status.dataset.shown!==shown){
+      const held=status.contains(document.activeElement);
       status.dataset.shown=shown;status.replaceChildren();
       if(next)element("span","",status).textContent=next;
       if(link){const field=element("input","kv-share-link",status);field.readOnly=true;field.value=link;label(field,"Odkaz na písničku");field.select();}
+      if(small)label(songAction(status,"WAV v plné kvalitě","downloadWav","download",()=>void saveSong(true),"kv-download-song"),"Stáhnout WAV v plné kvalitě");
+      if(held)modal.querySelector('[data-k="back"]')?.focus({preventScroll:true});
     }
-    const down=modal.querySelector('[data-k="download"]');if(down)down.disabled=!!model.downloading;
+    for(const down of modal.querySelectorAll('[data-k^="download"]'))down.disabled=!!model.downloading;
   }
   // The backup page, reached by holding Záloha: save every song in one file, or bring songs back from one.
   function backupPanel(){

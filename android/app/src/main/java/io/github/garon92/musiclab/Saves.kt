@@ -48,7 +48,8 @@ class Saves(
         val token = UUID.randomUUID().toString()
         val file = File(folder, token)
         val clean = Site.fileName(name)
-        transfers[token] = Transfer(clean, typeOf(clean, mime), file, BufferedOutputStream(file.outputStream(), 1 shl 16))
+        val type = Site.savedType(clean, mime) { MimeTypeMap.getSingleton().getMimeTypeFromExtension(it) }
+        transfers[token] = Transfer(clean, type, file, BufferedOutputStream(file.outputStream(), 1 shl 16))
         return token
     }
 
@@ -147,14 +148,6 @@ class Saves(
         transfer.file.inputStream().use { input -> target.outputStream().use { input.copyTo(it, 1 shl 16) } }
         MediaScannerConnection.scanFile(context, arrayOf(target.path), arrayOf(transfer.mime), null)
         return target.name
-    }
-
-    /** The type the name's extension stands for, as MediaStore reads it; else what the page said. */
-    private fun typeOf(name: String, mime: String): String {
-        val ext = name.substringAfterLast('.', "").lowercase()
-        return MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext)
-            ?: mime.takeIf { Regex("""^[\w.+-]+/[\w.+-]+$""").matches(it) }
-            ?: "application/octet-stream"
     }
 
     companion object {

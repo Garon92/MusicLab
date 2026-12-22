@@ -160,7 +160,7 @@ async function checkLayout(page) {
 
 // The suites, the longest first so that the last ones to end are short. "base" is this file's own.
 const SUITES = ["regressions", "console-rules", "kids", "mobile-console", "kids-stamp", "kids-sound", "mobile-kids", "kids-storage", "kids-stage", "console-kit",
-  "sampler-lab", "rack-laboratory", "instrument-lab", "kids-world", "kids-music", "kids-share", "kids-scopes", "signal-workshop", "composition-lab", "audio-studio",
+  "sampler-lab", "rack-laboratory", "instrument-lab", "kids-world", "kids-music", "kids-share", "m4a", "kids-scopes", "signal-workshop", "composition-lab", "audio-studio",
   "base", "workstation", "operations", "phrases", "automation", "performance", "mix-rack", "material-midi", "capture-rules-finder", "conductor", "scenes-eq", "faces", "phone", "projects", "android"];
 
 async function open(browserName) {

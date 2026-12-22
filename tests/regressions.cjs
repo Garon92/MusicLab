@@ -1298,6 +1298,7 @@ module.exports = async function regressions(page) {
   // "POCKET BAND" while its cover read "Kráva a ovce", and that a refused microphone read as a missing one.
   const files = await page.context().browser().newContext({ viewport: { width: 1100, height: 620 }, acceptDownloads: true });
   try {
+    await files.addInitScript(() => { delete window.AudioEncoder; }); // the WAV in every engine; m4a.cjs has the M4A
     const p = await files.newPage(), at = new URL(page.url()), thrown = []; at.search = "?kids"; at.hash = "";
     const key = (k, more = "") => p.locator('#kids-root [data-k="' + k + '"]' + more).filter({ visible: true });
     p.on("pageerror", e => thrown.push(e.message));
@@ -1512,6 +1513,7 @@ module.exports = async function regressions(page) {
     const key = (k, more = "") => namePage.locator('#kids-root [data-k="' + k + '"]' + more).filter({ visible: true });
     const open = () => namePage.locator("#kids-root .kv-open-song").innerText();
     const said = text => namePage.waitForFunction(t => document.querySelector(".kv-flash.visible")?.textContent === t, text, { timeout: 4000 });
+    await namePage.addInitScript(() => { delete window.AudioEncoder; }); // the WAV in every engine; m4a.cjs has the M4A
     await namePage.goto(at.href);
     await namePage.waitForFunction(() => App.Kids.active && document.querySelector("#kids-root .kv-cell"));
     await namePage.mouse.click(5, 5);
@@ -1810,6 +1812,7 @@ module.exports = async function regressions(page) {
   // backup keep their names, and a link goes to the system's share sheet, else the clipboard, else stands on the shelf.
   const ways = await page.context().browser().newContext({ viewport: { width: 1100, height: 620 }, acceptDownloads: true });
   try {
+    await ways.addInitScript(() => { delete window.AudioEncoder; }); // the WAV in every engine; m4a.cjs has the M4A
     const p = await ways.newPage();
     await p.goto(bandAt()); await onDesk(p);
     await p.evaluate(() => {

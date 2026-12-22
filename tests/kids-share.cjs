@@ -5,6 +5,7 @@ const assert = require("node:assert/strict");
 module.exports = async function kidsShare(reference) {
   const browser = reference.context().browser();
   const context = await browser.newContext({ viewport: { width: 1100, height: 620 }, acceptDownloads: true });
+  await context.addInitScript(() => { delete window.AudioEncoder; }); // the WAV in every engine; m4a.cjs has the M4A
   const page = await context.newPage(), errors = [];
   page.on("pageerror", e => errors.push(e.message));
   page.setDefaultTimeout(9000);

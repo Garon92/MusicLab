@@ -59,6 +59,16 @@ class SiteTest {
     }
 
     @Test
+    fun aSavedFileCarriesItsOwnType() {
+        val android = mapOf("wav" to "audio/x-wav", "json" to "application/json", "m4a" to "audio/mpeg") // as Android's table has them
+        assertEquals("audio/mp4", Site.savedType("Kráva a prase.m4a", "audio/mp4", android::get))
+        assertEquals("audio/mp4", Site.savedType("Kráva a prase.M4A", "", android::get))
+        assertEquals("audio/x-wav", Site.savedType("Kráva a prase.wav", "audio/wav", android::get))
+        assertEquals("audio/midi", Site.savedType("song.mid", "audio/midi", android::get))
+        assertEquals("application/octet-stream", Site.savedType("song", "no type", android::get))
+    }
+
+    @Test
     fun fileNamesTheFileSystemTakes() {
         assertEquals("Kráva a prase.wav", Site.fileName("Kráva a prase.wav"))
         assertEquals("Pocket Band – záloha 2026-12-07.json", Site.fileName("Pocket Band – záloha 2026-12-07.json"))
