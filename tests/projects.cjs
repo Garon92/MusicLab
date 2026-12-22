@@ -307,11 +307,20 @@ module.exports = async function projects(page) {
   const edit = (p, bpm) => p.evaluate((bpm) => { App.P.bpm = bpm; App.commit(); App.refresh(); }, bpm);
   // Each save goes over the other tab's in localStorage, so each tab first puts there what it finds. In whatever order
   // the two then write, a tab knows its own states again and takes none for the other's work.
+  // Chromium hands each key of localStorage to the other tabs by itself: a tab can find the other's project there while
+  // every other key still says what it wrote itself. (Two projects then came to be kept over and over, 2026-12-22.)
+  for (const p of [page, other]) await p.evaluate(() => {
+    const { getItem, setItem } = Storage.prototype, own = new Map();
+    Storage.prototype.setItem = function (key, value) { own.set(key, value); return setItem.call(this, key, value); };
+    Storage.prototype.getItem = function (key) { return key !== "musiclab.v3" && own.has(key) ? own.get(key) : getItem.call(this, key); };
+    window.wholeStorage = () => Object.assign(Storage.prototype, { getItem, setItem });
+  });
   const tabs = await count();
   for (const bpm of [131, 132, 133]) for (const wait of [0, 120, 320]) { await edit(page, bpm + wait / 1000); await edit(other, bpm + 10 + wait / 1000); await page.waitForTimeout(wait); }
   await shelf(); await shelf(other);
   await inPlace("this tab"); await inPlace("the other tab", other);
   assert.deepEqual([(await now()).id, (await now(other)).id, await count()], [again.id, copy.id, tabs], "different projects, each in its own place, and none split in two");
+  for (const p of [page, other]) await p.evaluate(() => window.wholeStorage());
   await edit(other, 143);
   assert.equal(await page.evaluate(() => App.stored().id), copy.id, "a start opens what was changed last");
   // A tab that dies at once after an edit has it in localStorage alone. The next tab to write there puts it in its place.
@@ -346,7 +355,7 @@ module.exports = async function projects(page) {
   await settled(1);
   // A tab still on the version before this one writes its project without an id. Its work gets one place, as it was last.
   const ours = await now(), number = await count();
-  const olderTab = (bpm) => page.evaluate((bpm) => { const { id, ...P } = JSON.parse(localStorage.getItem("musiclab.v3")); localStorage.setItem("musiclab.v3", JSON.stringify({ ...P, name: "IN THE OLD TAB", bpm })); }, bpm);
+  const olderTab = (bpm) => page.evaluate((bpm) => { const { id, state, ...P } = JSON.parse(localStorage.getItem("musiclab.v3")); localStorage.setItem("musiclab.v3", JSON.stringify({ ...P, name: "IN THE OLD TAB", bpm })); }, bpm);
   for (const bpm of [161, 162, 163]) { await olderTab(bpm); await edit(page, bpm - 100); }
   assert.deepEqual([(await inPlace("beside an older version")).id, await count()], [ours.id, number + 1]);
   assert.equal(await page.evaluate((text) => JSON.parse(text).bpm, (await shelf()).find((x) => x.name === "IN THE OLD TAB").content), 163, "what an older version did in another tab is kept too");

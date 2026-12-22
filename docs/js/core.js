@@ -482,28 +482,28 @@
   const makeHistory = (store = null) => ({ st: [], i: -1, store });
   const desk = makeHistory(); // the console's own history, also while the band's is in its place
   let hist = desk;
-  let saveT = 0, lastConsoleWrite;
+  let saveT = 0, lastConsoleSave, lastConsoleWrite; // what this tab last saved, and the text it left of it in localStorage
+  let found = null; // the text a start read there
   const save = (s) => (hist.store ? hist.store.write(s) : saveConsole(App.P, s));
   // The open project is written to localStorage, where the next start reads it at once, and to its own place among the
-  // projects this browser keeps (projects.js).
+  // projects this browser keeps (projects.js, which says in the text whose state it is).
   const saveConsole = (P, s) => {
     // A tab returning from its songbook must not save an unchanged, parked
     // project over music somebody has since edited in another console tab.
-    if (s === lastConsoleWrite) return true;
-    let stored = true;
+    if (s === lastConsoleSave) return true;
+    const put = (text) => {
+      try { localStorage.setItem(KEY, text); lastConsoleWrite = text; lastConsoleSave = s; return true; }
+      catch (e) { App.UI?.msg("LOCAL SAVE FAILED · USE FILE › SAVE FILE"); return false; }
+    };
     try {
       // What another tab wrote here since goes to its own place first. The same project, edited there and only looked
       // at here, stays as that tab left it.
       const there = lastConsoleWrite && localStorage.getItem(KEY);
       if (there && there !== lastConsoleWrite && App.Projects?.handOver(there) === P.id && content(P) === desk.key) return true;
-      localStorage.setItem(KEY, s); lastConsoleWrite = s;
-    } catch (e) { stored = false; App.UI?.msg("LOCAL SAVE FAILED · USE FILE › SAVE FILE"); }
-    App.Projects?.keep(P.id, s, stored);
-    return stored;
+    } catch (e) { /* put says what storage refuses */ }
+    return App.Projects ? App.Projects.keep(P.id, s, put, found) : put(s);
   };
   const idText = (id) => '"id":"' + id + '"';
-  // Whether the project the next start opens is this one, as this tab last wrote it.
-  App.savedHere = (id) => { try { return !!lastConsoleWrite?.includes(idText(id)) && localStorage.getItem(KEY) === lastConsoleWrite; } catch (e) { return false; } };
   // A project edited in two tabs becomes two: this tab's goes on under another id, and its undo steps go with it.
   App.reidentify = (from, to) => {
     const swap = (s) => s.replace(idText(from), idText(to)), P = hist === desk ? App.P : desk.project;
@@ -578,7 +578,7 @@
   App.undo = () => step(-1);
   App.redo = () => step(1);
   App.stored = () => {
-    try { return sanitize(JSON.parse(localStorage.getItem(KEY))); } catch (e) { return null; }
+    try { return sanitize(JSON.parse(found = localStorage.getItem(KEY))); } catch (e) { return null; }
   };
 
   /* ── sample store (decoded buffers in memory, encoded bytes in IndexedDB) ── */

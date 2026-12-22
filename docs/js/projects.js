@@ -84,45 +84,43 @@
      edits goes on as a project of its own, so both are kept. */
   const PAGE = App.uid(), seen = new Map(), queue = [];
   let made = 0, timer = 0, chain = Promise.resolve(true), trouble = "", told = "";
-  const state = (id, text) => ({ id, text, own: true, by: PAGE, n: ++made, turn: made });
+  const state = (id, text) => ({ id, text, own: true, by: PAGE, n: ++made });
   // Said on the status line, and in the strip of a dialog that covers it.
   const inform = (text) => { const dlg = document.querySelector("dialog.console-dialog[open]"); if (dlg) App.Workspace.tell(dlg, text); else UI.msg(text); };
-  // The same for the project in localStorage, kept beside it: a start, or another tab about to write over it, must know
-  // whose state it is and which state of its place it comes from. With nothing known, both are kept.
-  const COMES_FROM = "musiclab.v3.shelf";
-  let here = null; // the state this page last wrote there
-  function anchor() {
-    const from = seen.get(here.id);
-    try { localStorage.setItem(COMES_FROM, [here.id, here.by, here.n, from?.row, from?.mark].join(" ")); }
-    catch { try { localStorage.removeItem(COMES_FROM); } catch { /* Storage is unavailable. */ } }
-  }
-  function anchored(id) {
-    try { const [of, by, n, row, own] = (localStorage.getItem(COMES_FROM) || "").split(" "); return of === id && by ? { by, n: +n, row, mark: own } : undefined; }
-    catch { return undefined; }
-  }
-  function keep(id, text, stored) {
-    if (!id) return;
-    // The first save of a page is what its start read from localStorage: still the state of the page that wrote it.
-    const from = made ? undefined : anchored(id), item = state(id, text), at = queue.findIndex((x) => x.own && x.id === id && x.by === PAGE);
+  // The project in localStorage says the same of itself, in front of the rest of its text: a start, or another tab about
+  // to write over it, must know whose state it is and which state of its place it comes from. A key beside it would not
+  // do: Chromium hands each key to the other tabs by itself, so of two that save at once one finds the project of the
+  // other with its own words beside it. With nothing known, both are kept.
+  const SAYS = /^\{"state":"([^"]*)",/;
+  const says = (item) => { const from = seen.get(item.id); return '{"state":"' + [item.by, item.n, from?.row, from?.mark].join(" ") + '",' + item.text.slice(1); };
+  const said = (text) => { const [by, n, row, own] = (SAYS.exec(text)?.[1] || "").split(" "); return by ? { by, n: +n, row, mark: own } : undefined; };
+  // Every save of the open project. `put` writes a text to localStorage and answers whether it could; `found` is the text
+  // a start read there. The first save of a page is what it found: still the state of the page that wrote it.
+  function keep(id, text, put, found) {
+    if (!id) return put(text);
+    const from = !made && found?.includes('"id":"' + id + '"') ? said(found) : undefined;
+    const item = state(id, text), at = queue.findIndex((x) => x.own && x.id === id && x.by === PAGE);
     if (from) { seen.set(id, from); Object.assign(item, { by: from.by, n: from.n }); }
     if (at >= 0) queue.splice(at, 1);
     queue.push(item);
-    if (stored) { here = item; anchor(); }
     timer ||= setTimeout(flush, 300);
+    return put(says(item));
   }
   // What another tab wrote to localStorage, about to be written over: it goes to its own place first, in case that tab
   // closed before it could put it there. A tab still on the version before this one says no id: its work gets one place.
   // Returns whose it is.
   let handed = { text: null, id: null }, older = "";
-  function handOver(text) {
-    if (handed.text === text) return handed.id;
-    handed = { text, id: null };
+  function handOver(there) {
+    if (handed.text === there) return handed.id;
+    handed = { text: there, id: null };
+    const from = said(there);
+    let text = there.replace(SAYS, "{");
     try {
       const P = parse(text);
       if (!P.id && mark(P) !== blankMark()) { P.id = older ||= App.uid(); text = JSON.stringify(P); }
       handed.id = P.id ?? null;
     } catch { /* Not a project. */ }
-    if (handed.id) { const from = anchored(handed.id); queue.push({ id: handed.id, text, by: from?.by, n: from?.n, from }); timer ||= setTimeout(flush, 300); }
+    if (handed.id) { queue.push({ id: handed.id, text, by: from?.by, n: from?.n, from }); timer ||= setTimeout(flush, 300); }
     return handed.id;
   }
   // Everything waiting is written now. True when all of it is kept; what is not stays in line for the next try, and holds
@@ -163,7 +161,6 @@
     const waiting = own && queue.find((x) => x !== item && x.own && x.id === id);
     if (!result.old) {
       if (own) seen.set(id, { by, n, row: row.mark, mark: row.mark });
-      if (own && here?.id === id && here.turn >= item.turn && App.savedHere(id)) anchor();
       return row;
     }
     if (result.newer) {
