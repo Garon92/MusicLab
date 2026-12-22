@@ -431,7 +431,7 @@ html:not(.pocket) #app:is([data-focus=dv],[data-focus=fx]) :is(.md-t, .md-cell) 
 html:not(.pocket) #app[data-focus=dv] .pd span {font-size:2.3rem;}
 html:not(.pocket) #app:is([data-focus=dv],[data-focus=fx]) .md-g .pm.en .l::after {width:.62em;height:.31em;margin-top:-.155em;}
 html:not(.pocket) #app:is([data-focus=dv],[data-focus=fx]) .md .pm.bo .v::before {width:.385em;height:.385em;margin-right:.42em;}
-#app[data-focus=dv] .md .pm {padding:1rem .7rem;}
+#app[data-focus=dv] .md .pm {padding:1rem .6rem;} /* "100.0%" with every glyph on whole pixels, as Linux and Windows set it at 1×, fits its cell */
 #app:is([data-focus=dv],[data-focus=fx]) .md .pm {gap:.9rem;}
 #app[data-focus=sg] #sg {grid-template:auto minmax(0,1fr) 3rem minmax(0,1fr) / 1fr 1fr;}
 /* auto: the header's own height, one pixel short of the others, whose line is their own last pixel: the line stays put between views */
