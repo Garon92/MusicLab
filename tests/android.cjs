@@ -139,9 +139,11 @@ module.exports = async function android(reference) {
     await page.mouse.click(550, 600);
     await page.evaluate(() => { App.audio(); App.playToggle(); });
     await page.waitForFunction(() => App.Seq.playing && window.androidStandIn.calls.some(c => c[0] === "keepAwake" && c[1] === true));
-    assert.deepEqual(await page.evaluate(async () => { MusicLabPause(); await new Promise(r => setTimeout(r, 100)); return [App.Seq.playing, App.E.ctx.state]; }), [false, "suspended"]);
+    await page.evaluate(() => { MusicLabPause(); }); // the clock stops and starts in the browser's own time
+    await page.waitForFunction(() => !App.Seq.playing && App.E.ctx.state === "suspended");
     await page.waitForFunction(() => window.androidStandIn.calls.filter(c => c[0] === "keepAwake").at(-1)[1] === false);
-    assert.equal(await page.evaluate(async () => { MusicLabResume(); await new Promise(r => setTimeout(r, 100)); return App.E.ctx.state; }), "running");
+    await page.evaluate(() => { MusicLabResume(); });
+    await page.waitForFunction(() => App.E.ctx.state === "running");
     assert.deepEqual(errors, []);
   } finally {
     await context.close();

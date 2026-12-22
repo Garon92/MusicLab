@@ -6,14 +6,17 @@
   let records=[],preview=null,previewId=0,previousPoint=null;
   function clock(){
     const now=App.heard(), f=App.Seq.frame(now); // a note is placed where the music heard was
+    // Between notes played with the transport stopped, the player's own time counts: the audio clock stands still until
+    // the first of them has started it, a third of a second on some machines, and those notes would fall on one step.
+    const time=performance.now()/1000;
     const frac=f?App.clamp((now-f.t)/f.span,0,1):0;
     const run=f ? App.Seq.runId : null,step=f ? (f.runStep??f.absoluteStep)+frac : null;
     const sd=f?.sd || 15/App.P.bpm, grid=step==null?null:swing(step,App.P.swing);
     const old=previousPoint;
     // Across a loop use the unwrapped musical counter. Across a transport restart
     // integrate the real pause rather than comparing positions from two runs.
-    const delta=!old ? 0 : run!=null && run===old.run && grid>=old.grid ? grid-old.grid : Math.max(0,now-old.time)/old.sd;
-    const point={time:now,metric:(old?.metric||0)+delta,run,grid,step,absolute:f ? f.absoluteStep+frac : null,sd,
+    const delta=!old ? 0 : run!=null && run===old.run && grid>=old.grid ? grid-old.grid : Math.max(0,time-old.time)/old.sd;
+    const point={time,metric:(old?.metric||0)+delta,run,grid,step,absolute:f ? f.absoluteStep+frac : null,sd,
       bar:(f && App.Conductor?.position(App.P,f.absoluteStep).barSteps) || App.spb(App.P)};
     previousPoint=point;return point;
   }
