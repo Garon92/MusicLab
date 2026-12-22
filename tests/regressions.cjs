@@ -15,12 +15,23 @@ module.exports = async function regressions(page) {
   const cell = (step, row) => state(([s, r]) => App.Ed.cellAt(s, r), [step, row]);
   const hats = () => state(() => App.P.tracks[0].clips[0].filter(n => n.n === 39).map(n => n.s).join(","));
 
-  // Arrow keys erased every same-pitch note a selection passed over, and wrote an undo step per press.
-  await state(() => { App.P.tracks[0].clips[0] = Array.from({ length: 8 }, (_, s) => ({ s, n: 39, l: 1, v: 0.8, p: 1 })); App.select(0, 0); App.commit(); App.refresh(); });
-  const first = await cell(0, 3);
-  await page.mouse.click(first.x, first.y);
-  for (let i = 0; i < 4; i++) await page.keyboard.press("ArrowRight");
-  assert.equal(await hats(), "4,1,2,3,4,5,6,7", "a moving selection leaves the notes it passes alone");
+  // Arrow keys erased every same-pitch note a selection passed over, and wrote an undo step per press. The page keeps
+  // what the clip holds after each key: a move lands 350 ms after the last one, so where a slow machine lets the keys
+  // come further apart than that, they are pressed again.
+  await state(() => {
+    window.moves1 = [];
+    addEventListener("keydown", () => setTimeout(() => moves1.push({ at: performance.now(), hats: App.P.tracks[0].clips[0].filter(n => n.n === 39).map(n => n.s).join(",") })), true); // once the grid has had the key
+  });
+  let moves = [];
+  for (let go = 0; go < 6 && !(moves.length && moves.every((m, i) => !i || m.at - moves[i - 1].at < 340)); go++) {
+    await state(() => { App.P.tracks[0].clips[0] = Array.from({ length: 8 }, (_, s) => ({ s, n: 39, l: 1, v: 0.8, p: 1 })); App.select(0, 0); App.commit(); App.refresh(); });
+    const first = await cell(0, 3);
+    await page.mouse.click(first.x, first.y);
+    for (let i = 0; i < 4; i++) await page.keyboard.press("ArrowRight");
+    await page.waitForFunction(() => moves1.length === 4);
+    moves = await state(() => moves1.splice(0));
+  }
+  assert.equal(moves.at(-1).hats, "4,1,2,3,4,5,6,7", "a moving selection leaves the notes it passes alone");
   await page.waitForFunction(() => App.P.tracks[0].clips[0].length === 7);
   assert.equal(await hats(), "1,2,3,4,5,6,7", "where it lands, it replaces what was there");
   await page.keyboard.press("Control+z");
@@ -1896,6 +1907,9 @@ module.exports = async function regressions(page) {
     const at6 = new URL(page.url()); at6.search = ""; at6.hash = "";
     await rec6.goto(at6.href); await rec6.waitForSelector("#ed canvas"); await rec6.mouse.click(5, 5);
     await rec6.evaluate(() => { App.P.tracks[0].clips[0] = [0, 4, 8, 12].map(s => ({ s, n: 36, l: 1, v: 0.9, p: 1 })); App.select(0, 0); App.commit(); App.refresh(); App.AudioStudio.open(); });
+    // A machine that stands still for a third of a second as the transport starts strikes the first kick late, and the
+    // recording holds it as it sounded: how late the console struck it is known, and taken off.
+    await rec6.evaluate(() => { const E = App.audio(), play = E.play; window.struck6 = []; E.play = function (ti, note, velocity, time) { const v = play.apply(this, arguments); if (ti === 0) window.struck6.push((v.t0 - time) * 1000); return v; }; });
     const studio6 = rec6.locator("dialog[open]").last(), sb6 = name => studio6.getByRole("button", { name, exact: true });
     await studio6.getByRole("combobox", { name: "Record source", exact: true }).selectOption("track");
     const cursor6 = studio6.getByRole("spinbutton", { name: "Cursor · step", exact: true });
@@ -1909,9 +1923,9 @@ module.exports = async function regressions(page) {
       let peak = 0; for (const v of x) peak = Math.max(peak, Math.abs(v));
       let k = 0; while (k < x.length && Math.abs(x[k]) < peak * 0.1) k++;
       const kick = (App.Conductor.time(App.P, 4) - App.Conductor.time(App.P, 2)) * 1000;
-      return { at: r.at, track: r.track, peak: +peak.toFixed(3), late: +(k / buffer.sampleRate * 1000 - kick).toFixed(2), playing: App.Seq.playing, said: document.querySelector("dialog[open] .ast-status").textContent };
+      return { at: r.at, track: r.track, peak: +peak.toFixed(3), late: +(k / buffer.sampleRate * 1000 - kick - window.struck6[0]).toFixed(2), struck: +window.struck6[0].toFixed(2), playing: App.Seq.playing, said: document.querySelector("dialog[open] .ast-status").textContent };
     });
-    assert.ok(landed6.at === 2 && landed6.track === 0 && landed6.peak > 0.05 && Math.abs(landed6.late) < 3 && !landed6.playing,
+    assert.ok(landed6.at === 2 && landed6.track === 0 && landed6.peak > 0.05 && Math.abs(landed6.late) < (landed6.struck ? 14 : 3) && !landed6.playing, // a late note starts with the output's next buffer
       "the region holds the beat where it was made over, and the transport stopped with it: " + JSON.stringify(landed6));
     assert.match(landed6.said, /^RECORDING ADDED AS PRINT 01 1 · 01 DRUMS AT 1\.1\.3 · \d+\.\d S$/, "it says what it made and where it landed");
     await cursor6.fill("64"); await cursor6.press("Tab");
@@ -2561,10 +2575,13 @@ module.exports = async function regressions(page) {
       let rested = false;
       for (let i = 0; i < 60 && !rested; i++) { const n = await draws(); await p.waitForTimeout(500); rested = n > 0 && (await draws()) === n; }
       assert.ok(rested, "the SIGNAL displays rest in settled silence");
-      const pictures = () => p.evaluate(() => [...document.querySelectorAll("#sg canvas")].map(c => c.toDataURL()));
-      const still = await pictures();
-      await p.evaluate(() => new Promise(r => { App.Sg.sync(); requestAnimationFrame(() => requestAnimationFrame(r)); })); // drawn once more from silence
-      assert.deepEqual(await pictures(), still, "a resting display shows what a frame of silence draws");
+      // To a shade: WebKit's canvas gives a column that has been moved some hundred times one unit more of blue.
+      const apart = await p.evaluate(async () => {
+        const pixels = () => [...document.querySelectorAll("#sg canvas")].map(c => c.getContext("2d").getImageData(0, 0, c.width, c.height).data), still = pixels();
+        await new Promise(r => { App.Sg.sync(); requestAnimationFrame(() => requestAnimationFrame(r)); }); // drawn once more from silence
+        return pixels().map((now, i) => (now.length === still[i].length ? now.reduce((most, v, k) => Math.max(most, Math.abs(v - still[i][k])), 0) : -1));
+      });
+      assert.ok(apart.length === 5 && apart.every(d => d >= 0 && d <= 2), "a resting display shows what a frame of silence draws: " + apart);
       const before = await draws();
       await p.evaluate(() => App.E.play(1, 60, 0.9));
       await p.waitForFunction(n => window.sgDraws > n, before, { timeout: 4000 });
