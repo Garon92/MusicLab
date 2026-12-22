@@ -497,7 +497,7 @@
       const there = lastConsoleWrite && localStorage.getItem(KEY);
       if (there && there !== lastConsoleWrite && App.Projects?.handOver(there) === P.id && content(P) === desk.key) return true;
       localStorage.setItem(KEY, s); lastConsoleWrite = s;
-    } catch (e) { stored = false; App.UI?.msg("LOCAL SAVE FAILED · USE FILE > SAVE"); }
+    } catch (e) { stored = false; App.UI?.msg("LOCAL SAVE FAILED · USE FILE › SAVE FILE"); }
     App.Projects?.keep(P.id, s, stored);
     return stored;
   };
@@ -674,13 +674,13 @@
     const buffer = await decode(await blob.arrayBuffer());
     const id = uid();
     register(id, name, buffer, blob);
-    idb.put({ id, name, blob }).catch(() => App.UI.msg("SAMPLE NOT STORED LOCALLY · USE FILE > SAVE"));
+    idb.put({ id, name, blob }).catch(() => App.UI.msg("SAMPLE NOT STORED LOCALLY · USE FILE › SAVE FILE"));
     return id;
   };
   App.addBuffer = (name, buffer, {floating=false}={}) => {
     const id = uid(), blob = wav(buffer,0,floating);
     register(id, name, buffer, floating ? blob : null);
-    idb.put({ id, name, blob }).catch(() => App.UI.msg("SAMPLE NOT STORED LOCALLY · USE FILE > SAVE"));
+    idb.put({ id, name, blob }).catch(() => App.UI.msg("SAMPLE NOT STORED LOCALLY · USE FILE › SAVE FILE"));
     return id;
   };
   App.storeBuffer = async (name, buffer) => {

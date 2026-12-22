@@ -178,14 +178,14 @@ module.exports = async function projects(page) {
   assert.deepEqual([raw.name, raw.samples.map((s) => s.name)], ["GLASS HARBOUR", ["TONE 2"]]);
   await shut();
   const bring = async (label, name, buffer) => {
-    const chooser = page.waitForEvent("filechooser");
+    const chooser = page.waitForEvent("filechooser"), was = (await now()).id;
     await file(label);
     await (await chooser).setFiles({ name, mimeType: "application/octet-stream", buffer });
     const go = page.locator("dialog[open] .confirm-action");
     await go.waitFor();
     const facts = await page.evaluate(() => [...document.querySelectorAll("dialog[open] dt")].map((t) => t.textContent + ": " + t.nextSibling.textContent));
     await go.click();
-    await page.waitForFunction(() => !document.querySelector("dialog[open]"));
+    await page.waitForFunction((id) => App.P.id !== id && !document.querySelector("dialog[open]"), was); // it opens once its recordings are stored
     return facts.at(-1);
   };
   const count = async () => (await shelf()).length;
@@ -462,7 +462,7 @@ module.exports = async function projects(page) {
     await p.goto(url.href); await ready(p);
     await make("LONG ONE", 1, p); await shelf(p);
     await p.evaluate(() => { Storage.prototype.setItem = () => { throw new DOMException("no room", "QuotaExceededError"); }; App.P.bpm = 155; App.commit(); });
-    assert.equal(await said(p), "LOCAL SAVE FAILED · USE FILE > SAVE");
+    assert.equal(await said(p), "LOCAL SAVE FAILED · USE FILE › SAVE FILE");
     const last = await inPlace("kept in the database alone", p);
     await reload(p);
     await p.waitForFunction(() => /^THE LAST CHANGES OF LONG ONE ARE IN FILE › PROJECTS…/.test(document.querySelector(".st-m").textContent));
