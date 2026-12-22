@@ -353,6 +353,20 @@ module.exports = async function projects(page) {
   assert.equal((await place(copy.id)).content, (await now(other)).content);
   await other.close();
   await settled(1);
+  // A tab starts from what it read there a moment before this one saved its next edit: that later state stays in its place
+  // (the edit was lost from it), and the new tab says where it is.
+  const earlier = await page.evaluate(() => localStorage.getItem("musiclab.v3"));
+  await edit(page, 152);
+  const later = await inPlace("saved once more"), keeps = await count(), late = watch(await page.context().newPage());
+  await late.addInitScript((text) => {
+    const { getItem } = Storage.prototype; let first = true;
+    Storage.prototype.getItem = function (key) { if (key !== "musiclab.v3" || !first) return getItem.call(this, key); first = false; return text; };
+  }, earlier);
+  await late.goto(url.href); await ready(late); await shelf(late);
+  assert.notEqual((await now(late)).content, later.content, "it shows the state before");
+  assert.deepEqual([(await place(later.id)).content, await count()], [later.content, keeps], "and leaves the later one in its place");
+  assert.equal(await said(late), "THE LAST CHANGES OF " + later.name + " ARE IN FILE › PROJECTS… · OPEN IT THERE");
+  await late.close(); await settled(1);
   // A tab still on the version before this one writes its project without an id. Its work gets one place, as it was last.
   const ours = await now(), number = await count();
   const olderTab = (bpm) => page.evaluate((bpm) => { const { id, state, ...P } = JSON.parse(localStorage.getItem("musiclab.v3")); localStorage.setItem("musiclab.v3", JSON.stringify({ ...P, name: "IN THE OLD TAB", bpm })); }, bpm);
