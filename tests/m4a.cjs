@@ -222,6 +222,9 @@ module.exports = async function m4a(reference) {
         assert.equal((await take("download")).name, NAME + ".m4a");
         for (const k of ["download", "downloadWav"]) assert.deepEqual(await at('[data-k="' + k + '"]'), { scrolls: true, large: true, where: "body", free: true }, k + " at " + width + "x" + height + " with eight songs");
         for (const k of ['[data-k="sendFile"]', ".kv-song-status"]) assert.deepEqual(await at(k), { scrolls: true, large: true, where: "head", free: true }, k + " at " + width + "x" + height);
+        // One row of keys: Poslat begins and ends with Zpátky, whatever the height of the screen.
+        assert.deepEqual(await page.evaluate(() => { const [back, send] = ["back", "sendFile"].map(k => document.querySelector('.kv-sheet:not([hidden]) [data-k="' + k + '"]').getBoundingClientRect());
+          return [Math.abs(back.top - send.top) < .5, Math.abs(back.bottom - send.bottom) < .5]; }), [true, true], "in line at " + width + "x" + height);
         assert.deepEqual(await page.evaluate(() => { const s = document.querySelector(".kv-song-status"), t = s.firstElementChild, a = s.getBoundingClientRect(), b = t.getBoundingClientRect(), lock = document.querySelector('[data-k="backup"]').getBoundingClientRect(); return [b.top >= a.top && b.bottom <= a.bottom, a.right <= lock.left, document.querySelector(".kv-song-actions").scrollWidth <= document.querySelector(".kv-song-actions").clientWidth]; }), [true, true, true], "the words whole beside Záloha, and the row of keys whole at " + width + "x" + height);
       }
       isWav(await take("downloadWav"), NAME + ".wav");
@@ -270,13 +273,14 @@ module.exports = async function m4a(reference) {
       await page.waitForFunction(() => /^M4A EXPORTED/.test(document.querySelector("#st .st-m").textContent));
       const size = bytes.length < 95e3 ? Math.ceil(bytes.length / 1e3) + " KB" : (bytes.length / 1e6).toFixed(1) + " MB", said = await status.textContent();
       assert.deepEqual([saved.suggestedFilename(), file.title, said.startsWith("M4A EXPORTED · HOT MIX.m4a · PATTERN A · "), said.includes(" · " + size), / · LEVEL [-−]\d\.\d DB TO FIT$/.test(said)], ["HOT MIX.m4a", "HOT MIX", true, true, true], said);
+      // The drums' noise is made by chance, afresh in every render, and moves the peak of a mix by a quarter of a dB: both get the same.
       const same = await page.evaluate(async () => {
-        const make = App.m4a; let peak = 0, frames = 0; App.m4a = async (b, first) => { frames = b.length - first; for (const c of [0, 1]) for (const v of b.getChannelData(c).subarray(first)) peak = Math.max(peak, Math.abs(v)); return new Blob(); };
-        const small = await App.Seq.bounceM4a("X"); App.m4a = make; const wav = await App.Seq.bounceWav(), d = new DataView(await wav.blob.arrayBuffer()); let loud = 0;
+        const chance = Math.random, again = () => { let x = 7; Math.random = () => (x = x * 16807 % 2147483647) / 2147483647; }, make = App.m4a; let peak = 0, frames = 0; App.m4a = async (b, first) => { frames = b.length - first; for (const c of [0, 1]) for (const v of b.getChannelData(c).subarray(first)) peak = Math.max(peak, Math.abs(v)); return new Blob(); };
+        again(); const small = await App.Seq.bounceM4a("X"); App.m4a = make; again(); const wav = await App.Seq.bounceWav(), d = new DataView(await wav.blob.arrayBuffer()); let loud = 0; Math.random = chance;
         for (let i = 44; i + 2 < d.byteLength; i += 3) loud = Math.max(loud, Math.abs(((d.getInt8(i + 2) << 16) | d.getUint16(i, true)) / 8388608));
         return { peak: 20 * Math.log10(peak), loud: 20 * Math.log10(loud), trim: small.trim, frames, wav: (d.byteLength - 44) / 6 };
       });
-      assert.ok(same.frames === same.wav && file.frames === same.frames && same.loud > -.9 && Math.abs(same.peak + 1) < .01 && Math.abs(same.trim + 1 + same.loud) < .1, "as long as the WAV, and a mix near full scale comes down to -1 dBFS: " + JSON.stringify(same));
+      assert.ok(same.frames === same.wav && file.frames === same.frames && same.loud > -.9 && Math.abs(same.peak + 1) < .01 && Math.abs(same.trim + 1 + same.loud) < .01, "as long as the WAV, and a mix near full scale comes down to -1 dBFS: " + JSON.stringify(same));
       report += "; the console's " + same.loud.toFixed(1) + " dBFS as " + same.peak.toFixed(1);
     } finally { await context.close(); }
   }

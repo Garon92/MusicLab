@@ -1149,10 +1149,10 @@ html.face-kids body::after,body.band-open::after{content:none}
 .kv-phone .kv-sign{width:34px;height:34px}
 .kv-phone .kv-sheet-body{overflow:auto;justify-content:flex-start;gap:8px}
 .kv-phone .kv-sheet-wardrobe .kv-sheet-body{justify-content:center}
-/* What the shelf says stands in the sheet's head, between its name and Záloha, so it covers no song below. */
-.kv-phone :is(.kv-sheet-shelf,.kv-sheet-replace) .kv-song-status{position:absolute;top:6px;right:98px;left:306px;height:56px;min-height:0;display:flex;align-items:center;gap:10px;font-size:14px;line-height:1.2}
+/* What the shelf says stands in the sheet's head, between its name and Záloha and as tall as the keys there, so it covers no song below. */
+.kv-phone :is(.kv-sheet-shelf,.kv-sheet-replace) .kv-song-status{position:absolute;top:6px;right:98px;left:306px;height:var(--ph-key);min-height:0;display:flex;align-items:center;gap:10px;font-size:14px;line-height:1.2}
 .kv-phone .kv-sheet-replace .kv-song-status{right:12px;left:360px}
-.kv-phone .kv-song-status .kv-song-action{flex:none;height:48px}
+.kv-phone .kv-song-status .kv-song-action{flex:none;height:var(--ph-key)}
 .kv-phone .kv-files>.kv-song-action:not(:first-child){min-width:52px}
 .kv-phone .kv-news{bottom:8px}
 .kv-phone .kv-costume{height:min(58vh,240px)}
