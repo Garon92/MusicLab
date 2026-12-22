@@ -6,6 +6,7 @@
    carries with the mouse, the same pointer events from another pointer. */
 "use strict";
 const assert = require("node:assert/strict");
+const loud = require("./loud.cjs");
 const main = [824, 384], sizes = [[824, 384], [800, 360], [780, 360], [915, 412], [1024, 600]];
 
 module.exports = async function mobileKids(reference) {
@@ -332,8 +333,7 @@ module.exports = async function mobileKids(reference) {
     await layout("Stage");
     const drummer = page.locator('#kids-band .kv-member[data-key="0"]');
     await page.waitForFunction(() => App.KidsMusic.levels()[0] < .02, null, { timeout: 4000 });
-    await tap(drummer);
-    await page.waitForFunction(() => App.KidsMusic.levels()[0] > .02, null, { timeout: 3000 });
+    await loud(page, 0, .02, () => tap(drummer));
     await hold(drummer, 1100);
     assert.deepEqual(await page.evaluate(() => [App.KidsMusic.resting(App.P, 0), document.querySelector('#kids-band .kv-member[data-key="0"]').classList.contains("kv-seated")]), [true, true], "a held member sits down");
     await tap(drummer);

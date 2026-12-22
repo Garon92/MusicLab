@@ -1365,6 +1365,7 @@ module.exports = async function regressions(page) {
       !/^"?Nunito/.test(getComputedStyle(e).fontFamily)).map(e => e.textContent)), [], "every word on the shelf is in the band's own font");
     const smazat = await key("removeSlot", '[data-index="4"]').boundingBox();
     await p.mouse.move(smazat.x + smazat.width / 2, smazat.y + smazat.height / 2); await p.mouse.down(); await held(p); await p.mouse.up();
+    await key("restoreSlot").waitFor();
     for (const [width, height] of [[1100, 620], [1280, 720], [1366, 768], [1600, 900], [1920, 1080], [2560, 1080]]) {
       await p.setViewportSize({ width, height });
       await p.evaluate(() => new Promise(requestAnimationFrame));
@@ -1431,9 +1432,13 @@ module.exports = async function regressions(page) {
     await pulsePage.waitForFunction(() => App.Seq.playing && App.KidsMusic.levels()[0] > .01, null, { timeout: 4000 });
     assert.deepEqual(await pulsePage.evaluate(() => App.P.tracks.map(t => t.clips[0].length).reduce((a, b) => a + b)), 0, "the tick writes no note");
     await pulsePage.evaluate(() => App.Kids.dispatch("disarm"));
-    await pulsePage.waitForTimeout(400);
-    const after = await pulsePage.evaluate(async () => { let m = 0; for (let i = 0; i < 20; i++) { m = Math.max(m, App.KidsMusic.levels()[0]); await new Promise(r => setTimeout(r, 50)); } return m; });
-    assert.ok(after < .005, "and stops with Hotovo: " + after);
+    // Silent for longer than a beat, by the audio clock: under load the last tick is heard a while after the press.
+    const silent = await pulsePage.evaluate(async () => {
+      const ctx = App.E.ctx, end = performance.now() + 15000; let loud = ctx.currentTime;
+      while (ctx.currentTime - loud < 1.2 && performance.now() < end) { if (App.KidsMusic.levels()[0] >= .005) loud = ctx.currentTime; await new Promise(r => setTimeout(r, 25)); }
+      return ctx.currentTime - loud;
+    });
+    assert.ok(silent >= 1.2, "and stops with Hotovo: silent for " + silent + " s");
   } finally { await pulsePage.close(); }
 
   // An audit found that two tabs on one draft lost the work of one of them. The band now plays in one tab at a time:
@@ -1498,7 +1503,9 @@ module.exports = async function regressions(page) {
     await key("rhythmTools").click();
     await countPage.evaluate(() => {
       window.firstLoopStep = null; window.armedAt = null;
-      const look = () => { const f = App.Seq.frame(); if (f) window.firstLoopStep = { step: f.absoluteStep, t: f.t }; else requestAnimationFrame(look); };
+      // Where the loop began, from the first step this page sees of it: a slow machine may draw the second one first.
+      const from0 = (step) => App.Conductor.time(App.P, step) - App.Conductor.time(App.P, 0);
+      const look = () => { const f = App.Seq.frame(); if (f) window.firstLoopStep = { step: f.absoluteStep, t: f.straightTime - from0(f.absoluteStep) }; else requestAnimationFrame(look); };
       requestAnimationFrame(look);
       // Counted from the press itself: a loaded machine can take a while to deliver Playwright's click.
       addEventListener("pointerdown", () => { window.armedAt = App.E.ctx.currentTime; }, { capture: true, once: true });
@@ -1511,7 +1518,7 @@ module.exports = async function regressions(page) {
     await countPage.waitForFunction(() => window.firstLoopStep, null, { timeout: 6000 });
     const loop = await countPage.evaluate(() => ({ ...window.firstLoopStep, armedAt: window.armedAt, bar: App.Conductor.time(App.P, 16) - App.Conductor.time(App.P, 0) }));
     const lead = loop.t - loop.armedAt;
-    assert.ok(loop.step === 0 && lead >= loop.bar && lead < loop.bar + .3, "the loop starts on beat 1 one bar later: " + JSON.stringify({ ...loop, lead }));
+    assert.ok(loop.step < 8 && lead >= loop.bar - 1e-6 && lead < loop.bar + .3, "the loop starts on beat 1 one bar later: " + JSON.stringify({ ...loop, lead }));
     // A tap is written once the loop is heard (App.heard), an output latency after the clock reaches it: a click sent
     // as the clock gets there can still land in the count-in.
     await countPage.waitForFunction((t) => App.heard() >= t, loop.t);
@@ -2076,49 +2083,62 @@ module.exports = async function regressions(page) {
       const { start, stop } = AudioBufferSourceNode.prototype;
       AudioBufferSourceNode.prototype.start = function (when, offset) { if (this.buffer === tape) window.tape7.push({ start: when, offset, at: this.context.currentTime }); return start.apply(this, arguments); };
       AudioBufferSourceNode.prototype.stop = function () { if (this.buffer === tape) window.tape7.push({ stop: true, at: this.context.currentTime }); return stop.apply(this, arguments); };
-      // PLAY ticks once itself, as it begins, and a slow machine may take a while over it: a first tick of the worker that
-      // comes late after that holds the reach out as any late tick does.
-      window.ticks7 = [E.ctx.currentTime]; App.Seq.play();
-      window.clock7.worker.addEventListener("message", () => window.ticks7.push(E.ctx.currentTime), true); // read before the scheduler works, as the scheduler reads it
+    });
+    // Storing half a minute of recording holds a loaded page up for a second: PLAY waits until its timers come evenly.
+    await slow7.evaluate(async () => {
+      for (let i = 0, even = 0; i < 400 && even < 20; i++) { const t = performance.now(); await new Promise(r => setTimeout(r, 25)); even = performance.now() - t < 60 ? even + 1 : 0; }
+      // When each tick came, by the very reading of the clock the scheduler goes by, the first after the worker's word: a
+      // slow machine may stand still between that reading and one of this check's own. PLAY's own tick is the first of
+      // them, and it may take a while itself: the wait for the next one counts from its beginning.
+      const E = App.E; window.ticks7 = [];
+      const read = Object.getOwnPropertyDescriptor(BaseAudioContext.prototype, "currentTime").get;
+      let next = true;
+      Object.defineProperty(E.ctx, "currentTime", { configurable: true, get() { const t = read.call(this); if (next && App.Seq.playing) { next = false; window.ticks7.push(t); } return t; } });
+      App.Seq.play();
+      window.clock7.worker.addEventListener("message", () => { next = true; }, true);
     });
     // From the last stroke heard before: the waits between strokes that are not a stroke apart (120 BPM: a sixteenth
     // of .125 s struck twice), the strokes that began later than asked (scheduled too late, or all at once), how far
     // ahead of the clock the furthest was scheduled, and whether the pads keep their turn.
-    let last7 = null;
+    // Time passes here by the audio clock, which a machine under load holds back as well: `from` is where it began.
+    const pass7 = async ms => slow7.waitForFunction(t => App.E.ctx.currentTime >= t, await slow7.evaluate(() => App.E.ctx.currentTime) + ms / 1000, { polling: 50, timeout: ms + 30000 });
+    let last7 = null, from7 = 0;
     const hear7 = async ms => {
-      await slow7.waitForTimeout(ms);
-      const notes = await slow7.evaluate(() => window.heard7.splice(0)), all = last7 ? [last7, ...notes] : notes;
-      last7 = notes.at(-1) || last7;
+      const from = from7;
+      await pass7(ms);
+      const [notes, now] = await slow7.evaluate(() => [window.heard7.splice(0), App.E.ctx.currentTime]), all = last7 ? [last7, ...notes] : notes;
+      last7 = notes.at(-1) || last7; from7 = now;
       const runs = [];
       for (const n of all) if (runs.at(-1)?.note === n.note) runs.at(-1).n++; else runs.push({ note: n.note, n: 1 });
       return {
-        strokes: notes.length, notes,
+        strokes: notes.length, notes, from,
         waits: all.slice(1).map((n, i) => n.t0 - all[i].t0).filter(w => Math.abs(w - 0.0625) > 1e-4).map(w => +w.toFixed(3)),
         late: notes.filter(n => !(Math.abs(n.t0 - n.asked) < 1e-6)).length,
         lead: +Math.max(...notes.map(n => n.t0 - n.at)).toFixed(3),
         turn: runs.every((r, i) => (i === 0 || i === runs.length - 1 || r.n === 2) && (i === 0 || r.note === 36 + (runs[i - 1].note - 35) % 4)),
       };
     };
-    const show7 = ({ notes, ...rest }) => JSON.stringify(rest);
-    // How far ahead a clock at 25 ms may schedule: the old reach of .12 s and half a step past it, unless the page
-    // itself held a tick back (a machine under load), when the reach covers that wait. A wait counts from the tick that
-    // ends it, as the scheduler counts it, PLAY's own tick included: under load the worker's first tick can come 0.15 s late.
-    const short7 = (from, to) => slow7.evaluate(([a, b]) => { const t = window.ticks7.filter(x => x <= b); return Math.max(0, ...t.slice(1).map((x, i) => x - t[i]).filter((w, i) => t[i + 1] >= a)); }, [from, to])
-      .then(gap => +(Math.max(0.12, 2 * gap) + 0.0625 + 0.01).toFixed(3));
+    const show7 = ({ notes, from, ...rest }) => JSON.stringify(rest);
+    // The longest wait between two ticks, of those that ended since one moment and before another.
+    const gap7 = (since, until = 1e9) => slow7.evaluate(([a, b]) => Math.max(0, ...window.ticks7.slice(1).map((t, i) => t >= a && t < b ? t - window.ticks7[i] : 0)), [since, until]);
+    // The music at a clock of 25 ms, and how far ahead it may be scheduled: the old reach of .12 s and half a step past it,
+    // unless the page itself held a tick back (a machine under load), when the reach covers that wait for two seconds. A
+    // page held back for longer than the clock reaches ahead strikes late or pauses whatever the app does: listen again.
+    const steady7 = async () => {
+      for (let go = 1; ; go++) {
+        const heard = await hear7(1500), gap = await gap7(heard.from - 2), within = +(Math.max(0.12, 2 * gap) + 0.0625 + 0.01).toFixed(3);
+        if (heard.strokes >= 20 && !heard.waits.length && !heard.late || gap <= 0.06 || go === 6) return { ...heard, within };
+      }
+    };
     // The recording since a moment: how often it was stopped and started, and the step its first start is from, with
     // the pad struck at that moment (the pad of that step when the two agree).
     const tape7 = (since, notes) => slow7.evaluate(since => window.tape7.filter(x => x.at >= since), since).then(list => {
       const starts = list.filter(x => "start" in x), first = starts[0], step = first ? first.offset / 0.125 : -1;
       return { stops: list.length - starts.length, starts: starts.length, step: +step.toFixed(4), pad: notes.find(n => Math.abs(n.t0 - first?.start) < 1e-6)?.note, pads: 36 + Math.round(step) % 4 };
     });
-    let a7 = await hear7(1500), a7reach = await short7(0, Infinity);
-    // A page held back for longer than the clock reaches ahead strikes late whatever the app does: listen again.
-    for (let i = 0; i < 3 && a7.late && a7reach > 2 * 0.12 + 0.0725; i++) {
-      const since = await slow7.evaluate(() => App.E.ctx.currentTime);
-      a7 = await hear7(1500); a7reach = await short7(since, Infinity);
-    }
-    assert.ok(a7.strokes >= 20 && !a7.waits.length && !a7.late && a7.turn && a7.lead <= a7reach,
-      "a clock at 25 ms: every stroke in turn and on time, scheduled no further ahead than before: " + show7(a7) + " within " + a7reach);
+    const a7 = await steady7();
+    assert.ok(a7.strokes >= 20 && !a7.waits.length && !a7.late && a7.turn && a7.lead <= a7.within,
+      "a clock at 25 ms: every stroke in turn and on time, scheduled no further ahead than before: " + show7(a7));
     // The tab is hidden and its clock slows to a tick a second: the music was scheduled the whole way ahead at once.
     await slow7.evaluate(() => {
       for (const [key, value] of [["hidden", true], ["visibilityState", "hidden"]]) Object.defineProperty(document, key, { configurable: true, get: () => value });
@@ -2128,28 +2148,36 @@ module.exports = async function regressions(page) {
     const b7 = await hear7(4000);
     assert.ok(b7.strokes >= 56 && !b7.waits.length && !b7.late && b7.turn && b7.lead > 1,
       "hidden, with a tick a second: every step of every beat sounds, on time, for seconds: " + show7(b7));
-    // Shown again with the clock at 25 ms: the music runs on, and the reach falls back to what it was.
-    const shown7 = await slow7.evaluate(() => {
+    // Shown again with the clock at 25 ms: the music runs on, and the reach falls back to what it was two seconds later
+    // (what was scheduled until then lasts for two more).
+    await slow7.evaluate(() => {
       delete document.hidden; delete document.visibilityState;
       document.dispatchEvent(new Event("visibilitychange"));
       window.clock7.set(25);
-      return App.E.ctx.currentTime;
     });
-    const c7 = await hear7(5500), near7 = c7.notes.filter(n => n.at > shown7 + 4.2).map(n => +(n.t0 - n.at).toFixed(3)), c7reach = await short7(shown7 + 2.2, Infinity);
-    assert.ok(!c7.waits.length && !c7.late && c7.turn && near7.length >= 3 && Math.max(...near7) <= c7reach,
-      "shown again, the music goes on and the reach comes back to a moment: " + show7(c7) + " " + JSON.stringify(near7) + " within " + c7reach);
+    const c7 = await hear7(3500), near7 = await steady7();
+    assert.ok(!c7.waits.length && !c7.late && c7.turn, "shown again, the music goes on: " + show7(c7));
+    assert.ok(near7.strokes >= 3 && !near7.waits.length && !near7.late && near7.turn && near7.lead <= near7.within, "and the reach comes back to a moment: " + show7(near7));
     // A slow clock in a page that says nothing of being hidden (as WebKit's page behind others): the first slow tick
     // finds the music run out, which then goes on from where it stopped, from then, and stays whole. The recording
-    // that played on through the pause starts again with the music, from the step the music goes on with.
-    const slowed7 = await slow7.evaluate(() => { window.clock7.set(1000); return App.E.ctx.currentTime; });
-    const d7 = await hear7(3500), dt7 = await tape7(slowed7, d7.notes);
-    assert.ok(d7.waits.length === 1 && d7.waits[0] > 0.5 && d7.waits[0] < 1.3 && !d7.late && d7.turn && d7.strokes >= 30,
-      "a slow clock unannounced costs one pause at its first slow tick, and no stroke: " + show7(d7));
+    // that played on through the pause starts again with the music, from the step the music goes on with. (A page held
+    // back in the last two seconds still reaches further, which shortens the pause: that is no trial, and it goes again.)
+    let slowed7 = 0, d7 = null;
+    for (let go = 1; ; go++) {
+      for (let i = 0; i < 20; i++) { await hear7(250); if (await gap7(from7 - 2) <= 0.15) break; }
+      slowed7 = await slow7.evaluate(() => { window.clock7.set(1000); return App.E.ctx.currentTime; });
+      d7 = await hear7(3500);
+      if (await gap7(slowed7 - 2, slowed7 + 0.5) <= 0.15 || go === 6) break;
+      await slow7.evaluate(() => window.clock7.set(25));
+    }
+    const dt7 = await tape7(slowed7, d7.notes), dg7 = await gap7(slowed7);
+    assert.ok(d7.waits.length === 1 && d7.waits[0] > 0.5 && d7.waits[0] < dg7 && !d7.late && d7.turn && d7.strokes >= 30,
+      "a slow clock unannounced costs one pause at its first slow tick, and no stroke: " + show7(d7) + " within " + dg7);
     assert.ok(dt7.stops === 1 && dt7.starts === 1 && Number.isInteger(dt7.step) && dt7.pad === dt7.pads, "and the recording goes on with the music: " + JSON.stringify(dt7));
     // The clock stops for three seconds (a frozen page, a computer asleep): the music resumes from then without
     // sounding the gap at once, nothing in it late, the pads in their turn, the recording again with it.
     await slow7.evaluate(() => window.clock7.set(0));
-    await slow7.waitForTimeout(3000);
+    await pass7(3000);
     const woke7 = await slow7.evaluate(() => { window.clock7.set(25); return App.E.ctx.currentTime; });
     const e7 = await hear7(1500), after7 = e7.notes.filter(n => n.at >= woke7), et7 = await tape7(woke7, e7.notes);
     assert.ok(e7.waits.length === 1 && !e7.late && e7.turn && after7.length >= 10 && after7.every(n => n.t0 >= woke7),

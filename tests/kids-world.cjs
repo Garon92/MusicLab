@@ -1,5 +1,6 @@
 "use strict";
 const assert=require("node:assert/strict");
+const loud = require("./loud.cjs");
 const fs=require("node:fs/promises");
 
 // A first visit in a fresh browser, as a walk through loading, offline and error states found it wanting: a song link
@@ -90,7 +91,8 @@ async function firstVisits(browser,reference,errors,code){
     let release;
     const {context,p}=await visit(base.href,async p=>{release=await holding(p,/\/js\/main\.js/);},"commit");
     try {
-      await p.waitForFunction(()=>document.querySelector("#st .st-m"));
+      // Nothing is drawn before the styles are in, and until then WebKit runs no animation frame to look on.
+      await p.waitForFunction(()=>document.querySelector("#st .st-m") && [...document.querySelectorAll('link[rel="stylesheet"]')].every(l=>l.sheet),null,{polling:50});
       assert.deepEqual(await p.evaluate(()=>[getComputedStyle(document.querySelector("#st .st-m"),"::before").content,getComputedStyle(document.querySelector(".find-console")).display,
         getComputedStyle(document.getElementById("sg")).backgroundColor===getComputedStyle(document.getElementById("ed")).backgroundColor]),['"LOADING THE CONSOLE"',"none",true]);
       await release();
@@ -168,12 +170,7 @@ module.exports=async function kidsWorld(reference){
     await page.getByRole("button",{name:"Play pattern or song",exact:true}).click();
     await page.getByRole("button",{name:"Stop playback",exact:true}).click();
     for(let part=4;part<12;part++){
-      // Struck again until the meter is caught: a busy machine draws too seldom to see every short sound.
-      for(let tries=0;;tries++){
-        await page.evaluate(part=>App.KidsMusic.audition(part,0),part);
-        if(await page.waitForFunction(part=>App.KidsMusic.levels()[part]>.006,part,{timeout:4000}).then(()=>true,()=>false))break;
-        assert.ok(tries<5,"the meter of part "+part+" moves");
-      }
+      await loud(page,part,.006,()=>page.evaluate(part=>App.KidsMusic.audition(part,0),part));
       if(part<8) assert.equal(await page.evaluate(i=>App.KidsMusic.levels()[i+4],part),0,"idle partner meter");
     }
     const summary=await page.evaluate(async()=>{

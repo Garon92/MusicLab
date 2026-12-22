@@ -1,7 +1,7 @@
 "use strict";
 
 const assert = require("node:assert/strict");
-const held = require("./held.cjs");
+const held = require("./held.cjs"), loud = require("./loud.cjs");
 const sizes = [[1100,620],[1280,720],[1366,768],[1600,900],[1920,1080],[2560,1080]];
 
 async function checkPanel(page, label, controlScope="") {
@@ -859,9 +859,12 @@ module.exports = async function kidsUI(reference) {
       App.E.play=function(i,note,vel,t,...rest){window.speedTicks.push({i,note,vel,t});return play.call(this,i,note,vel,t,...rest);};
       App.KidsMusic.ticks=(...args)=>{window.tickCalls++;return ticks(...args);};
     });
-    await tempo.tap({position:{x:Math.floor(bounds.width-6),y:Math.floor(bounds.height/2)}});
-    assert.equal(await page.evaluate(()=>App.P.bpm),148);
-    await page.waitForFunction(()=>App.KidsMusic.levels()[0]>.001);
+    await loud(page,0,.001,async again=>{
+      // Only a new speed is heard: once more means by way of the slowest.
+      if(again){await tempo.tap({position:{x:6,y:Math.floor(bounds.height/2)}});await page.evaluate(()=>{window.speedTicks.length=window.tickCalls=0;});}
+      await tempo.tap({position:{x:Math.floor(bounds.width-6),y:Math.floor(bounds.height/2)}});
+      assert.equal(await page.evaluate(()=>App.P.bpm),148);
+    });
     const speedTicks=await page.evaluate(()=>window.speedTicks.splice(0));
     assert.ok(speedTicks.length===4 && speedTicks.every(t=>t.i===0 && t.note===39 && t.vel<=.5),"four soft hi-hat ticks "+JSON.stringify(speedTicks));
     assert.ok(speedTicks.slice(1).every((t,k)=>Math.abs(t.t-speedTicks[k].t-30/148)<.002),"a beat apart at the new speed");

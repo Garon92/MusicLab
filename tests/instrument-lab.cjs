@@ -124,7 +124,7 @@ module.exports=async function instrumentLab(reference) {
       const sound=async o=>{const P=App.newProject();Object.assign(P.tracks[T].syn,{w1:2,lv1:.8,lv2:.5,w2:0,cut:20000,fenv:0,aa:.001,as:1,ar:.005,mode:0},o);
         const ctx=new OfflineAudioContext(2,.8*sr,sr),E=App.Engine(ctx,()=>P,{offline:true,stems:[{type:"track",index:T,point:"post"}]});
         E.syncAll();E.play(T,57,1,.1,.6);return (await ctx.startRendering()).getChannelData(0);};
-      const a=await sound({lv1:0,fm:.5,w1:2,oct1:0}),b=await sound({lv1:0,fm:.5,w1:3,oct1:1});out.silentOsc1=a.every((v,i)=>v===b[i])&&a.some(v=>v!==0);
+      const a=await sound({lv1:0,fm:.5,w1:2,oct1:0}),b=await sound({lv1:0,fm:.5,w1:3,oct1:1});out.silentOsc1=a.every((v,i)=>Math.abs(v-b[i])<1e-9)&&a.some(v=>v!==0); // two equal renders can differ by 1e-22
       App.P.tracks[T].kind="syn";Object.assign(App.P.tracks[T].syn,{design:0,w1:2,lv1:0,sub:0,fm:.5});App.select(T,0);App.Dv.build();
       const look=()=>[...document.querySelectorAll("#dv .pm.idle")].map(e=>e.getAttribute("aria-label"));out.idle=look().filter(x=>/^OSC 1|^FM/.test(x));
       Object.assign(App.P.tracks[T].syn,{design:2,lv1:.8,fm:0});App.P.tracks[T].syn.frames=[L.frameOf()];App.Dv.build();out.scan=look().includes("WAVETABLE FRAME POSITION");

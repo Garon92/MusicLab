@@ -1,5 +1,6 @@
 "use strict";
 const assert = require("node:assert/strict");
+const loud = require("./loud.cjs");
 
 module.exports = async function kidsMusic(reference) {
   const ctx = await reference.context().browser().newContext({viewport:{width:1280,height:720}});
@@ -77,8 +78,7 @@ module.exports = async function kidsMusic(reference) {
     for (const tone of [vibrato.slow,vibrato.fast]) assert.ok(tone.min<414 && tone.max>471,JSON.stringify(vibrato));
     assert.ok(Math.abs(vibrato.slow.hz-2)<.7 && Math.abs(vibrato.fast.hz-10)<.7,JSON.stringify(vibrato));
 
-    await page.evaluate(()=>{App.KidsMusic.audition(2,2,3);});
-    await page.waitForFunction(()=>App.KidsMusic.levels()[2]>.012);
+    await loud(page,2,.012,()=>page.evaluate(()=>{App.KidsMusic.audition(2,2,3);}));
     assert.deepEqual(await page.evaluate(()=>[0,1,3].map(i=>App.KidsMusic.levels()[i])),[0,0,0]);
     await page.evaluate(()=>{
       const E=App.E,devices=navigator.mediaDevices;
