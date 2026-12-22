@@ -315,7 +315,7 @@ html.face-kids.unloaded body:has(>#kids-root[hidden])::before,html.unloaded #kid
 /* Restoring into a full shelf: the backup's song that waits for a place stands beside the answers, as its cover will. */
 .kv-incoming{display:flex;align-items:center;gap:9px;flex:0 1 auto;min-width:0;height:64px;margin-inline-start:auto;padding:3px 12px 3px 4px;border:2px dashed #8b8b77;border-radius:12px;background:#fff6e1}
 .kv-incoming .kv-sleeve{position:relative;display:block;flex:0 0 auto;width:78px;height:100%}
-.kv-song-info{display:grid;min-width:0;gap:4px;font-size:clamp(15px,1.22vw,19px);line-height:1.15}
+.kv-song-info{display:grid;min-width:0;gap:4px;font-family:"Nunito",system-ui,sans-serif;font-size:clamp(15px,1.22vw,19px);line-height:1.15}
 .kv-song-info>strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .kv-song-info>span{font-size:13px;font-weight:500;color:#41564c}
 .kv-remove-song{flex:0 0 68px;flex-direction:column;align-self:stretch;height:auto;gap:2px;padding:4px;background:#f4e9d3;border-color:#a79c84;box-shadow:0 2px #999780;font-size:12px}

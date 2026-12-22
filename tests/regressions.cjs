@@ -1034,14 +1034,14 @@ module.exports = async function regressions(page) {
   // The paper goes down before the first frame now: when the page's own scripts have run, the console is still hidden.
   const reload = await page.context().browser().newPage({ viewport: { width: 1100, height: 620 } });
   await reload.addInitScript(() => document.addEventListener("DOMContentLoaded", () => {
-    window.firstLook = { app: getComputedStyle(document.getElementById("app")).visibility, paper: getComputedStyle(document.body).backgroundColor, kids: !document.getElementById("kids-root").hidden };
+    window.firstLook = { app: getComputedStyle(document.getElementById("app")).display, paper: getComputedStyle(document.body).backgroundColor, kids: !document.getElementById("kids-root").hidden };
   }));
   const kidsUrl = new URL(page.url()); kidsUrl.search = "?kids";
   await reload.goto(kidsUrl.href);
   await reload.waitForFunction(() => App.Kids.active && document.querySelector("#kids-root .kv-cell"));
-  assert.deepEqual(await reload.evaluate(() => window.firstLook), { app: "hidden", paper: "rgb(234, 211, 174)", kids: false }, "before the kids' face is up, the console is not shown");
+  assert.deepEqual(await reload.evaluate(() => window.firstLook), { app: "none", paper: "rgb(234, 211, 174)", kids: false }, "before the kids' face is up, the console is not shown");
   await reload.evaluate(() => App.Kids.leave());
-  assert.deepEqual(await reload.evaluate(() => [document.documentElement.classList.contains("face-kids"), getComputedStyle(document.getElementById("app")).visibility]), [false, "visible"], "and it comes back when the console does");
+  assert.deepEqual(await reload.evaluate(() => [document.documentElement.classList.contains("face-kids"), getComputedStyle(document.getElementById("app")).display]), [false, "grid"], "and it comes back when the console does");
   await reload.close();
 
   // A walk through the kids' face as a child found: a slow tap on an empty beat made an accented note, a new song threw
@@ -1238,7 +1238,7 @@ module.exports = async function regressions(page) {
       });
       const consoleAt = new URL(page.url()); consoleAt.search = ""; consoleAt.hash = "";
       await plain.goto(consoleAt.href);
-      await plain.waitForFunction(() => window.paperLaid && window.App?.P && !App.Kids.active && !document.documentElement.classList.contains("face-kids") && getComputedStyle(document.getElementById("app")).visibility === "visible", null, { timeout: 8000 });
+      await plain.waitForFunction(() => window.paperLaid && window.App?.P && !App.Kids.active && !document.documentElement.classList.contains("face-kids") && getComputedStyle(document.getElementById("app")).display === "grid", null, { timeout: 8000 });
     } finally { await plain.context().close(); }
   } finally { await songLinks.close(); }
 
@@ -1338,6 +1338,7 @@ module.exports = async function regressions(page) {
     assert.deepEqual(thrown, [], "nothing threw");
   } finally { await files.close(); }
 
+  // A button does not take the font around it, so the covers' names stood in the browser's Arial on a shelf in Nunito.
   // The audit found the shelf clipped: Vrátit smazání hung over the panel's right edge at 1100x620, 1920x1080 and
   // 2560x1080, the status line fell off its bottom with eight songs and the rename row open, a long name was cut to
   // one line, and a link to copy vanished at the next repaint.
@@ -1349,6 +1350,8 @@ module.exports = async function regressions(page) {
     await p.waitForFunction(() => App.Kids.active && document.querySelector("#kids-root .kv-cell"));
     await p.evaluate(() => { const d = App.Kids.dispatch; for (let i = 0; i < 8; i++) { d("new", "discard"); d("track", 4 + i % 8); d("stamp", i % 6, i); d("rename", i === 2 ? "Písnička pro babičku a dědu" : "Píseň " + (i + 1)); d("save"); } });
     await key("shelf").click();
+    assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll(".kv-sheet:not([hidden]) *")].filter(e => e.getClientRects().length && [...e.childNodes].some(n => n.nodeType === 3 && n.data.trim()) &&
+      !getComputedStyle(e).fontFamily.startsWith("Nunito")).map(e => e.textContent)), [], "every word on the shelf is in the band's own font");
     const smazat = await key("removeSlot", '[data-index="4"]').boundingBox();
     await p.mouse.move(smazat.x + smazat.width / 2, smazat.y + smazat.height / 2); await p.mouse.down(); await held(p); await p.mouse.up();
     for (const [width, height] of [[1100, 620], [1280, 720], [1366, 768], [1600, 900], [1920, 1080], [2560, 1080]]) {
@@ -1466,7 +1469,7 @@ module.exports = async function regressions(page) {
     await key("lock").click(); await press(1200);
     assert.deepEqual(await lockPage.evaluate(() => [App.Kids.active, !!document.querySelector("#kids-root .kv-sheet:not([hidden])")]), [true, false], "a tap or a short hold stays in the band and asks nothing");
     await press(2200);
-    await lockPage.waitForFunction(() => !App.Kids.active && getComputedStyle(document.getElementById("app")).visibility === "visible", null, { timeout: 4000 });
+    await lockPage.waitForFunction(() => !App.Kids.active && getComputedStyle(document.getElementById("app")).display === "grid", null, { timeout: 4000 });
     assert.equal(await lockPage.evaluate(() => document.documentElement.classList.contains("face-kids") || new URL(location.href).searchParams.has("kids")), false, "the hold alone reaches the console");
   } finally { await lockPage.close(); }
 
@@ -1611,7 +1614,7 @@ module.exports = async function regressions(page) {
     await back.click(); await pressFor(b, back, 1200);
     assert.deepEqual(await b.evaluate(() => [App.Kids.active, !!document.querySelector(".kv-away:not([hidden])"), document.getElementById("app").hidden]), [false, true, true], "a tap or a short hold stays on the band's screen");
     await pressFor(b, back, 2200);
-    await b.waitForFunction(() => !App.Kids.active && !document.getElementById("app").hidden && getComputedStyle(document.getElementById("app")).visibility === "visible");
+    await b.waitForFunction(() => !App.Kids.active && !document.getElementById("app").hidden && getComputedStyle(document.getElementById("app")).display === "grid");
   } finally { await holes.close(); }
 
   // At 1024 × 768 the band left for a console under its "BUILT FOR A WINDOW OF 1100 × 620 OR LARGER" notice, which also
