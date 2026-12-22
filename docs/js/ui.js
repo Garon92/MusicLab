@@ -111,7 +111,7 @@
   UI.tip = () => {
     const el = UI.tipEl?.isConnected ? UI.tipEl : (UI.tipEl = null);
     const text = fingers(fixed ?? (el ? UI.tipOf(el) : null));
-    if (hintEl) hintEl.textContent = text ?? fingers(UI.touch ? IDLE_TOUCH : IDLE);
+    if (hintEl) hintEl.textContent = text ?? (App.Guide?.on() ? "" : fingers(UI.touch ? IDLE_TOUCH : IDLE)); // while the guide says what to do, a control's own hint is all there is beside it
     // An open dialog covers the status line, so it carries its own strip: the same hint, else what the dialog is for.
     const dlg = [...document.querySelectorAll("dialog.console-dialog[open]")].pop();
     if (!dlg) return;

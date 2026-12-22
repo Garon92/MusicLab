@@ -66,6 +66,7 @@
 
     add("Play / stop","Transport","start transport přehrát zastavit",()=>App.playToggle(),"SPACE");
     add("Stop, all sound off","Transport","panic all notes off ticho",()=>App.silence(),"ESC");
+    add("Guide to a first beat","Transport","guide tutorial help first beat start learn how to intro tour status line skip návod průvodce začátek nápověda",()=>App.Guide.run());
     add("Kids music studio","View / Kids","kids mode child band loops echo modulation sound playground dětské kapela polička",()=>App.openBand());
     note("Studio","Costumes · hold a musician, tap each to hear it","HOLD","kids band change sound costume wardrobe compare ring zvuky nástroje zpátky");
     note("Studio","How loud the band plays","HLASITOST","kids master volume loud quiet hlasitost potichu nahlas");

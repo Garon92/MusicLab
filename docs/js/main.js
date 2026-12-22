@@ -592,6 +592,7 @@
     App.P = project;
     App.commit(what); App.Projects?.flush(); // this one and the one it replaces, each to its place in Projects
     App.refresh(); App.Workspace.focus("");
+    App.Guide?.opened();
   }
   // Another project on the console, from Projects or from the band. False when something else was asked for meanwhile.
   async function openProject(project, what) {
@@ -1020,6 +1021,7 @@
       document.fonts.ready.then(relayout); document.fonts.addEventListener("loadingdone", relayout);
       for (const weight of [400, 500]) document.fonts.load(weight + " 1em " + App.FONT).catch(() => {});
     }
+    App.Guide?.init(); // the way to a first beat, for whoever opens the console for the first time (guide.js)
   }
   // What the band asks of the console it takes the screen from and gives it back to.
   const bridge = {

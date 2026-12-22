@@ -52,6 +52,11 @@ html.pocket #top > .tc.grp:last-of-type { border-left: 1px solid var(--ln2); }
 /* ── the status line ── */
 html.pocket #st { gap: 10px; padding: 0 8px; font-size: 10px; letter-spacing: 0.06em; }
 html.pocket #st .st-s { flex: 0 1 auto; min-width: 0; max-width: 34%; overflow: hidden; text-overflow: ellipsis; }
+/* while the guide runs its line is a finger high, and the panel above it that much lower: nothing is covered */
+html.pocket #app:has(.st-g) { grid-template-rows: 46px minmax(0, 1fr) 42px; }
+html.pocket #st:has(.st-g) { padding-left: 0; }
+html.pocket #st .st-g { gap: 6px; padding-left: 10px; font-size: 12px; }
+html.pocket #st .st-g .bt { height: 40px; min-width: 56px; padding: 0 10px; font-size: 11px; }
 
 /* ── what every panel shares: a header of 40 px controls that slides when it is longer than the screen ── */
 html.pocket #app > .pn, html.pocket #sg { min-height: 0; min-width: 0; }

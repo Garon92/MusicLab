@@ -251,6 +251,9 @@ html:not(.pocket) .mx-p.sel.cue .pm:not(:hover, .dr) .v::before, html.pocket .mx
 .st-m { color: var(--am); }
 .st-s { color: var(--t3); }
 #st.full .st-s { display: none; } /* a hint or a message that needs the whole line has it (ui.js) */
+#st .st-g { flex: none; display: flex; align-items: center; gap: 0.6rem; height: 100%; padding-left: 0.6rem; background: var(--am2); color: var(--am); font-size: var(--fm); } /* the guide to a first beat (guide.js) */
+.st-g:has([role=status]:empty) { opacity: 0; } .st-g:not(:has(.bt)) { padding-right: 0.6rem; }
+.st-k { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } /* said to a screen reader only */
 /* Until main.js has built the console its frame stands empty: the status line says it is loading, its two buttons wait
    for the scripts that run them, and the signal panel shows no slab of grid lines. A script that did not come
    (index.html marks html.unloaded) is said instead, whenever no other message is on the line. */
@@ -464,7 +467,11 @@ html:not(.pocket) .mx-s:not(:has(.sl:not(.e))) > .sl:first-of-type::before {
 /* ── shared states ── */
 .learning-midi [data-midi-target] { outline: 1px solid var(--am); cursor: crosshair; }
 .cl.running-clip { background-image: linear-gradient(to right, transparent var(--clip-phase), var(--am) var(--clip-phase), var(--am) calc(var(--clip-phase) + 1px), transparent calc(var(--clip-phase) + 1px)); box-shadow: inset 0 -1px var(--am); }
-.finder-hit { outline: 2px solid var(--am); outline-offset: -2px; }
+.finder-hit, .guide-hit { outline: 2px solid var(--am); outline-offset: -2px; }
+.guide-hit > .b { inset: auto 2px 2px; } /* a value's bar stands inside the outline, not over it */
+.guide-cells { position: absolute; pointer-events: none; } /* over the cells of the note grid the guide speaks of */
+@media (prefers-reduced-motion: no-preference) { .guide-new { animation: guide-new 0.5s steps(1) 4; } } /* where the next step is; then it stands still */
+@keyframes guide-new { 50% { outline-color: transparent; } }
 .zone-summary { display: grid; grid-column: span 4; grid-row: span 2; align-content: center; padding: 0.4em; background: var(--pn); color: var(--t2); }
 .inst-overview { display: flex; align-items: center; padding: 0.36rem; overflow: hidden; overflow-wrap: anywhere; background: var(--pn); color: var(--t2); font-size: 0.9rem; }
 #st .find-console, #st #kids-entry { flex: 0 0 auto; height: 100%; padding: 0 0.6em; color: var(--t2); }
