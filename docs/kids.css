@@ -958,6 +958,14 @@ html.face-kids body::after,body.band-open::after{content:none}
 @media(orientation:landscape){.kv-turn-upright{display:none}.kv-turn-small{display:block}.kv-turn-tablet{animation:none;transform:rotate(90deg)}.kv-turn-arrow{display:none}}
 /* A phone or a tablet in the hand is no computer: the word about a computer's window is left off its cover. */
 @media(hover:none) and (pointer:coarse){.kv-turn-computer{display:none}}
+/* The app, offered in an Android browser: a key of the desk. On its side the cover is as low as the band found it, so the
+   picture, which has nothing left to say there, leaves its height to the words and the key. */
+.kv-turn-app{display:inline-flex;align-items:center;gap:10px;min-height:52px;padding:4px 20px;border:2px solid #23394c;border-radius:16px;background:#9fceb1;box-shadow:0 3px 0 #23394c;
+  color:#23394c;font:800 clamp(16px,2.4vw,20px)/1.1 "Nunito",system-ui,sans-serif;text-decoration:none}
+.kv-turn-app>svg{flex:none;width:28px;height:28px}
+.kv-turn-app:active{transform:translateY(2px);box-shadow:0 1px 0 #23394c}
+.kv-turn-app:focus-visible{outline:3px solid #853b12;outline-offset:3px}
+@media(orientation:landscape){.kv-turn-android>.kv-turn-picture{display:none}}
 
 /* The pages of a long song strip: whole rows of places stand in the middle with the arrows beside them, and small dots
    under the strip's name say which page of how many, the page shown filled. */

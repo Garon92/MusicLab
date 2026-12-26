@@ -366,8 +366,11 @@
   /* The file itself to another app: the system's sheet, where the browser gives it files. Resolves "shared", "left" when
      the sheet was closed, or "failed". */
   const asFile = (blob, name) => new File([blob], name.replace(/[\\/:*?"<>|]/g, "-"), { type: blob.type });
-  // The Android app, always the newest: from a browser the band's parents' page and FIND lead to it, and FILE on Android.
+  // The Android app, always the newest: from a browser the band's parents' page and FIND lead to it. In an Android browser
+  // (App.offerApp; native.js has set App.version in the app itself) FILE does too, and so do both covers that ask to turn
+  // the phone: under the browser's bars a phone on its side is often too low for the band, and the app has the whole screen.
   App.apk = "https://github.com/Garon92/MusicLab/releases/latest/download/MusicLab.apk";
+  App.offerApp = !App.version && /Android/.test(navigator.userAgent);
   App.getApp = () => { UI.msg("DOWNLOADING MUSICLAB.APK · OPEN IT ON AN ANDROID PHONE OR TABLET TO INSTALL"); location.href = App.apk; };
   App.canShareFile = (blob, name) => { try { return !!navigator.canShare?.({ files: [asFile(blob, name)] }); } catch { return false; } };
   App.shareFile = async (blob, name, title) => {
@@ -1086,6 +1089,13 @@
     way.dataset.tip = "THE CONSOLE WANTS A WINDOW ON ITS SIDE · THE KIDS' BAND IS ONE TAP AWAY";
     way.addEventListener("click", enter);
     document.body.append(way);
+    // On Android the app is offered below it. It opens on the band, so the way from there to the console is said with it.
+    if (App.offerApp) {
+      const offer = document.createElement("div"), get = document.createElement("a"), note = document.createElement("p");
+      offer.id = "app-way"; get.href = App.apk; get.textContent = "GET THE ANDROID APP";
+      note.textContent = "OPENS ON POCKET BAND · HOLD RODIČE 2 S FOR THE CONSOLE";
+      offer.append(get, note); document.body.append(offer);
+    }
   }
 
   function boot() {

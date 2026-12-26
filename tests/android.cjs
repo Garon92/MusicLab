@@ -3,10 +3,13 @@
    share and a song link carry the public address, the back gesture asks the face on screen, the music stops and the
    screen sleeps when the app leaves, a newer version is offered, fetched and stopped in both faces, and the app hears
    the face and when it is ready. In a browser without the bridge, native.js changes nothing. What the app itself does
-   with a newer version (Updates.kt) the test says for it, step by step. */
+   with a newer version (Updates.kt) the test says for it, step by step. An Android browser offers the app on the covers
+   that ask to turn the phone; no other browser does, nor the app itself. */
 "use strict";
 const assert = require("node:assert/strict");
 const held = require("./held.cjs");
+const PIXEL = "Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Mobile Safari/537.36";
+const IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1";
 
 // The app's bridge as the page sees it: synchronous calls, written down, and the pieces of every file kept.
 function standIn() {
@@ -32,13 +35,56 @@ function standIn() {
   window.androidStandIn = { calls, files, refuseShares(no = true) { shares = !no; } };
 }
 
+// What a cover shows once the window has its new size (a frame later in WebKit): its words, the keys on it and the offer.
+// A cover holds when all of it is in the window, one thing under the other.
+const cover = (page) => page.evaluate(async () => {
+  await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+  const shown = e => e.getClientRects().length > 0, box = e => e.getBoundingClientRect();
+  const parts = [...document.querySelectorAll(".kv-turn > *, #kids-way, #app-way > *")].filter(shown), at = parts.map(box).sort((a, b) => a.top - b.top);
+  const get = [...document.querySelectorAll(".kv-turn-app, #app-way a")].filter(shown), r = get[0] && box(get[0]);
+  return { title: [...document.querySelectorAll(".kv-turn-title span")].filter(shown).map(e => e.textContent).join("|"),
+    holds: at.every((r, i) => r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight && (!i || r.top >= at[i - 1].bottom)),
+    offers: get.map(a => a.textContent + " " + a.href), finger: !r || (r.height >= 48 && get[0].contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))) };
+});
+async function offer(browser, address) {
+  const engine = browser.browserType().name(), APK = "https://github.com/Garon92/MusicLab/releases/latest/download/MusicLab.apk";
+  for (const [userAgent, android] of [[PIXEL, true], [IPHONE, false]]) for (const band of [true, false]) {
+    const context = await browser.newContext({ viewport: { width: 384, height: 747 }, userAgent, hasTouch: true, ...(engine !== "firefox" && { isMobile: true }) });
+    const page = await context.newPage(), errors = [], asked = [];
+    page.on("pageerror", e => errors.push(e.message)); page.setDefaultTimeout(9000);
+    try {
+      await page.route("https://github.com/**", route => { asked.push(route.request().url()); return route.fulfill({ status: 204 }); }); // 204: the page stays, as when a file is saved
+      await page.goto(address + (band ? "?kids" : ""));
+      await page.waitForFunction(band => band ? App.Kids?.active && document.querySelector(".kv-turn") : document.getElementById("kids-way") && document.querySelector("#ed canvas"), band);
+      const low = android ? "Kapela se sem nevejde" : "Zvětši okno", label = band ? "Stáhnout appku pro Android" : "GET THE ANDROID APP";
+      // Upright on a phone, a small one and a tablet; on its side under the browser's bars, where the console plays on.
+      for (const [width, height, title, covered = true] of [[384, 747, "Otoč na šířku"], [320, 520, "Otoč na šířku"], [800, 1180, "Otoč na šířku"], [824, 304, low, band], [640, 240, low, band]]) {
+        await page.setViewportSize({ width, height });
+        assert.deepEqual(await cover(page), { title: band ? title : "", holds: true, offers: android && covered ? [label + " " + APK] : [], finger: true }, (band ? "the band" : "the console") + (android ? " on Android" : " on an iPhone") + " at " + width + "×" + height);
+      }
+      if (band) { await page.setViewportSize({ width: 824, height: 384 }); assert.deepEqual((await cover(page)).offers, [], "no offer where the band plays"); }
+      await page.setViewportSize({ width: 384, height: 747 });
+      if (android) {
+        await page.locator(band ? ".kv-turn-app" : "#app-way a").tap();
+        for (let i = 0; i < 30 && !asked.length; i++) await page.waitForTimeout(100); // WebKit follows a link a moment later
+        assert.deepEqual(asked, [APK], "the offer leads to the newest APK");
+      }
+      if (!band) { await page.locator("#kids-way").tap(); await page.waitForFunction(() => document.body.classList.contains("band-open")); assert.equal(await page.locator("#app-way:visible").count(), 0, "the console's offer goes once the band is open"); }
+      assert.deepEqual(errors, []);
+    } finally { await context.close(); }
+  }
+}
+
 module.exports = async function android(reference) {
   const browser = reference.context().browser();
   const plain = await reference.evaluate(() => ({ android: document.documentElement.classList.contains("android"), site: App.siteAddress ?? null,
     back: typeof window.MusicLabBack, pause: typeof window.MusicLabPause, kept: !!Object.getOwnPropertyDescriptor(App, "download")?.get }));
   assert.deepEqual(plain, { android: false, site: null, back: "undefined", pause: "undefined", kept: false }, "native.js stays out of a browser");
 
-  const context = await browser.newContext({ viewport: { width: 1100, height: 620 } });
+  const home = new URL(reference.url()); home.search = ""; home.hash = "";
+  await offer(browser, home.href);
+
+  const context = await browser.newContext({ viewport: { width: 1100, height: 620 }, userAgent: PIXEL });
   await context.addInitScript(standIn);
   const page = await context.newPage(), errors = [], downloads = [];
   page.on("pageerror", e => errors.push(e.message));
@@ -53,6 +99,7 @@ module.exports = async function android(reference) {
     assert.deepEqual(await page.evaluate(() => ({ android: document.documentElement.classList.contains("android"), site: App.siteAddress,
       corner: getComputedStyle(document.documentElement).getPropertyValue("--corner").trim(), area: MusicLabSafeArea() })),
     { android: true, site: "https://garon92.github.io/MusicLab/", corner: "12px", area: { cover: false, top: 0, right: 0, bottom: 0, left: 0 } });
+    assert.deepEqual(await page.evaluate(() => [App.offerApp, !!document.querySelector("#app-way, .kv-turn-app")]), [false, false], "the app does not offer itself");
     assert.equal(await page.evaluate(() => navigator.serviceWorker.register("./sw.js").then(() => "registered", e => e.message)), "MusicLab for Android has no service worker");
 
     // A refused microphone is allowed in the device's settings in the app, as Android's own notice says, and in the

@@ -332,19 +332,24 @@ noscript { position: fixed; inset: 0; display: grid; place-items: center; backgr
 
 /* Below this size, held sideways, the console takes its pocket layout (pocket.js, pocket.css). Held upright it is too
    narrow for any: it asks to be turned, in fixed-size text over the whole screen. The notice covers the KIDS entry, so
-   one large button under it leads to the kids' band, which plays upright. */
-#kids-way { display: none; }
+   one large button under it leads to the kids' band, and in an Android browser one more gets the app (main.js). */
+#kids-way, #app-way { display: none; }
 @media (orientation: portrait) and (max-width: 1039.98px), (orientation: portrait) and (max-height: 584.98px) {
   body::after {
     content: "TURN TO LANDSCAPE"; position: fixed; inset: 0; z-index: 90; display: flex; align-items: center; justify-content: center;
     padding: 0 24px 26vh; background: #010201; color: var(--am); font-size: 15px; letter-spacing: 0.18em; text-align: center;
   }
-  #kids-way {
-    display: block; position: fixed; left: 50%; bottom: 18vh; z-index: 91; transform: translateX(-50%); height: 52px; padding: 0 30px; white-space: nowrap;
+  #kids-way, #app-way a {
+    height: 52px; padding: 0 30px; white-space: nowrap;
     border: 1px solid var(--am); border-radius: 0; background: #000; color: var(--am); font: inherit; font-size: 15px; letter-spacing: 0.1em; cursor: pointer;
   }
-  #kids-way:focus-visible { outline: 2px solid var(--am); outline-offset: 3px; }
-  html.face-kids #kids-way, body.band-open #kids-way { display: none; }
+  /* percentages, not vh: a phone's browser counts vh without its bars, and the two would part under them */
+  #kids-way { display: block; position: fixed; left: 50%; bottom: max(18%, 150px); z-index: 91; transform: translateX(-50%); }
+  #app-way { display: block; position: fixed; inset: calc(100% - max(18%, 150px) + 14px) 0 auto; z-index: 91; text-align: center; }
+  #app-way a { display: inline-flex; align-items: center; text-decoration: none; }
+  #app-way p { margin: 10px 24px 0; color: var(--am); font-size: 12px; line-height: 1.5; letter-spacing: 0.06em; text-wrap: balance; opacity: 0.8; }
+  :is(#kids-way, #app-way a):focus-visible { outline: 2px solid var(--am); outline-offset: 3px; }
+  html.face-kids :is(#kids-way, #app-way), body.band-open :is(#kids-way, #app-way) { display: none; }
 }
 
 /* ── editor tools ── */

@@ -780,7 +780,7 @@
       say("Čtu zálohu…");Promise.resolve(call("restoreBackup",files[0])).then(text=>{if(text)said(text);});
     },false),"kv-restore-song");
     // On the web, the band as an app for Android and the way to the author's other sites and games: here, behind the
-    // parents' hold, never where a child taps.
+    // parents' hold, never where a child taps. (An Android browser offers the app on the cover too, mount below.)
     if(!App.version){
       const more=element("p","kv-backup-note kv-author",inner);
       const way=(before,text,href)=>{const line=element("span","",more),link=element("a","",line);line.prepend(before);link.href=href;link.textContent=text;return link;};
@@ -1190,6 +1190,16 @@
       '<strong class="kv-turn-title"><span class="kv-turn-upright">Otoč na šířku</span><span class="kv-turn-small">Zvětši okno</span></strong>'+
       '<small class="kv-turn-note"><span class="kv-turn-upright">Kapela hraje na šířku, na telefonu i na tabletu.</span><span class="kv-turn-upright kv-turn-computer">Na počítači stačí okno širší než vyšší.</span>'+
       '<span class="kv-turn-small">Kapela se vejde do okna aspoň 600 × 320.</span></small>';
+    // An Android browser cannot make its window larger, its bars take the height a phone on its side is short of: there
+    // the cover says so and offers the app. It is the one way out of the band outside the parents' page, and it shows
+    // only where nothing can be played.
+    if(App.offerApp){
+      const words=turn.querySelector(".kv-turn-note");turn.classList.add("kv-turn-android");
+      turn.querySelector(".kv-turn-title .kv-turn-small").textContent="Kapela se sem nevejde";
+      words.querySelector(".kv-turn-small").textContent="Lišty prohlížeče jí berou výšku.";
+      element("span","",words).textContent="V appce má celou obrazovku a hraje i bez internetu.";
+      const get=element("a","kv-turn-app",turn);get.href=App.apk;get.innerHTML=icon("download")+"<span>Stáhnout appku pro Android</span>";
+    }
     turnQuery=matchMedia(TURN);turnQuery.addEventListener("change",turned);turned();toast.setAttribute("role","status");
     phoneQuery=matchMedia(PHONE);phoneQuery.addEventListener("change",face);face();
     host.addEventListener("keydown",keys);host.addEventListener("pointerdown",dismissTools,true);window.addEventListener("blur",stops);window.addEventListener("keydown",historyKey);
