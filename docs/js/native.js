@@ -15,7 +15,7 @@
   html.classList.add("android");
 
   // The page lives at https://appassets.androidplatform.net/www/ inside the app; whoever receives a link opens the site.
-  const SITE = "https://garon92.github.io/MusicLab/";
+  const SITE = "https://garon.cz/pocketband/";
   const OWN = /https:\/\/appassets\.androidplatform\.net\/www\/(?:index\.html)?/g;
   App.siteAddress = SITE;
   const publicText = (value) => String(value ?? "").replace(OWN, SITE);

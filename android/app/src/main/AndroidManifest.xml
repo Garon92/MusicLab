@@ -57,8 +57,17 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- A song link: https://garon92.github.io/MusicLab/#s… (not verified: the app opens it once the user
-                 allows the site under Open by default). -->
+            <!-- A song link: https://garon.cz/pocketband/#s… (not verified: the app opens it once the user allows the site
+                 under Open by default). The band and the console, then the address in links from up to 1.106. -->
+            <intent-filter tools:ignore="AppLinkWarning">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" />
+                <data android:host="garon.cz" />
+                <data android:pathPrefix="/pocketband" />
+                <data android:pathPrefix="/musiclab" />
+            </intent-filter>
             <intent-filter tools:ignore="AppLinkWarning">
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />

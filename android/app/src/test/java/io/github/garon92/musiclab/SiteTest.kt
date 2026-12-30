@@ -40,22 +40,34 @@ class SiteTest {
 
     @Test
     fun aSiteLinkOpensThePageWithItsQueryAndHash() {
+        assertEquals(Site.START + "#sBabc-_1", Site.fromPublic("https", "garon.cz", "/pocketband/", null, "sBabc-_1"))
+        assertEquals(Site.START + "?kids#sA9", Site.fromPublic("https", "garon.cz", "/musiclab/", "kids", "sA9"))
+        assertEquals(Site.START, Site.fromPublic("https", "Garon.cz", "/pocketband", null, null))
+        assertNull(Site.fromPublic("https", "garon.cz", "/pocketbandX/", null, "sB1"))
+        assertNull(Site.fromPublic("https", "garon.cz", "/MusicLab/", null, "sB1"))
+        assertNull(Site.fromPublic("https", "garon.cz", "/", null, null))
+        assertNull(Site.fromPublic("http", "garon.cz", "/pocketband/", null, null))
+        assertNull(Site.fromPublic("https", null, "/pocketband/", null, null))
+    }
+
+    @Test
+    fun aLinkFromAnOlderVersionStillOpens() {
         val host = "garon92.github.io"
         assertEquals(Site.START + "#sBabc-_1", Site.fromPublic("https", host, "/MusicLab/", null, "sBabc-_1"))
         assertEquals(Site.START + "?kids#sA9", Site.fromPublic("https", host, "/MusicLab/", "kids", "sA9"))
         assertEquals(Site.START, Site.fromPublic("https", host, "/MusicLab", null, null))
         assertEquals(Site.START + "#song=zx", Site.fromPublic("https", "Garon92.github.io", "/MusicLab/index.html", "", "song=zx"))
         assertNull(Site.fromPublic("https", host, "/MusicLabX/", null, "sB1"))
-        assertNull(Site.fromPublic("https", host, "/Other/", null, null))
+        assertNull(Site.fromPublic("https", host, "/pocketband/", null, null))
         assertNull(Site.fromPublic("http", host, "/MusicLab/", null, null))
         assertNull(Site.fromPublic("https", "example.com", "/MusicLab/", null, null))
     }
 
     @Test
     fun aSharedLinkCarriesThePublicAddress() {
-        assertEquals("https://garon92.github.io/MusicLab/#sBxyz", Site.toPublic("https://appassets.androidplatform.net/www/index.html#sBxyz"))
-        assertEquals("Hraj: https://garon92.github.io/MusicLab/?kids#sA1", Site.toPublic("Hraj: https://appassets.androidplatform.net/www/?kids#sA1"))
-        assertEquals("https://garon92.github.io/MusicLab/#sB1", Site.toPublic("https://garon92.github.io/MusicLab/#sB1"))
+        assertEquals("https://garon.cz/pocketband/#sBxyz", Site.toPublic("https://appassets.androidplatform.net/www/index.html#sBxyz"))
+        assertEquals("Hraj: https://garon.cz/pocketband/?kids#sA1", Site.toPublic("Hraj: https://appassets.androidplatform.net/www/?kids#sA1"))
+        assertEquals("https://garon.cz/pocketband/#sB1", Site.toPublic("https://garon.cz/pocketband/#sB1"))
     }
 
     @Test

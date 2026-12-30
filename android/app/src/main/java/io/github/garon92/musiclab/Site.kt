@@ -11,9 +11,10 @@ object Site {
     const val HOST = "appassets.androidplatform.net"
     const val ROOT = "https://$HOST/www/"
     const val START = ROOT + "index.html"
-    const val PUBLIC = "https://garon92.github.io/MusicLab/"
-    private const val PUBLIC_HOST = "garon92.github.io"
-    private const val PUBLIC_PATH = "/MusicLab"
+    const val PUBLIC = "https://garon.cz/pocketband/"
+
+    /** Every address of the public site: the band and the console on garon.cz, and the one that links from up to 1.106 carry. */
+    private val PUBLIC_PATHS = mapOf("garon.cz" to listOf("/pocketband", "/musiclab"), "garon92.github.io" to listOf("/MusicLab"))
 
     /** The asset that answers a request on the app's host, or null when the request is for anything else. */
     fun asset(scheme: String?, host: String?, path: String?): String? {
@@ -29,9 +30,9 @@ object Site {
 
     /** The page for a link to the public site, keeping its query and hash; null when it is a link elsewhere. */
     fun fromPublic(scheme: String?, host: String?, path: String?, query: String?, fragment: String?): String? {
-        if (scheme?.lowercase() != "https" || host?.lowercase() != PUBLIC_HOST) return null
+        if (scheme?.lowercase() != "https") return null
         val p = path ?: return null
-        if (p != PUBLIC_PATH && !p.startsWith("$PUBLIC_PATH/")) return null
+        if (PUBLIC_PATHS[host?.lowercase()].orEmpty().none { p == it || p.startsWith("$it/") }) return null
         return START + (if (query.isNullOrEmpty()) "" else "?$query") + (if (fragment.isNullOrEmpty()) "" else "#$fragment")
     }
 

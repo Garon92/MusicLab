@@ -98,7 +98,7 @@ module.exports = async function android(reference) {
     assert.deepEqual(await calls("setMode"), [["setMode", "pro"]]);
     assert.deepEqual(await page.evaluate(() => ({ android: document.documentElement.classList.contains("android"), site: App.siteAddress,
       corner: getComputedStyle(document.documentElement).getPropertyValue("--corner").trim(), area: MusicLabSafeArea() })),
-    { android: true, site: "https://garon92.github.io/MusicLab/", corner: "12px", area: { cover: false, top: 0, right: 0, bottom: 0, left: 0 } });
+    { android: true, site: "https://garon.cz/pocketband/", corner: "12px", area: { cover: false, top: 0, right: 0, bottom: 0, left: 0 } });
     assert.deepEqual(await page.evaluate(() => [App.offerApp, !!document.querySelector("#app-way, .kv-turn-app")]), [false, false], "the app does not offer itself");
     assert.equal(await page.evaluate(() => navigator.serviceWorker.register("./sw.js").then(() => "registered", e => e.message)), "MusicLab for Android has no service worker");
 
@@ -142,9 +142,9 @@ module.exports = async function android(reference) {
     // Android's share sheet, with the app's own address written as the site's; the page's own way if the sheet fails.
     const own = "https://appassets.androidplatform.net/www/index.html#sBabc";
     assert.equal(await page.evaluate(own => App.share({ title: "Pocket Band", text: "Poslechni si", url: own }), own), "shared");
-    assert.deepEqual((await calls("share")).at(-1), ["share", "Pocket Band", "Poslechni si\nhttps://garon92.github.io/MusicLab/#sBabc"]);
+    assert.deepEqual((await calls("share")).at(-1), ["share", "Pocket Band", "Poslechni si\nhttps://garon.cz/pocketband/#sBabc"]);
     assert.equal(await page.evaluate(own => { window.androidStandIn.refuseShares(); App.share = async d => "copied " + d.url; return App.share({ url: own }); }, own),
-      "copied https://garon92.github.io/MusicLab/#sBabc");
+      "copied https://garon.cz/pocketband/#sBabc");
 
     /* A newer version. The app looks for one as the page opens; the last row of FILE says which version this is and does
        what comes next, the lamp on FILE is lit while a newer one waits, and the status line says every step. */
@@ -194,7 +194,7 @@ module.exports = async function android(reference) {
     assert.equal(await page.evaluate(() => App.Kids.back()), true, "and back closes the shelf it opened to say so");
     await page.evaluate(() => App.Kids.dispatch("note", 0, 0));
     const link = await page.evaluate(async () => { navigator.clipboard.writeText = async () => {}; return (await App.Kids.dispatch("share")).link; });
-    assert.match(link, /^https:\/\/garon92\.github\.io\/MusicLab\/#sB[\w-]+$/);
+    assert.match(link, /^https:\/\/garon\.cz\/pocketband\/#sB[\w-]+$/);
 
     /* A newer version in the band: a card over the foot of a board at rest, once a day at most, gone with the first touch
        beside it. The console has offered this one today, so the band says nothing of it yet. */
